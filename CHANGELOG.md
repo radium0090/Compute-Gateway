@@ -9,6 +9,8 @@ Semantic Versioning and keeps release dates in UTC.
 
 - Preserve Gemini's streamed tool-call completion when its `STOP` arrives in a
   separate event, including a terminal event without content.
+- Refresh the pinned Distroless Node.js 24 runtime image for Debian glibc and
+  OpenSSL security updates.
 
 ## 0.3.1 - 2026-10-26
 
