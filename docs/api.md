@@ -147,6 +147,8 @@ Rules:
 - normalized chunks use `chat.completion.chunk` and monotonic choice order;
 - tool calls use indexed `delta.tool_calls`; clients concatenate each
   function `arguments` fragment in order;
+- a successful tool call ends with `finish_reason: "tool_calls"` even when
+  Gemini sends its final `STOP` in a separate event with no tool payload;
 - an upstream failure after commitment closes the stream and emits telemetry;
 - optional SSE keepalive comments contain no application data.
 

@@ -535,6 +535,7 @@ function parseSseData(
 interface StreamState {
   roleSent: boolean;
   terminalSeen: boolean;
+  toolCallSeen: boolean;
 }
 
 function handleStreamEvent(
@@ -556,13 +557,13 @@ function handleStreamEvent(
   const candidate = value.candidates?.[0];
   const chunks: CanonicalChatChunk[] = [];
   if (candidate !== undefined) {
-    const text = contentText(candidate);
-    if (text === null) throw streamFailure();
     const calls = toolCalls(candidate);
-    const normalizedFinish =
-      calls.length > 0 && candidate.finishReason !== undefined
-        ? 'tool_calls'
-        : finishReason(candidate.finishReason);
+    state.toolCallSeen ||= calls.length > 0;
+    // Gemini can send STOP separately from the function call, with no content.
+    const finishedToolCalls =
+      candidate.finishReason === 'STOP' && state.toolCallSeen;
+    const text = contentText(candidate) ?? (finishedToolCalls ? '' : null);
+    if (text === null) throw streamFailure();
     const delta = {
       ...(!state.roleSent ? { role: 'assistant' as const } : {}),
       ...(text.length === 0 ? {} : { content: text }),
@@ -580,7 +581,12 @@ function handleStreamEvent(
     state.roleSent = true;
     if (candidate.finishReason !== undefined) state.terminalSeen = true;
     chunks.push({
-      choice: { delta, finishReason: normalizedFinish },
+      choice: {
+        delta,
+        finishReason: finishedToolCalls
+          ? 'tool_calls'
+          : finishReason(candidate.finishReason),
+      },
       ...(value.usageMetadata === undefined
         ? {}
         : {
@@ -788,7 +794,11 @@ export class GeminiAdapter implements ProviderAdapter {
   ): AsyncIterable<CanonicalChatChunk> {
     const reader = body.getReader();
     const decoder = new TextDecoder('utf-8', { fatal: true });
-    const state: StreamState = { roleSent: false, terminalSeen: false };
+    const state: StreamState = {
+      roleSent: false,
+      terminalSeen: false,
+      toolCallSeen: false,
+    };
     let buffer = '';
     let sourceEnded = false;
     try {

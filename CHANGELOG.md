@@ -5,6 +5,11 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+### Fixed
+
+- Preserve Gemini's streamed tool-call completion when its `STOP` arrives in a
+  separate event, including a terminal event without content.
+
 ## 0.3.1 - 2026-10-26
 
 ### Changed
