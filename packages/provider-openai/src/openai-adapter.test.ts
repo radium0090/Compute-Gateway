@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ProviderStreamFailure } from '@rax-digital/domain';
+import type { CanonicalChatRequest } from '@rax-digital/domain';
 
 import { OpenAiAdapter } from './openai-adapter.js';
 
@@ -36,6 +37,100 @@ const context = {
 };
 
 describe('OpenAiAdapter', () => {
+  const toolDefinition = {
+    tools: [{ type: 'function', function: { name: 'lookup' } }],
+  } satisfies Partial<CanonicalChatRequest>;
+  const toolHistory = {
+    messages: [
+      { role: 'user', content: 'Look this up.' },
+      {
+        role: 'assistant',
+        content: null,
+        toolCalls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'lookup', arguments: '{}' },
+          },
+        ],
+      },
+      { role: 'tool', toolCallId: 'call_1', content: '42' },
+    ],
+  } satisfies Partial<CanonicalChatRequest>;
+
+  it.each([
+    {
+      name: 'Terra completion with tools',
+      model: 'gpt-5.6-terra',
+      stream: false,
+      input: toolDefinition,
+      expected: 'none',
+    },
+    {
+      name: 'Terra stream with tools',
+      model: 'gpt-5.6-terra',
+      stream: true,
+      input: toolDefinition,
+      expected: 'none',
+    },
+    {
+      name: 'Terra tool-result follow-up',
+      model: 'gpt-5.6-terra',
+      stream: false,
+      input: toolHistory,
+      expected: 'none',
+    },
+    {
+      name: 'Terra text stream',
+      model: 'gpt-5.6-terra',
+      stream: true,
+      input: {},
+      expected: undefined,
+    },
+    {
+      name: 'another model with tools',
+      model: 'gpt-test',
+      stream: true,
+      input: toolDefinition,
+      expected: undefined,
+    },
+  ])(
+    'sets the reasoning parameter only for tools on Terra: $name',
+    async ({ model, stream, input, expected }) => {
+      let sentBody: Record<string, unknown> | undefined;
+      const adapter = new OpenAiAdapter({
+        id: 'openai-primary',
+        baseUrl: 'https://provider.example/v1',
+        apiKey: 'fake-provider-secret',
+        models: { [model]: agentCapabilities },
+        fetchImplementation: (_input, init) => {
+          if (typeof init?.body !== 'string') throw new Error('missing body');
+          sentBody = JSON.parse(init.body) as Record<string, unknown>;
+          return Promise.resolve(new Response(null, { status: 400 }));
+        },
+      });
+      const modelContext = { ...context, providerModel: model };
+      if (stream) {
+        await adapter.streamChatCompletion(
+          { ...request, ...input },
+          modelContext,
+        );
+      } else {
+        await adapter.createChatCompletion(
+          { ...request, ...input },
+          modelContext,
+        );
+      }
+
+      expect(sentBody).toMatchObject({ model, stream });
+      if (expected === undefined) {
+        expect(sentBody).not.toHaveProperty('reasoning_effort');
+      } else {
+        expect(sentBody).toHaveProperty('reasoning_effort', expected);
+      }
+    },
+  );
+
   it('passes tools and structured output through and normalizes tool calls', async () => {
     let sentBody: Record<string, unknown> | undefined;
     const adapter = new OpenAiAdapter({

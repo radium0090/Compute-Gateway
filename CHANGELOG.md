@@ -11,6 +11,8 @@ Semantic Versioning and keeps release dates in UTC.
   separate event, including a terminal event without content.
 - Refresh the pinned Distroless Node.js 24 runtime image for Debian glibc and
   OpenSSL security updates.
+- Route the Compose OpenAI aliases to GPT-5.6 Terra and use its required
+  no-reasoning setting only for Chat Completions requests that use tools.
 
 ## 0.3.1 - 2026-10-26
 
