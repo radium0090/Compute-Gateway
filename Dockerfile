@@ -14,7 +14,7 @@ FROM dependencies AS build
 RUN pnpm build
 RUN pnpm --filter @rax-digital/gateway deploy --prod /opt/rax-compute-gateway
 
-FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:675c532423b908f9e56f9d60a4e62309b63cd2a3175acb90a46b96f7ee68e121 AS runtime
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe AS runtime
 
 ARG VERSION=0.0.0
 ARG REVISION=unknown

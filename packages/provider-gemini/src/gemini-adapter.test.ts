@@ -474,6 +474,118 @@ describe('GeminiAdapter provider-specific rules', () => {
     });
   });
 
+  it.each([
+    ['STOP with empty text', 'STOP', [{ text: '' }], 'tool_calls'],
+    ['STOP without content', 'STOP', undefined, 'tool_calls'],
+    ['token limit', 'MAX_TOKENS', undefined, 'length'],
+    ['safety block', 'SAFETY', undefined, 'content_filter'],
+  ])(
+    'finishes a previously emitted tool call on a separate %s frame',
+    async (_, finish, parts, expected) => {
+      const frames = [
+        {
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [
+                  {
+                    functionCall: {
+                      id: 'call_1',
+                      name: 'record_outcome',
+                      args: { outcome: 'review' },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          candidates: [
+            {
+              finishReason: finish,
+              ...(parts === undefined
+                ? {}
+                : { content: { role: 'model', parts } }),
+            },
+          ],
+          usageMetadata: {
+            promptTokenCount: 5,
+            candidatesTokenCount: 3,
+            totalTokenCount: 8,
+          },
+        },
+      ];
+      const encoder = new TextEncoder();
+      const adapter = new GeminiAdapter({
+        id: 'gemini-primary',
+        baseUrl: 'https://provider.example/v1beta',
+        apiKey: 'fake-gemini-secret',
+        models: { 'gemini-test': { ...capabilities, tools: true } },
+        fetchImplementation: () =>
+          Promise.resolve(
+            new Response(
+              new ReadableStream({
+                start(controller) {
+                  for (const frame of frames) {
+                    controller.enqueue(
+                      encoder.encode(`data: ${JSON.stringify(frame)}\n\n`),
+                    );
+                  }
+                  controller.close();
+                },
+              }),
+              { headers: { 'content-type': 'text/event-stream' } },
+            ),
+          ),
+      });
+
+      const result = await adapter.streamChatCompletion(
+        {
+          model: 'rax/gemini',
+          messages: [{ role: 'user', content: 'Record the outcome.' }],
+          tools: [{ type: 'function', function: { name: 'record_outcome' } }],
+          toolChoice: 'required',
+        },
+        {
+          requestId: 'req_split_tool_finish',
+          providerModel: 'gemini-test',
+          signal: new AbortController().signal,
+        },
+      );
+      if (!result.ok) throw new Error('expected tool stream');
+      const chunks = [];
+      for await (const chunk of result.stream) chunks.push(chunk);
+
+      expect(chunks).toEqual([
+        {
+          choice: {
+            delta: {
+              role: 'assistant',
+              toolCalls: [
+                {
+                  index: 0,
+                  id: 'call_1',
+                  type: 'function',
+                  function: {
+                    name: 'record_outcome',
+                    arguments: '{"outcome":"review"}',
+                  },
+                },
+              ],
+            },
+            finishReason: null,
+          },
+        },
+        {
+          choice: { delta: {}, finishReason: expected },
+          usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 },
+        },
+      ]);
+    },
+  );
+
   it('normalizes an empty MAX_TOKENS candidate for completion and streaming', async () => {
     const responseBody = {
       candidates: [{ content: {}, finishReason: 'MAX_TOKENS' }],
