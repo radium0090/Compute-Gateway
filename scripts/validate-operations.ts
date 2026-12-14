@@ -12,8 +12,12 @@ interface Workflow {
       {
         readonly ['timeout-minutes']?: unknown;
         readonly environment?: unknown;
+        readonly if?: unknown;
         readonly permissions?: Readonly<Record<string, unknown>>;
-        readonly steps?: readonly { readonly uses?: unknown }[];
+        readonly steps?: readonly {
+          readonly uses?: unknown;
+          readonly run?: unknown;
+        }[];
       }
     >
   >;
@@ -225,21 +229,67 @@ async function validateWorkflows(): Promise<void> {
     '.github/workflows/xserver-production-deploy.yml',
   );
   const xserver = parse(xserverSource) as Workflow | null;
+  const deployJob = xserver?.jobs?.deploy;
+  const publicVerifier = xserver?.jobs?.public_verify;
   assert(
-    xserver?.jobs?.deploy?.environment === 'xserver-production',
-    'XServer deploy must use the protected xserver-production environment',
+    deployJob?.environment === 'xserver-production' &&
+      publicVerifier?.environment === 'xserver-production' &&
+      deployJob.if === "inputs.operation != 'first-public-verify'" &&
+      publicVerifier.if === "inputs.operation == 'first-public-verify'" &&
+      publicVerifier.permissions?.['id-token'] === undefined &&
+      !/secrets\.|tailscale\/|ssh -|scp -/u.test(
+        JSON.stringify(publicVerifier),
+      ),
+    'XServer deploy and public verification must use separate protected jobs, with no private access in the public verifier',
+  );
+  const remoteCommands = (deployJob.steps ?? [])
+    .flatMap((step) =>
+      typeof step.run === 'string'
+        ? step.run.replace(/\\\n\s*/gu, ' ').split('\n')
+        : [],
+    )
+    .map((line) => line.trim())
+    .filter((line) => /^(?:ssh|scp) /u.test(line));
+  assert(
+    remoteCommands.length >= 7 &&
+      remoteCommands.every((line) =>
+        /^(?:ssh|scp) -F "\$HOME\/\.ssh\/xserver_config" .*rax-xserver-target/u.test(
+          line,
+        ),
+      ),
+    'Every production remote command, including rollback, must use the pinned Tailnet SSH configuration',
   );
   const xserverRelease = await read('scripts/verify-xserver-release.sh');
   const xserverHost = await read('scripts/verify-xserver-host-preflight.sh');
+  const xserverSsh = await read('scripts/configure-xserver-ssh-target.sh');
   assert(
     xserverSource.includes('scripts/deploy-xserver.sh') &&
       xserverSource.includes('secrets.XSERVER_SSH_PRIVATE_KEY') &&
       xserverSource.includes('vars.XSERVER_SSH_HOST_KEY') &&
       xserverSource.includes('scripts/verify-xserver-release.sh') &&
       xserverRelease.includes('git merge-base --is-ancestor') &&
-      xserverSource.includes('-o StrictHostKeyChecking=yes') &&
-      xserverSource.includes('-o IdentitiesOnly=yes'),
+      xserverSource.includes('scripts/configure-xserver-ssh-target.sh') &&
+      xserverSsh.includes('HostKeyAlias %s') &&
+      xserverSsh.includes('StrictHostKeyChecking yes') &&
+      xserverSsh.includes('IdentitiesOnly yes') &&
+      xserverSsh.includes('BindInterface tailscale0'),
     'XServer deploy must pin the host key and deploy an approved main commit',
+  );
+  assert(
+    xserverSource.includes("if: vars.XSERVER_SSH_TRANSPORT == 'tailnet'") &&
+      xserverSource.includes('tags: tag:rcg-xserver-ci') &&
+      xserverSource.includes(
+        'args: --accept-routes=false --accept-dns=false --ssh=false',
+      ) &&
+      xserverSource.includes(
+        'audience: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}',
+      ) &&
+      xserverSsh.includes('tailnet transport requires both OIDC settings') &&
+      xserverSsh.includes('public SSH is not a fallback') &&
+      xserverSsh.includes(
+        'the selected VPS address does not route via tailscale0',
+      ),
+    'XServer deployment Tailnet access must be opt-in, short-lived, and not accept shared routes or DNS',
   );
   assert(
     xserverRelease.includes('.verification.verified == true') &&
