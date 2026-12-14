@@ -216,6 +216,106 @@ describe('loadConfig', () => {
     ).toThrow(/RCG_CONSOLE_ORIGIN must use HTTPS/);
   });
 
+  it('restricts the invited Office pilot tenant to an enabled local Console', () => {
+    const invitation = '00000000-0000-4000-8000-000000000002';
+    expect(loadConfig(validEnvironment).officePilotTenantId).toBeUndefined();
+    expect(() =>
+      loadConfig({
+        ...validEnvironment,
+        RCG_OFFICE_PILOT_TENANT_ID: invitation,
+      }),
+    ).toThrow(/RCG_CONSOLE_ENABLED/);
+    const local = {
+      ...validEnvironment,
+      RCG_CONSOLE_ENABLED: 'true',
+      RCG_CONSOLE_ORIGIN: 'https://gateway.example.com',
+      RCG_CONSOLE_SESSION_PEPPER:
+        'fake-console-session-pepper-with-at-least-32-characters',
+      RCG_CONSOLE_MAIL_FROM: 'RAX <console@example.com>',
+      RCG_CONSOLE_RESEND_API_KEY: 'fake-resend-key',
+      RCG_OFFICE_PILOT_TENANT_ID: invitation,
+    };
+    expect(loadConfig(local).officePilotTenantId).toBe(invitation);
+    const trial = {
+      ...local,
+      RCG_OFFICE_PILOT_TENANT_ID: undefined,
+      RCG_OFFICE_TRIAL_ENABLED: 'true',
+      RCG_OFFICE_TRIAL_MODEL: 'rax/fast',
+    };
+    expect(loadConfig(trial).officeTrialEnabled).toBe(true);
+    expect(() =>
+      loadConfig({ ...trial, RCG_OFFICE_TRIAL_ENABLED: 'false' }),
+    ).toThrow(/RCG_OFFICE_TRIAL_MODEL/);
+    expect(() =>
+      loadConfig({
+        ...trial,
+        RCG_ENVIRONMENT: 'production',
+        RCG_REDIS_URL: 'redis://redis:6379',
+      }),
+    ).toThrow(/RCG_OFFICE_TRIAL_ENABLED/);
+    const hostedTrial = {
+      ...trial,
+      RCG_ENVIRONMENT: 'production',
+      RCG_REDIS_URL: 'rediss://redis.example.test:6379',
+      RCG_OFFICE_TELEGRAM_USERNAME: 'RaxExampleBot',
+      RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET:
+        'fake-high-entropy-value-for-hosted-trial-tests',
+    };
+    const hosted = loadConfig(hostedTrial);
+    expect(hosted.officeTrialEnabled).toBe(true);
+    expect(hosted.consoleRegistrationEnabled).toBe(false);
+    expect(() =>
+      loadConfig({
+        ...hostedTrial,
+        RCG_ENVIRONMENT: 'staging',
+        RCG_OFFICE_TRIAL_MODEL: undefined,
+      }),
+    ).toThrow(/RCG_OFFICE_TRIAL_MODEL/);
+    const modelSettings = {
+      ...local,
+      RCG_OFFICE_PILOT_MODEL: 'rax/fast',
+      RCG_OFFICE_PILOT_GATEWAY_KEY: `rcg_test_local123_${'A'.repeat(43)}`,
+    };
+    expect(loadConfig(modelSettings).officePilotModel).toBe('rax/fast');
+    expect(() =>
+      loadConfig({
+        ...modelSettings,
+        RCG_ENVIRONMENT: 'development',
+      }),
+    ).toThrow(/environment-matched RCG_OFFICE_PILOT_GATEWAY_KEY/);
+    expect(() =>
+      loadConfig({ ...modelSettings, RCG_OFFICE_PILOT_GATEWAY_KEY: undefined }),
+    ).toThrow(/RCG_OFFICE_PILOT_GATEWAY_KEY/);
+    expect(() =>
+      loadConfig({ ...local, RCG_OFFICE_TELEGRAM_USERNAME: 'RaxExampleBot' }),
+    ).toThrow(/RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET/);
+    const telegram = {
+      ...local,
+      RCG_OFFICE_TELEGRAM_USERNAME: 'RaxExampleBot',
+      RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET:
+        'fake-high-entropy-value-for-config-tests',
+    };
+    expect(loadConfig(telegram).officeTelegramUsername).toBe('RaxExampleBot');
+    expect(() =>
+      loadConfig({
+        ...telegram,
+        RCG_CONSOLE_ORIGIN: 'http://localhost:8080',
+      }),
+    ).toThrow(/HTTPS RCG_CONSOLE_ORIGIN/);
+    expect(() =>
+      loadConfig({ ...local, RCG_OFFICE_PILOT_TENANT_ID: 'not-a-uuid' }),
+    ).toThrow(/RCG_OFFICE_PILOT_TENANT_ID/);
+    for (const environment of ['production', 'staging']) {
+      expect(() =>
+        loadConfig({
+          ...local,
+          RCG_ENVIRONMENT: environment,
+          RCG_REDIS_URL: 'redis://redis:6379',
+        }),
+      ).toThrow(/only supported in development or test/);
+    }
+  });
+
   it('requires complete isolated configuration when the hosted demo is enabled', () => {
     expect(() =>
       loadConfig({ ...validEnvironment, RCG_DEMO_ENABLED: 'true' }),

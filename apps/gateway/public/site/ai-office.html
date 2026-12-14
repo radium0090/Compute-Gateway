@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="RAX AI Office は、問い合わせ対応から始める小さな AI チーム。ピクセルオフィスで進捗を見ながら、リーダーへの依頼から下書きの承認までをお試しいただけます。"
+    />
+    <title>RAX AI Office — 小さな AI チームと、ひとつのオフィス。</title>
+    <link rel="stylesheet" href="/site/app.css" />
+    <link rel="stylesheet" href="/site/ai-office.css" />
+    <script type="module" src="/site/app.js"></script>
+  </head>
+  <body class="office-page">
+    <header class="nav-shell">
+      <nav class="nav" aria-label="メインナビゲーション">
+        <a class="brand" href="/ai-office" aria-current="page">
+          <span class="brand-mark" aria-hidden="true">R</span>
+          <span>RAX AI Office</span>
+        </a>
+        <div class="office-nav-links">
+          <a href="/" lang="en">Compute Gateway</a>
+          <a class="button button-small" href="#contact">先行利用の相談</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="section office-hero" aria-labelledby="office-title">
+        <div>
+          <p class="office-kicker">
+            <span aria-hidden="true"></span> RAX Digital / プロダクトプレビュー
+          </p>
+          <h1 id="office-title">
+            小さな AI チームと、<br /><span>ひとつのオフィス。</span>
+          </h1>
+          <p class="office-lede">
+            リーダーに仕事を頼む。ピクセルオフィスで進捗を見る。社外に出す内容は、最後にあなたが確認する。最初は、お客様への返信づくりから。
+          </p>
+          <div class="hero-actions">
+            <a class="button" href="#office-preview">デモを試す</a>
+            <a class="button button-quiet" href="#contact"
+              >先行利用を相談する</a
+            >
+          </div>
+          <p class="hero-note">
+            先行公開準備中 · このデモに登録や API キーは不要です
+          </p>
+        </div>
+
+        <section
+          class="office-preview"
+          id="office-preview"
+          aria-labelledby="office-demo-title"
+        >
+          <header class="office-window-bar">
+            <h2 id="office-demo-title">お問い合わせ対応オフィス</h2>
+            <span class="office-badge">シミュレーション</span>
+          </header>
+          <div class="office-team" aria-label="オフィスのメンバー">
+            <div class="office-desk office-desk-leader">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  fill="currentColor"
+                  d="M6 2h12v2h2v8h-2v4h-3v2h5v2h2v4H2v-4h2v-2h5v-2H6v-4H4V4h2z"
+                />
+                <path class="office-pixel-face" d="M6 9h12v5h-2v2H8v-2H6z" />
+                <path
+                  class="office-pixel-eyes"
+                  d="M8 10h2v2H8zM14 10h2v2h-2z"
+                />
+              </svg>
+              <strong>リーダー</strong><small>依頼・進捗</small>
+            </div>
+            <div class="office-desk office-desk-inbox">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  fill="currentColor"
+                  d="M8 2h8v2h4v4h2v6h-4v2h-3v2h5v2h2v4H2v-4h2v-2h5v-2H6v-2H2V8h2V4h4z"
+                />
+                <path class="office-pixel-face" d="M6 8h12v6h-2v2H8v-2H6z" />
+                <path
+                  class="office-pixel-eyes"
+                  d="M8 9h3v3H8zM13 9h3v3h-3zM11 10h2v1h-2z"
+                />
+              </svg>
+              <strong>下書き担当</strong><small>整理・作成</small>
+            </div>
+            <div class="office-desk office-desk-review">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  fill="currentColor"
+                  d="M7 2h10v2h3v8h-2v4h-3v2h5v2h2v4H2v-4h2v-2h5v-2H6v-4H4V6h3z"
+                />
+                <path class="office-pixel-face" d="M6 9h12v5h-2v2H8v-2H6z" />
+                <path
+                  class="office-pixel-eyes"
+                  d="M8 10h2v2H8zM14 10h2v2h-2zM11 14h3v1h-3z"
+                />
+              </svg>
+              <strong>レビュー担当</strong><small>内容の確認</small>
+            </div>
+          </div>
+
+          <div class="office-workflow" data-office-demo>
+            <div
+              class="office-steps"
+              role="group"
+              aria-label="デモのステップ"
+              hidden
+            >
+              <button
+                type="button"
+                data-office-step="setup"
+                aria-pressed="true"
+                aria-controls="office-setup"
+              >
+                <span>01</span> 設定
+              </button>
+              <button
+                type="button"
+                data-office-step="assign"
+                aria-pressed="false"
+                aria-controls="office-assign"
+              >
+                <span>02</span> 依頼
+              </button>
+              <button
+                type="button"
+                data-office-step="review"
+                aria-pressed="false"
+                aria-controls="office-review"
+              >
+                <span>03</span> 承認
+              </button>
+            </div>
+            <div class="office-scenes" aria-live="polite">
+              <article
+                class="office-scene"
+                id="office-setup"
+                data-office-scene="setup"
+              >
+                <p class="office-scene-label">01 / チームの設定</p>
+                <h3>「日中の問い合わせ対応」を選ぶ</h3>
+                <p>
+                  ひとつの部屋に担当者を配置。デモではサンプルの問い合わせだけを使います。この設定例では入力の閲覧を許可し、メール送信は許可しません。
+                </p>
+              </article>
+              <article
+                class="office-scene"
+                id="office-assign"
+                data-office-scene="assign"
+              >
+                <p class="office-scene-label">02 / リーダーへの依頼</p>
+                <h3>「日本語で、納期の確認を返信して」</h3>
+                <p>
+                  リーダーは下書き担当に依頼を割り振ります。下書き担当が問い合わせを整理し、レビュー担当が確定していない日付を約束していないか確認します。
+                </p>
+              </article>
+              <article
+                class="office-scene"
+                id="office-review"
+                data-office-scene="review"
+              >
+                <p class="office-scene-label">03 / 承認待ち</p>
+                <h3>人が確認してから社外へ</h3>
+                <p>
+                  返信案：「お問い合わせありがとうございます。納期を確認のうえ、改めてご連絡いたします。」
+                </p>
+                <button
+                  class="button button-small button-quiet"
+                  type="button"
+                  data-office-approve
+                  hidden
+                >
+                  デモの下書きを承認
+                </button>
+                <p class="office-outcome" data-office-outcome role="status"></p>
+              </article>
+            </div>
+          </div>
+          <p class="office-simulation-note">
+            架空のシナリオです。実際の AI
+            実行、ツール接続、メール送信は行いません。
+          </p>
+        </section>
+      </section>
+
+      <section
+        class="section office-principles"
+        aria-labelledby="office-scope-title"
+      >
+        <div class="section-heading compact">
+          <p class="office-kicker">先行版で検証すること</p>
+          <h2 id="office-scope-title">最初はひと部屋、ひとつの仕事から。</h2>
+        </div>
+        <div class="office-principles-grid">
+          <article>
+            <p class="office-kicker">01 / はじめる</p>
+            <h3>テンプレートを選ぶ</h3>
+            <p>
+              サーバーの構築から始めるのではなく、仕事の種類と必要な役割を選ぶところから。
+            </p>
+          </article>
+          <article>
+            <p class="office-kicker">02 / 見守る</p>
+            <h3>リーダーに頼む</h3>
+            <p>
+              誰が何を担当し、どこで確認を待っているかを、オフィスとリーダーとの会話で把握する。
+            </p>
+          </article>
+          <article>
+            <p class="office-kicker">03 / 確認する</p>
+            <h3>外への操作は人が決める</h3>
+            <p>
+              仕事に必要な範囲だけを許可する。先行版では返信案の作成・確認までを対象とし、自動送信は行いません。
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section
+        class="section contact office-contact"
+        id="contact"
+        aria-labelledby="office-contact-title"
+      >
+        <div class="contact-copy">
+          <p class="office-kicker">先行利用のご相談</p>
+          <h2 id="office-contact-title">どの仕事から任せたいですか？</h2>
+          <p>
+            まずは一つの業務についてお聞かせください。個別にデモや先行利用をご案内します。現在、自動登録・課金はありません。
+          </p>
+          <p>
+            API
+            キー、顧客情報、実際のメール本文などの機密情報は送信しないでください。
+          </p>
+        </div>
+        <form
+          class="contact-form"
+          id="contact-form"
+          action="/api/inquiries"
+          method="post"
+          data-inquiry-topic="AI Office"
+        >
+          <div class="form-row">
+            <label
+              >お名前<input
+                name="name"
+                autocomplete="name"
+                required
+                maxlength="100"
+            /></label>
+            <label
+              >メールアドレス<input
+                name="email"
+                type="email"
+                autocomplete="email"
+                required
+                maxlength="254"
+            /></label>
+          </div>
+          <label>
+            会社名（任意）<input
+              name="company"
+              autocomplete="organization"
+              maxlength="160"
+            />
+          </label>
+          <label>
+            相談したい業務<textarea
+              name="message"
+              required
+              minlength="10"
+              maxlength="3900"
+              rows="4"
+              placeholder="例：日本語と中国語のお問い合わせを整理し、返信案を作りたい。"
+            ></textarea>
+          </label>
+          <label class="privacy-check">
+            <input name="accepted_privacy" type="checkbox" required />
+            <span
+              ><a href="/legal/privacy" hreflang="en"
+                >プライバシー通知（英語）</a
+              >に従い、RAX Digital
+              がこのお問い合わせへの回答に入力情報を使用することに同意します。</span
+            >
+          </label>
+          <label class="trap" aria-hidden="true">
+            Website<input name="website" tabindex="-1" autocomplete="off" />
+          </label>
+          <button class="button" type="submit">相談を送る</button>
+          <p class="form-status" id="contact-status" role="status"></p>
+          <noscript>
+            <p>
+              フォームを送信するには JavaScript が必要です。<a
+                href="mailto:pokemnn@yahoo.co.jp"
+                >メールでのお問い合わせ</a
+              >も可能です。
+            </p>
+          </noscript>
+        </form>
+      </section>
+    </main>
+
+    <footer>
+      <a class="brand" href="/ai-office"
+        ><span class="brand-mark" aria-hidden="true">R</span
+        ><span>RAX AI Office</span></a
+      >
+      <p>RAX Digital</p>
+      <div>
+        <a href="/" lang="en">Compute Gateway</a>
+        <a href="/legal/privacy">プライバシー</a>
+        <a href="/legal/service">サービス情報</a>
+      </div>
+      <small>© 2026 RAX Digital.</small>
+    </footer>
+  </body>
+</html>

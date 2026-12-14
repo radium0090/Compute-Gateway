@@ -2,6 +2,7 @@ import {
   apiKeyId,
   customerSessionId,
   customerUserId,
+  officeTrialPlanCode,
   tenantId,
   type BusinessInquiry,
   type CustomerAuditRepository,
@@ -33,11 +34,13 @@ export interface CustomerMailerPort {
     readonly email: string;
     readonly displayName: string;
     readonly verificationToken: string;
+    readonly office?: true;
   }): Promise<void>;
   sendPasswordReset(input: {
     readonly email: string;
     readonly displayName: string;
     readonly resetToken: string;
+    readonly office?: true;
   }): Promise<void>;
 }
 
@@ -161,6 +164,7 @@ export class CustomerConsoleService {
     readonly organizationName: string;
     readonly password: string;
     readonly requestId: string;
+    readonly office?: true;
   }): Promise<void> {
     const email = normalizeEmail(input.email);
     const displayName = validateName(input.displayName, 'Display name');
@@ -253,6 +257,7 @@ export class CustomerConsoleService {
         email,
         displayName,
         verificationToken,
+        ...(input.office === true ? { office: true } : {}),
       });
     } catch {
       throw new CustomerInputError(
@@ -281,7 +286,10 @@ export class CustomerConsoleService {
     return true;
   }
 
-  public async resendVerification(emailInput: string): Promise<void> {
+  public async resendVerification(
+    emailInput: string,
+    office?: true,
+  ): Promise<void> {
     let email: string;
     try {
       email = normalizeEmail(emailInput);
@@ -305,6 +313,7 @@ export class CustomerConsoleService {
         email: user.email,
         displayName: user.displayName,
         verificationToken,
+        ...(office === true ? { office: true } : {}),
       });
     } catch {
       // Keep the response indistinguishable from an unknown address. A later
@@ -431,7 +440,10 @@ export class CustomerConsoleService {
     );
   }
 
-  public async requestPasswordReset(emailInput: string): Promise<void> {
+  public async requestPasswordReset(
+    emailInput: string,
+    office?: true,
+  ): Promise<void> {
     let email: string;
     try {
       email = normalizeEmail(emailInput);
@@ -455,6 +467,7 @@ export class CustomerConsoleService {
         email: user.email,
         displayName: user.displayName,
         resetToken,
+        ...(office === true ? { office: true } : {}),
       });
     } catch {
       // Password recovery must not reveal whether an address has an account.
@@ -505,6 +518,7 @@ export class CustomerConsoleService {
     );
     if (
       entitlements?.status !== 'active' ||
+      entitlements.planCode === officeTrialPlanCode ||
       entitlements.policy.allowedModelPatterns.length === 0
     ) {
       throw new CustomerInputError(

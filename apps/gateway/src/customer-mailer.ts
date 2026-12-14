@@ -40,8 +40,16 @@ export class ResendCustomerMailer implements CustomerMailerPort {
     readonly email: string;
     readonly displayName: string;
     readonly verificationToken: string;
+    readonly office?: true;
   }): Promise<void> {
     const url = `${this.options.origin}/console/verify?token=${encodeURIComponent(input.verificationToken)}`;
+    if (input.office === true) {
+      return this.send({
+        to: input.email,
+        subject: 'RAX AI Office：メールアドレスを確認してください',
+        text: `${input.displayName} 様\n\n以下のリンクでメールアドレスを確認してください。有効期限は24時間です。\n\n${url}&product=office\n\nお申し込みに心当たりがない場合は、このメールを破棄してください。\n\nRAX AI Office`,
+      });
+    }
     return this.send({
       to: input.email,
       subject: 'Verify your RAX Compute Gateway account',
@@ -58,8 +66,16 @@ export class ResendCustomerMailer implements CustomerMailerPort {
     readonly email: string;
     readonly displayName: string;
     readonly resetToken: string;
+    readonly office?: true;
   }): Promise<void> {
     const url = `${this.options.origin}/console/reset-password?token=${encodeURIComponent(input.resetToken)}`;
+    if (input.office === true) {
+      return this.send({
+        to: input.email,
+        subject: 'RAX AI Office：パスワードの再設定',
+        text: `${input.displayName} 様\n\n以下のリンクでパスワードを再設定してください。有効期限は1時間です。\n\n${url}&product=office\n\n再設定に心当たりがない場合は、このメールを破棄してください。\n\nRAX AI Office`,
+      });
+    }
     return this.send({
       to: input.email,
       subject: 'Reset your RAX Compute Gateway password',

@@ -17,10 +17,14 @@ async function request(path, options = {}) {
   const response = await fetch(path, { ...options, headers });
   if (response.status === 204) return null;
   const body = await response.json().catch(() => ({}));
-  if (!response.ok)
-    throw new Error(
+  if (!response.ok) {
+    const error = new Error(
       body?.error?.message || 'The request could not be completed.',
     );
+    error.code = body?.error?.code;
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 
@@ -183,6 +187,11 @@ async function dashboardView() {
   const user = data.user;
   const ent = data.entitlements;
   const active = ent?.status === 'active';
+  const officeTrial = ent?.plan_code === 'office_trial';
+  if (officeTrial && data.office_trial_available === true) {
+    location.replace('/console/office?product=office');
+    return;
+  }
   const rows = data.api_keys
     .map(
       (key) =>
@@ -190,6 +199,17 @@ async function dashboardView() {
     )
     .join('');
   app.innerHTML = `<div class="dashboard"><header class="topbar"><a class="brand" href="/"><span class="logo">R</span><span>RAX Compute Gateway</span></a><div class="account"><span class="avatar">${escapeHtml(user.display_name.slice(0, 1).toUpperCase())}</span><p>${escapeHtml(user.display_name)}<br /><small>${escapeHtml(user.email)}</small></p><button class="logout" id="logout">Sign out</button></div></header><main class="workspace"><div class="workspace-head"><div><p class="eyebrow">Customer Console</p><h1>Your gateway access</h1></div><span class="status ${active ? 'active' : ''}"><i></i>${escapeHtml(ent?.status || 'pending')}</span></div>${active ? '' : '<p class="notice">Your account is verified. RAX is reviewing the tenant and will activate bounded API access before a key can be created.</p>'}<section class="metrics"><div class="metric"><small>Plan</small><strong>${escapeHtml(ent?.plan_code || 'Pending')}</strong></div><div class="metric"><small>Active keys</small><strong>${data.api_keys.filter((k) => k.status === 'active').length} / ${ent?.max_active_api_keys || 0}</strong></div><div class="metric"><small>Requests / minute</small><strong>${ent?.requests_per_minute || '—'}</strong></div><div class="metric"><small>Concurrent requests</small><strong>${ent?.max_concurrent_requests || '—'}</strong></div></section><section class="panel"><div class="panel-head"><div><h2>API keys</h2><p>Credentials are displayed only once at creation.</p></div>${active ? '<button class="button" id="create-key">Create key</button>' : ''}</div>${rows ? `<table class="keys"><thead><tr><th>Key</th><th>Status</th><th>Expires</th><th>Last used</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">No API keys yet.</div>'}</section></main></div>`;
+  if (data.office_pilot_available === true) {
+    app
+      .querySelector('.workspace-head')
+      .insertAdjacentHTML(
+        'afterend',
+        '<p class="notice"><a href="/console/office">RAX AI Office — Open the synthetic pilot</a></p>',
+      );
+  }
+  if (officeTrial) {
+    app.querySelector('#create-key')?.remove();
+  }
   document.querySelector('#logout')?.addEventListener('click', async () => {
     try {
       await request('/console/api/logout', { method: 'POST', mutation: true });
@@ -276,6 +296,18 @@ function createKeyModal() {
 
 async function start() {
   const path = location.pathname;
+  if (document.documentElement.dataset.product === 'office') {
+    const { showOfficeEntry } = await import('./office-entry.js');
+    return showOfficeEntry(app, request, (value) => {
+      csrf = value;
+      if (value) sessionStorage.setItem(csrfKey, value);
+      else sessionStorage.removeItem(csrfKey);
+    });
+  }
+  if (path === '/console/office') {
+    const { showOffice } = await import('./office.js');
+    return showOffice(app, request);
+  }
   if (path === '/console/register') return registerView();
   if (path === '/console/verify') return verifyView();
   if (path === '/console/reset-password') return resetPasswordView();

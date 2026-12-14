@@ -9,6 +9,8 @@ import {
   CustomerConsoleService,
   DemoClaimService,
   ListModelsService,
+  OfficePilot,
+  OfficeTrialService,
 } from '@rax-digital/application';
 import {
   ApiKeyAuthenticator,
@@ -27,8 +29,9 @@ import type {
   ProviderConcurrencyController,
   RequestAdmissionController,
   RoutingExecutionPolicy,
+  TenantId,
 } from '@rax-digital/domain';
-import { apiKeyId } from '@rax-digital/domain';
+import { apiKeyId, tenantId } from '@rax-digital/domain';
 import {
   createLogger,
   createRoutingObserver,
@@ -43,6 +46,7 @@ import {
   PostgresCustomerAuditRepository,
   PostgresCustomerControlRepository,
   PostgresCustomerIdentityRepository,
+  PostgresOfficeTrialRepository,
   PostgresReadinessProbe,
   createPostgresPool,
   runMigrations,
@@ -60,6 +64,11 @@ import {
 import { buildGateway } from './app.js';
 import { ResendCustomerMailer } from './customer-mailer.js';
 import type { ReadinessProbe } from './health.js';
+import {
+  createOfficeModelWorker,
+  createOfficeTrialAuthenticator,
+} from './office-model-worker.js';
+import { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
 interface CoordinationRuntime {
   readonly requestAdmission: RequestAdmissionController;
@@ -293,6 +302,20 @@ export async function runGateway(
         new PostgresReadinessProbe(pool),
         coordination,
       );
+      const providers = buildProviderRegistry(policy, credentials);
+      const resilience = {
+        requestAdmission: coordination.requestAdmission,
+        providerConcurrency: coordination.providerConcurrency,
+        circuitBreaker: coordination.circuitBreaker,
+        policy: executionPolicy(config, policy),
+        observer: createRoutingObserver(),
+      };
+      const chatCompletionService = new CreateChatCompletionService(
+        authenticator,
+        router,
+        providers,
+        resilience,
+      );
       const admin = (() => {
         if (!config.adminEnabled) return undefined;
         if (
@@ -409,6 +432,42 @@ export async function runGateway(
         const security = new NodeCustomerSecurity({
           sessionPepper: config.consoleSessionPepper,
         });
+        const invited =
+          config.officePilotTenantId === undefined
+            ? undefined
+            : tenantId(config.officePilotTenantId);
+        const trialStore = config.officeTrialEnabled
+          ? new PostgresOfficeTrialRepository(pool)
+          : undefined;
+        const trialService =
+          trialStore === undefined
+            ? undefined
+            : new OfficeTrialService(trialStore);
+        const trialWorker = (() => {
+          const model = config.officeTrialModel;
+          if (trialService === undefined || model === undefined)
+            return undefined;
+          const internal = createOfficeTrialAuthenticator({
+            trials: trialService,
+            customers: customerControlRepository,
+            model,
+            environment: config.environment,
+          });
+          const completions = new CreateChatCompletionService(
+            internal,
+            router,
+            providers,
+            resilience,
+          );
+          return (tenant: TenantId) =>
+            createOfficeModelWorker({
+              authenticator: internal,
+              tenant,
+              credential: tenant,
+              model,
+              completions,
+            });
+        })();
         return {
           service: new CustomerConsoleService(
             new PostgresCustomerIdentityRepository(pool),
@@ -444,6 +503,46 @@ export async function runGateway(
           origin: config.consoleOrigin,
           sessionTtlMs: config.consoleSessionTtlMs,
           registrationEnabled: config.consoleRegistrationEnabled,
+          ...(trialStore !== undefined && trialService !== undefined
+            ? {
+                officeTrial: new OfficeTrialWorkspaces(
+                  trialService,
+                  Date.now,
+                  trialWorker,
+                ),
+                officeTrialBindings: trialStore,
+              }
+            : {}),
+          ...(invited === undefined
+            ? {}
+            : {
+                office: new OfficePilot(
+                  invited,
+                  async (tenant) =>
+                    (await customerControlRepository.findEntitlements(tenant))
+                      ?.status === 'active',
+                  Date.now,
+                  config.officePilotGatewayKey === undefined ||
+                    config.officePilotModel === undefined
+                    ? undefined
+                    : createOfficeModelWorker({
+                        authenticator,
+                        tenant: invited,
+                        credential: config.officePilotGatewayKey,
+                        model: config.officePilotModel,
+                        completions: chatCompletionService,
+                      }),
+                ),
+              }),
+          ...(config.officeTelegramUsername === undefined ||
+          config.officeTelegramWebhookSecret === undefined
+            ? {}
+            : {
+                officeTelegram: {
+                  username: config.officeTelegramUsername,
+                  webhookSecret: config.officeTelegramWebhookSecret,
+                },
+              }),
         };
       })();
       const app = await buildGateway({
@@ -456,18 +555,7 @@ export async function runGateway(
         ...(admin === undefined ? {} : { admin }),
         ...(demo === undefined ? {} : { demo }),
         ...(customer === undefined ? {} : { customer }),
-        chatCompletionService: new CreateChatCompletionService(
-          authenticator,
-          router,
-          buildProviderRegistry(policy, credentials),
-          {
-            requestAdmission: coordination.requestAdmission,
-            providerConcurrency: coordination.providerConcurrency,
-            circuitBreaker: coordination.circuitBreaker,
-            policy: executionPolicy(config, policy),
-            observer: createRoutingObserver(),
-          },
-        ),
+        chatCompletionService,
         listModelsService: new ListModelsService(
           authenticator,
           new StaticModelCatalog(policy),

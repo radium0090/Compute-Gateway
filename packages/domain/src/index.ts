@@ -113,3 +113,10 @@ export type {
   RoutingExecutionPolicy,
   RoutingObserver,
 } from './resilience.js';
+export {
+  officeTrialPlanCode,
+  type OfficeTrial,
+  type OfficeTrialClaim,
+  type OfficeTrialRepository,
+  type OfficeTrialBindingRepository,
+} from './office-trial.js';

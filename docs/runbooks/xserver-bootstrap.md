@@ -136,8 +136,9 @@ and verifies both HTTPS hosts plus readiness. Each release records its exact
 image reference in a non-secret `.deployment.env` file so an automatic rollback
 restores the previous application image instead of reusing the failed one. A
 second verification runs from the GitHub-hosted runner and proves that public
-DNS, TLS, the product site, Console, legal pages, security headers, and health
-routes work from outside the VPS while `/metrics` remains unavailable.
+DNS, TLS, the product site, the AI Office preview and its stylesheet, Console,
+legal pages, security headers, and health routes work from outside the VPS
+while `/metrics` remains unavailable.
 
 ## 7. Bootstrap the operator
 
@@ -163,6 +164,9 @@ immediately.
 Confirm:
 
 - product site, `/health/live`, and `/health/ready` return over HTTPS;
+- `/ai-office` is clearly labeled as a simulation and its demo works without
+  account creation or upstream requests; a synthetic inquiry reaches the
+  existing operator inbox while public registration is still disabled;
 - `/metrics` and datastore ports are not public;
 - operator login, password change, customer approval, and inquiry workflow;
 - customer registration, email verification, reset, key creation, API call,

@@ -5,6 +5,26 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+### Added
+
+- Add a Japanese RAX AI Office product preview at `/ai-office`, with a
+  simulated setup, assignment, and approval walkthrough and an early-access
+  inquiry form. Managed Gateway access links now lead to inquiries while
+  self-service registration remains subject to operator controls.
+- Add an opt-in, development-only AI Office workflow for one approved tenant,
+  with fixed inquiry fixtures, bounded runs, and human approval without email.
+- Add shared Console and private Telegram Leader chat for the synthetic pilot,
+  with two-step binding, delivery deduplication, and revision-safe approvals.
+- Add opt-in model drafting and review through the existing Gateway for
+  synthetic Office acceptance, with an expiring key scoped to one test tenant
+  and one alias.
+- Rehearse the standard verified-account Office trial in development/test,
+  with an operator approval preset, durable quotas, and one-to-one Telegram
+  bindings. The production registration gate remains unchanged.
+- Provide a Japanese Office signup, verification, and recovery path separate
+  from developer API-key management. Hosted trial configuration fails closed
+  unless HTTPS, Redis, a model alias, and Telegram are configured.
+
 ### Fixed
 
 - Preserve Gemini's streamed tool-call completion when its `STOP` arrives in a

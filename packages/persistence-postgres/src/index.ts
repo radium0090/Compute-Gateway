@@ -17,3 +17,4 @@ export {
   type PostgresPoolOptions,
   type ReadinessProbeResult,
 } from './postgres.js';
+export { PostgresOfficeTrialRepository } from './office-trial-repository.js';

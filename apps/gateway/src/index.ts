@@ -53,6 +53,14 @@ async function main(): Promise<void> {
       config.configFile,
       config.environment,
     );
+    if (
+      config.officeTrialModel !== undefined &&
+      !Object.hasOwn(policy.aliases, config.officeTrialModel)
+    ) {
+      throw new ConfigValidationError([
+        'RCG_OFFICE_TRIAL_MODEL must match a configured Gateway alias',
+      ]);
+    }
     const credentials = loadProviderCredentials(policy, process.env);
     if (command.length === 1 && command[0] === '--check-config') {
       process.stdout.write('configuration valid\n');

@@ -41,3 +41,14 @@ export {
   type CustomerPrincipal,
   type CustomerSecurityPort,
 } from './customer-console.js';
+export {
+  OfficePilot,
+  officeActions,
+  officeFixtureIds,
+  type OfficeAction,
+  type OfficeFixtureId,
+  type OfficePilotWorker,
+  type OfficeRun,
+} from './office-pilot.js';
+export { OfficeLeader, type OfficeLeaderReply } from './office-leader.js';
+export { OfficeTrialService, type OfficeTrialState } from './office-trial.js';

@@ -6,6 +6,7 @@ const state = {
   tenants: [],
   keys: [],
   customers: [],
+  officeTrialModel: null,
   inquiries: [],
 };
 
@@ -141,6 +142,12 @@ function renderKeys() {
 
 function entitlementPayload(customer, status) {
   const current = customer.entitlements;
+  if (current.plan_code === 'office_trial') {
+    return {
+      ...officeTrialPayload(current.allowed_model_patterns[0] || 'rax/fast'),
+      status,
+    };
+  }
   return {
     status,
     plan_code: current.plan_code || 'private_beta',
@@ -164,15 +171,39 @@ function entitlementPayload(customer, status) {
   };
 }
 
-async function updateCustomer(customer, status) {
-  const action = status === 'active' ? '激活' : '暂停';
+function officeTrialPayload(model) {
+  return {
+    status: 'active',
+    plan_code: 'office_trial',
+    allowed_model_patterns: [model],
+    allow_streaming: false,
+    allow_tools: false,
+    requests_per_minute: 12,
+    max_concurrent_requests: 1,
+    max_request_tokens: 6144,
+    max_output_tokens: 256,
+    max_active_api_keys: 1,
+    key_ttl_days: 7,
+  };
+}
+
+async function updateCustomer(customer, status, trial = false) {
+  const action = trial
+    ? '批准 AI Office 试用'
+    : status === 'active'
+      ? '激活'
+      : '暂停';
   if (!window.confirm(`确认${action} “${customer.tenant_name}” 的客户访问吗？`))
     return;
   await api(
     `/customers/${encodeURIComponent(customer.tenant_id)}/entitlements`,
     {
       method: 'PUT',
-      body: JSON.stringify(entitlementPayload(customer, status)),
+      body: JSON.stringify(
+        trial
+          ? officeTrialPayload(state.officeTrialModel)
+          : entitlementPayload(customer, status),
+      ),
     },
   );
   await refresh();
@@ -199,7 +230,11 @@ function renderCustomers() {
         ? 'danger-button'
         : 'button primary';
     button.textContent =
-      customer.entitlements.status === 'active' ? '暂停' : '激活 Beta';
+      customer.entitlements.status === 'active'
+        ? '暂停'
+        : customer.entitlements.plan_code === 'office_trial'
+          ? '恢复试用资格'
+          : '激活 Beta';
     button.disabled = !customer.email_verified_at;
     button.addEventListener('click', () =>
       updateCustomer(
@@ -208,6 +243,20 @@ function renderCustomers() {
       ),
     );
     action.append(button);
+    if (
+      state.officeTrialModel &&
+      customer.email_verified_at &&
+      customer.entitlements.status === 'pending'
+    ) {
+      const approve = document.createElement('button');
+      approve.type = 'button';
+      approve.className = 'button';
+      approve.textContent = '批准 AI Office 试用';
+      approve.addEventListener('click', () =>
+        updateCustomer(customer, 'active', true),
+      );
+      action.append(approve);
+    }
     row.append(action);
     body.append(row);
   }
@@ -307,6 +356,7 @@ async function refresh() {
     state.tenants = tenants.data;
     state.keys = keys.data;
     state.customers = customers.data;
+    state.officeTrialModel = customers.office_trial_model || null;
     state.inquiries = inquiries.data;
     renderDashboard(dashboard);
     renderTenants();

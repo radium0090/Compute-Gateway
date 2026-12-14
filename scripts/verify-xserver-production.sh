@@ -79,6 +79,12 @@ require_header product_site '^strict-transport-security:[[:space:]]*max-age=3153
 require_header product_site '^x-content-type-options:[[:space:]]*nosniff'
 require_header product_site '^content-security-policy:'
 
+fetch office_preview "${site_origin}/ai-office" 200
+require_body_text office_preview 'id="office-preview"'
+require_header office_preview '^content-security-policy:'
+fetch office_preview_css "${site_origin}/site/ai-office.css" 200
+require_header office_preview_css '^content-type:[[:space:]]*text/css'
+
 fetch customer_console "${site_origin}/console/login" 200
 require_body_text customer_console 'Customer Console'
 require_header customer_console '^cache-control:[[:space:]]*no-store'

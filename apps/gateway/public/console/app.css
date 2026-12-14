@@ -463,3 +463,166 @@ input:focus {
     grid-template-columns: 1fr;
   }
 }
+.office-workspace {
+  padding-block: 36px;
+}
+
+.office-workspace a.button {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 12px;
+  text-decoration: none;
+}
+
+.office-workspace a.button[hidden] {
+  display: none;
+}
+
+.office-workspace .workspace-head h1 {
+  font-size: clamp(1.7rem, 4.5vw, 3rem);
+  line-height: 1.2;
+  margin-bottom: 10px;
+}
+
+.office-budget {
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+#office-review-link {
+  margin-top: 12px;
+}
+
+.office-panel {
+  margin-block: 16px;
+  padding: clamp(14px, 4vw, 26px);
+}
+
+.office-panel select {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.office-stage-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.office-stage-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 9px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.office-stage-list li::before {
+  content: '';
+  grid-row: span 2;
+  width: 24px;
+  aspect-ratio: 1;
+  background: #9be7b2;
+  clip-path: polygon(
+    25% 8%,
+    75% 8%,
+    75% 17%,
+    83% 17%,
+    83% 58%,
+    67% 58%,
+    67% 75%,
+    92% 75%,
+    92% 100%,
+    8% 100%,
+    8% 75%,
+    33% 75%,
+    33% 58%,
+    17% 58%,
+    17% 17%,
+    25% 17%
+  );
+}
+
+.office-stage-list li[data-stage='draft']::before {
+  background: #f4c98a;
+}
+
+.office-stage-list li[data-stage='review']::before {
+  background: #d8bbfc;
+}
+
+.office-stage-list li[data-active] {
+  border-color: var(--cyan);
+}
+
+.office-stage-list small {
+  color: var(--muted);
+}
+
+.office-draft {
+  max-width: 65ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.office-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.office-controls [hidden] {
+  display: none;
+}
+
+.office-panel .form[hidden] {
+  display: none;
+}
+
+.office-chat-log:not(:empty) {
+  max-height: 22rem;
+  margin-block: 12px;
+  overflow-y: auto;
+}
+
+.office-chat-log p {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.office-chat-log strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--cyan);
+}
+
+.office-panel textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+@media (max-width: 550px) {
+  .office-stage-list {
+    grid-template-columns: 1fr;
+  }
+}

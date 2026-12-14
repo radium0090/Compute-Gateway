@@ -18,7 +18,7 @@ import type { MetricsRequestHandler } from '@rax-digital/observability';
 import { registerChatCompletionRoute } from './chat-completion.js';
 import {
   registerCustomerRoutes,
-  type CustomerRouteService,
+  type CustomerRouteDependencies,
 } from './customer-routes.js';
 import { registerAdminRoutes, type AdminRouteService } from './admin-routes.js';
 import { registerDemoRoutes, type DemoRouteService } from './demo-routes.js';
@@ -48,12 +48,7 @@ export interface GatewayDependencies {
     readonly service: DemoRouteService;
     readonly origin: string;
   };
-  readonly customer?: {
-    readonly service: CustomerRouteService;
-    readonly origin: string;
-    readonly sessionTtlMs: number;
-    readonly registrationEnabled: boolean;
-  };
+  readonly customer?: CustomerRouteDependencies;
 }
 
 function requestId(request: IncomingMessage): string {
@@ -124,6 +119,12 @@ export async function buildGateway(
     await registerAdminRoutes(app, {
       ...dependencies.admin,
       readinessProbe: dependencies.readinessProbe,
+      ...(dependencies.config.officeTrialEnabled
+        ? {
+            officeTrialModel:
+              dependencies.config.officeTrialModel ?? 'rax/fast',
+          }
+        : {}),
     });
   }
   if (dependencies.demo !== undefined) {

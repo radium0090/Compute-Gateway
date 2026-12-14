@@ -32,7 +32,7 @@
           <a href="#product">Product</a>
           <a href="#deploy">Deploy</a>
           <a href="#plans">Plans</a>
-          <a href="#contact">Contact</a>
+          <a href="/ai-office">AI Office</a>
           <a
             href="https://github.com/radium0090/Compute-Gateway"
             rel="noreferrer"
@@ -41,9 +41,7 @@
           <a class="button button-small button-quiet" href="/console/login"
             >Sign in</a
           >
-          <a class="button button-small" href="/console/register"
-            >Request access</a
-          >
+          <a class="button button-small" href="#contact">Request access</a>
         </div>
       </nav>
     </header>
@@ -68,6 +66,10 @@
           </div>
           <p class="hero-note">
             Apache-2.0 gateway · Self-host or request managed beta access
+          </p>
+          <p class="hero-note">
+            Looking for a managed AI team?
+            <a class="text-link" href="/ai-office">Explore AI Office</a>.
           </p>
         </div>
         <section
@@ -311,7 +313,7 @@
               <li>Managed routing and telemetry</li>
               <li>Usage boundaries per key</li>
             </ul>
-            <a class="button" href="/console/register">Join the private beta</a>
+            <a class="button" href="#contact">Ask about the private beta</a>
           </article>
           <article class="deploy-card">
             <p class="tag">Private deployment</p>
@@ -347,7 +349,7 @@
           <div class="plan-row">
             <strong>Developer</strong><span>Evaluation and side projects</span
             ><span>Bounded shared service</span
-            ><a href="/console/register">Request access</a>
+            ><a href="#contact">Request access</a>
           </div>
           <div class="plan-row">
             <strong>Team</strong><span>Limited-traffic pilots</span
@@ -384,7 +386,12 @@
             <p><b>日本語対応</b><br />国内PoC・導入相談も日本語で対応します</p>
           </div>
         </div>
-        <form class="contact-form" id="contact-form">
+        <form
+          class="contact-form"
+          id="contact-form"
+          action="/api/inquiries"
+          method="post"
+        >
           <div class="form-row">
             <label
               >Name<input
@@ -441,7 +448,8 @@
       <div>
         <a href="https://github.com/radium0090/Compute-Gateway" rel="noreferrer"
           >GitHub</a
-        ><a href="/console/login">Console</a><a href="/legal/privacy">Privacy</a
+        ><a href="/ai-office">AI Office</a><a href="/console/login">Console</a
+        ><a href="/legal/privacy">Privacy</a
         ><a href="/legal/service">Service notice</a
         ><a href="mailto:pokemnn@yahoo.co.jp">Email</a>
       </div>
