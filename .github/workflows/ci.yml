@@ -124,17 +124,22 @@ jobs:
           RCG_PRIVATE_CANARY_VERSION: v0.0.0
           RCG_PRIVATE_CANARY_SOURCE_SHA: '2222222222222222222222222222222222222222'
           RCG_PRIVATE_CANARY_WEBHOOK_SECRET: synthetic-fixture-only
+          RCG_XSERVER_OFFICE_WEBHOOK_SECRET: synthetic-fixture-only
         run: |
           fixture_root="$(mktemp -d)"
           git archive HEAD docker-compose.yml deploy | tar -x -C "$fixture_root"
           cp "$fixture_root/deploy/xserver/runtime.env.example" "$fixture_root/.env"
           compose=(docker compose --project-directory "$fixture_root" --env-file "$fixture_root/.env"
             -f "$fixture_root/docker-compose.yml" -f "$fixture_root/deploy/xserver/compose.yaml")
-          "${compose[@]}" config --format json > "$fixture_root/public.json"
+          public_overlay="$fixture_root/deploy/xserver/public-office.compose.yaml"
+          "${compose[@]}" -f "$public_overlay" config --format json > "$fixture_root/public.json"
+          RCG_XSERVER_PUBLIC_SIGNUP=true "${compose[@]}" -f "$public_overlay" \
+            config --format json > "$fixture_root/launched.json"
           "${compose[@]}" -f "$fixture_root/deploy/xserver/private-canary.compose.yaml" \
             config --format json > "$fixture_root/private.json"
           RCG_TEST_PUBLIC_PROFILE="$fixture_root/public.json" \
             RCG_TEST_PRIVATE_PROFILE="$fixture_root/private.json" \
+            RCG_TEST_LAUNCHED_PROFILE="$fixture_root/launched.json" \
             python3 -B scripts/test-xserver-first-public.py -v
 
   integration:

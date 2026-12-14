@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the accepted XServer canary on public Caddy, or return it to private."""
+"""Stage, launch, or return the accepted XServer canary to private."""
 
 import argparse
 import fcntl
@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import subprocess
 import sys
@@ -23,6 +24,7 @@ spec.loader.exec_module(checkpoint)
 
 PROJECT = checkpoint.PROJECT
 JOURNAL = '.first-public-stage.json'
+PUBLIC_HOOK_RECORD = '.public-telegram-confirmed.json'
 APPROVAL = Path('/var/lib/rax-gateway-deploy/first-public-approval.json')
 COHOSTED = ('ai-office', 'ai-office-codex-codex-runner-1')
 DEPENDENCIES = ('postgres', 'redis', 'otel-collector')
@@ -84,40 +86,44 @@ def retained_state():
     return result
 
 
-def compose_environment(args, release, private):
+def compose_environment(args, release, private, signup=False):
     env = {key: os.environ[key] for key in ('PATH', 'HOME') if key in os.environ}
     env.update(
         RCG_IMAGE=args.image, RCG_IMAGE_SOURCE_SHA=args.source,
-        RCG_XSERVER_PUBLIC_SIGNUP='false', RCG_API_HOST=args.api, RCG_SITE_HOST=args.site,
+        RCG_XSERVER_PUBLIC_SIGNUP='true' if signup else 'false', RCG_API_HOST=args.api, RCG_SITE_HOST=args.site,
         RCG_XSERVER_INGRESS_IPV4=args.guest_ip,
     )
+    with checkpoint.open_input(release / '.private-canary-webhook-secret', private=True) as handle:
+        secret = handle.read(66).strip().decode('ascii')
+    if not re.fullmatch(r'[a-f0-9]{64}', secret):
+        raise Refused('the recorded private canary webhook secret is invalid')
     if private:
-        with checkpoint.open_input(release / '.private-canary-webhook-secret', private=True) as handle:
-            secret = handle.read(66).strip().decode('ascii')
-        if not re.fullmatch(r'[a-f0-9]{64}', secret):
-            raise Refused('the recorded private canary webhook secret is invalid')
         env.update(
             RCG_PRIVATE_CANARY_ORIGIN=args.origin, RCG_PRIVATE_CANARY_SOURCE_SHA=args.source,
             RCG_PRIVATE_CANARY_VERSION=re.fullmatch(checkpoint.IMAGE, args.image)[1],
             RCG_PRIVATE_CANARY_WEBHOOK_SECRET=secret,
         )
+    else:
+        env['RCG_XSERVER_OFFICE_WEBHOOK_SECRET'] = secret
     return env
 
 
-def compose_runner(args, release, private):
+def compose_runner(args, release, private, signup=False):
     shared_host = args.root / 'shared/compose.shared-host.yaml'
     files = [release / 'docker-compose.yml', release / 'deploy/xserver/compose.yaml']
     if shared_host.is_file():
         files.append(shared_host)
     if private:
         files.append(release / 'deploy/xserver/private-canary.compose.yaml')
+    else:
+        files.append(release / 'deploy/xserver/public-office.compose.yaml')
     command = [
         'docker', 'compose', '--project-directory', str(release),
         '--env-file', str(args.root / 'shared/production.env'),
     ]
     for file in files:
         command += ['-f', str(file)]
-    env = compose_environment(args, release, private)
+    env = compose_environment(args, release, private, signup)
 
     def compose(*options, timeout=25):
         return run(*command, *options, environment=env, timeout=timeout)
@@ -145,6 +151,12 @@ def validate_profiles(args, private, public):
     gateway(public, False)
     if private.get('networks') != public.get('networks'):
         raise Refused('a first public stage must not change the production Compose networks')
+    private_env = private['services']['gateway']['environment']
+    public_env = public['services']['gateway']['environment']
+    for key in ('RCG_OFFICE_TRIAL_ENABLED', 'RCG_OFFICE_TRIAL_MODEL',
+                'RCG_OFFICE_TELEGRAM_USERNAME', 'RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET'):
+        if not private_env.get(key) or private_env[key] != public_env.get(key):
+            raise Refused('the public Office and Telegram settings must match the accepted canary')
     public_caddy = public['services']['caddy']
     private_caddy = private['services']['caddy']
     edge_env = public_caddy['environment']
@@ -157,11 +169,11 @@ def validate_profiles(args, private, public):
     return public_caddy
 
 
-def journal_write(path, data, *, replace=False):
+def atomic_write(path, contents, *, replace=False):
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as handle:
         staged = Path(handle.name)
         try:
-            json.dump(data, handle, sort_keys=True)
+            handle.write(contents)
             handle.flush()
             os.fsync(handle.fileno())
             if replace:
@@ -172,8 +184,142 @@ def journal_write(path, data, *, replace=False):
             staged.unlink(missing_ok=True)
 
 
+def journal_write(path, data, *, replace=False):
+    atomic_write(path, json.dumps(data, sort_keys=True), replace=replace)
+
+
 def identity(args):
     return {key: getattr(args, key) for key in ('commit', 'source', 'image', 'origin', 'api', 'site', 'guest_ip')}
+
+
+def registered_public_hook(args, release, saved):
+    try:
+        with checkpoint.open_input(release / PUBLIC_HOOK_RECORD, private=True) as handle:
+            hook = json.load(handle)
+    except (OSError, ValueError, checkpoint.Refused):
+        raise Refused('Telegram has not confirmed the public webhook for this exact stage') from None
+    if (hook.get('stage_id') != saved['stage_id'] or hook.get('image') != args.image
+            or hook.get('url') != f'https://{args.site}/hooks/office/telegram'):
+        raise Refused('Telegram has not confirmed the public webhook for this exact stage')
+
+
+def replace_gateway(compose):
+    compose('up', '-d', '--no-deps', '--no-build', '--pull', 'never',
+            '--wait', '--wait-timeout', '120', 'gateway', timeout=310)
+
+
+def runtime_signup(expected):
+    output = run('docker', 'inspect', '--format',
+                 '{{range .Config.Env}}{{if eq (index (split . "=") 0) "RCG_CONSOLE_REGISTRATION_ENABLED"}}{{println .}}{{end}}{{end}}',
+                 f'{PROJECT}-gateway-1').strip()
+    if output != f'RCG_CONSOLE_REGISTRATION_ENABLED={expected}':
+        raise Refused('the Gateway signup state is not the one requested')
+
+
+def launch_profiles_differ_only_by_signup(staged, launched):
+    # Compare the complete resolved models in memory without logging them.
+    staged['services']['gateway']['environment']['RCG_CONSOLE_REGISTRATION_ENABLED'] = 'true'
+    if staged != launched:
+        raise Refused('opening signup would change more than the signup flag')
+
+
+def same_launch_edge(saved):
+    caddy = checkpoint.inspect_container('caddy')
+    if saved['launch_caddy'] != {key: caddy[key] for key in ('id', 'started')}:
+        raise Refused('Caddy changed during the signup-only operation')
+
+
+def close_signup(args, release, journal, saved, edge, local_image, public_compose):
+    try:
+        replace_gateway(public_compose)
+        runtime_signup('false')
+        same_launch_edge(saved)
+        verify_public_stage(args, edge, local_image, saved)
+    except (Refused, checkpoint.Refused, OSError, ValueError):
+        # If restoration itself fails, do not leave the unconfirmed signup
+        # process available behind Caddy. Never stop an unrelated container.
+        recognize_staged_gateway(args, release, local_image)
+        public_compose('stop', 'gateway', timeout=100)
+        running = run('docker', 'ps', '--format', '{{.Names}}').splitlines()
+        if f'{PROJECT}-gateway-1' in running:
+            raise Refused('the staged Gateway is still running; operator intervention is required')
+        raise Refused('the Gateway was stopped to keep signup closed; retry the protected cancellation') from None
+    journal_write(journal, {**saved, 'state': 'staged'}, replace=True)
+
+
+def recognize_staged_gateway(args, release, local_image):
+    # Recovery needs to work even if container startup failed. Never adopt or
+    # replace an unrelated Gateway with the expected Compose service name.
+    names = set(run('docker', 'ps', '-a', '--format', '{{.Names}}').splitlines())
+    if f'{PROJECT}-gateway-1' in names:
+        item = checkpoint.inspect_container('gateway')
+        if (item['directory'] != str(release) or item['image'] != args.image
+                or item['image_id'] != local_image or item['ports'] not in ({}, None)):
+            raise Refused('refusing to restart an unrecognized public Gateway')
+
+
+def managed_release(args, release):
+    contents = (f'RCG_IMAGE={args.image}\nRCG_IMAGE_SOURCE_SHA={args.source}\n'
+                f'RCG_XSERVER_INGRESS_IPV4={args.guest_ip}\nRCG_XSERVER_PUBLIC_SIGNUP=true\n'
+                'RCG_XSERVER_PUBLIC_OFFICE=true\n')
+    record = release / '.deployment.env'
+    if record.exists() or record.is_symlink():
+        with checkpoint.open_input(record, private=True) as handle:
+            if handle.read().decode('utf-8') != contents:
+                raise Refused('an incompatible managed release record already exists')
+    else:
+        atomic_write(record, contents)
+    current = args.root / 'current'
+    if current.is_symlink() and current.resolve(strict=True) == release:
+        return
+    current.symlink_to(release)  # Atomic, refuses to replace any current deployment.
+
+
+def transition_signup(args, release, journal, saved, baseline, edge, staged_model, public_compose):
+    local_image = baseline['gateway']['image_id']
+    if saved['identity'] != identity(args):
+        raise Refused('the public stage belongs to a different release')
+    if args.operation == 'cancel-launch':
+        if saved['state'] == 'staged':
+            runtime_signup('false')
+            verify_public_stage(args, edge, local_image, saved)
+            return
+        if saved['state'] != 'opening' or (args.root / 'current').is_symlink():
+            raise Refused('there is no uncommitted signup operation to cancel')
+        recognize_staged_gateway(args, release, local_image)
+        close_signup(args, release, journal, saved, edge, local_image, public_compose)
+        return
+
+    approval_passes(read_approval(), args)
+    registered_public_hook(args, release, saved)
+    verify_public_stage(args, edge, local_image, saved)
+    if args.operation == 'confirm-launch':
+        if saved['state'] not in ('opening', 'launched'):
+            raise Refused('public signup has not been prepared for confirmation')
+        same_launch_edge(saved)
+        runtime_signup('true')
+        managed_release(args, release)
+        journal_write(journal, {**saved, 'state': 'launched'}, replace=True)
+        return
+
+    if saved['state'] != 'staged':
+        raise Refused('only a verified staged release may open signup')
+    runtime_signup('false')
+    launched_compose = compose_runner(args, release, False, signup=True)
+    launched_model = json.loads(launched_compose('config', '--format', 'json'))
+    launch_profiles_differ_only_by_signup(staged_model, launched_model)
+    caddy = checkpoint.inspect_container('caddy')
+    opening = {**saved, 'state': 'opening', 'launch_caddy': {key: caddy[key] for key in ('id', 'started')}}
+    journal_write(journal, opening, replace=True)
+    try:
+        replace_gateway(launched_compose)
+        runtime_signup('true')
+        same_launch_edge(opening)
+        verify_public_stage(args, edge, local_image, opening)
+    except (Exception, KeyboardInterrupt):
+        recognize_staged_gateway(args, release, local_image)
+        close_signup(args, release, journal, opening, edge, local_image, public_compose)
+        raise
 
 
 def rollback_scope(args, release, saved, edge):
@@ -242,8 +388,9 @@ def execute(args, release):
     public_compose = compose_runner(args, release, False)
     # Full resolution is necessary to verify the actual Console origins from
     # the runtime env file. The resolved model stays in memory and is not logged.
-    edge = validate_profiles(args, *(json.loads(compose('config', '--format', 'json'))
-                                     for compose in (private_compose, public_compose)))
+    private_model, staged_model = (json.loads(compose('config', '--format', 'json'))
+                                   for compose in (private_compose, public_compose))
+    edge = validate_profiles(args, private_model, staged_model)
 
     if args.operation == 'rollback':
         with checkpoint.open_input(journal, private=True) as handle:
@@ -251,6 +398,11 @@ def execute(args, release):
         if saved['identity'] != identity(args) or saved['state'] not in ('armed', 'staged'):
             raise Refused('there is no matching public stage to roll back')
         switch_back(args, release, journal, saved, edge, private_compose, public_compose)
+        return
+    if args.operation != 'stage':
+        with checkpoint.open_input(journal, private=True) as handle:
+            saved = json.load(handle)
+        transition_signup(args, release, journal, saved, baseline, edge, staged_model, public_compose)
         return
 
     approval_passes(read_approval(), args)
@@ -267,7 +419,7 @@ def execute(args, release):
                     input_text=json.dumps(edge['ports'])).strip()
     if actual_ip != args.guest_ip:
         raise Refused('Caddy would not bind to the approved guest uplink IPv4')
-    saved = {'identity': identity(args), 'state': 'armed', 'retained': retained,
+    saved = {'identity': identity(args), 'state': 'armed', 'stage_id': secrets.token_hex(16), 'retained': retained,
              'old_caddy': baseline['retained']['caddy']['id']}
     journal_write(journal, saved)
     try:
@@ -282,7 +434,7 @@ def execute(args, release):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=['stage', 'rollback'])
+    parser.add_argument('operation', choices=['stage', 'rollback', 'launch', 'confirm-launch', 'cancel-launch'])
     parser.add_argument('root', type=Path)
     for name in ('commit', 'image', 'source', 'origin', 'api', 'site', 'guest_ip'):
         parser.add_argument(name)
@@ -298,7 +450,10 @@ def main():
         if str(IPv4Address(args.guest_ip)) != args.guest_ip:
             raise Refused('invalid guest uplink IPv4')
         release = args.root / 'releases' / args.commit
-        if release.resolve(strict=True) != release or (args.root / 'current').exists() or (args.root / 'current').is_symlink():
+        current = args.root / 'current'
+        permitted_current = (args.operation == 'confirm-launch' and current.is_symlink()
+                             and current.resolve(strict=True) == release)
+        if release.resolve(strict=True) != release or ((current.exists() or current.is_symlink()) and not permitted_current):
             raise Refused('first staging requires the reviewed release and no managed current pointer')
         lock = args.root / 'shared/.private-canary.lock'
         fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
@@ -314,7 +469,7 @@ def main():
     except (ValueError, OSError, KeyError, TypeError, AttributeError, KeyboardInterrupt):
         print('XServer first public stage could not complete; inspect the journal before retrying', file=sys.stderr)
         return 1
-    print(f'first_public_stage={args.operation}; DNS and signup unchanged')
+    print(f'first_public_operation={args.operation}; DNS unchanged')
     return 0
 
 

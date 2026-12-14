@@ -132,6 +132,45 @@ class TelegramTests(unittest.TestCase):
             })
             self.assertEqual(api.call_args, call(TOKEN, 'getWebhookInfo'))
 
+    def test_moves_only_from_the_known_canary_and_keeps_pending_updates(self):
+        public = 'https://gateway.example.com' + tool.HOOK
+        with patch.object(tool, 'telegram', side_effect=[
+            {'username': tool.BOT}, {'url': URL}, True, {'url': public},
+        ]) as api:
+            tool.install_webhook(TOKEN, public, SECRET, trusted_previous=URL)
+        api.assert_any_call(TOKEN, 'setWebhook', {
+            'url': public, 'secret_token': SECRET, 'allowed_updates': ['message'],
+            'drop_pending_updates': False,
+        })
+
+    def test_public_probe_checks_the_signed_source_before_sending_secret(self):
+        site = 'https://gateway.example.com'
+        source = '2' * 40
+        with patch.object(tool, 'request', side_effect=[(404, b''), (401, b''), (204, b'')]) as req:
+            tool.check_public_edge(site, source, SECRET)
+        self.assertEqual(req.call_args_list, [
+            call(site + '/metrics', expected_source=source),
+            call(site + tool.HOOK, tool.PROBE, expected_source=source),
+            call(site + tool.HOOK, tool.PROBE, {'X-Telegram-Bot-Api-Secret-Token': SECRET},
+                 expected_source=source),
+        ])
+        with patch.object(tool, 'request', side_effect=tool.Refused('unexpected release')) as req:
+            with self.assertRaises(tool.Refused):
+                tool.check_public_edge(site, source, SECRET)
+            self.assertNotIn(SECRET, repr(req.call_args_list))
+
+    def test_public_registration_receipt_has_no_secrets_and_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as root:
+            release = Path(root)
+            public = 'https://gateway.example.com' + tool.HOOK
+            tool.record_public_hook(release, '3' * 32, IMAGE, public)
+            record = release / '.public-telegram-confirmed.json'
+            self.assertEqual(record.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads(record.read_text()), {'stage_id': '3' * 32, 'image': IMAGE, 'url': public})
+            tool.record_public_hook(release, '3' * 32, IMAGE, public)
+            with self.assertRaisesRegex(tool.Refused, 'incompatible'):
+                tool.record_public_hook(release, '4' * 32, IMAGE, public)
+
     def test_unconfirmed_webhook_is_not_reported_as_ready(self):
         with patch.object(tool, 'telegram', side_effect=[
             {'username': tool.BOT}, {'url': ''}, True, {'url': ''},

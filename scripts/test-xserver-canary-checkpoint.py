@@ -25,7 +25,8 @@ class CanaryCheckpointTests(unittest.TestCase):
         self.release = self.root / 'releases' / COMMIT
         self.record = self.release / tool.CHECKPOINT
         for name in ('docker-compose.yml', 'deploy/xserver/compose.yaml',
-                     'deploy/xserver/private-canary.compose.yaml', 'deploy/xserver/Caddyfile',
+                     'deploy/xserver/private-canary.compose.yaml', 'deploy/xserver/public-office.compose.yaml',
+                     'deploy/xserver/Caddyfile',
                      'deploy/compose/rax-compute-gateway.yaml'):
             path = self.release / name
             path.parent.mkdir(parents=True, exist_ok=True)

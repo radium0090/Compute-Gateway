@@ -71,6 +71,7 @@ def fingerprints(root, release):
         release / 'docker-compose.yml',
         release / 'deploy/xserver/compose.yaml',
         release / 'deploy/xserver/private-canary.compose.yaml',
+        release / 'deploy/xserver/public-office.compose.yaml',
         release / 'deploy/xserver/Caddyfile',
         release / 'deploy/compose/rax-compute-gateway.yaml',
     ]

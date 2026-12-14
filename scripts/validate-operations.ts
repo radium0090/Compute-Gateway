@@ -320,7 +320,11 @@ async function validateWorkflows(): Promise<void> {
       xserverDeploy.includes('RCG_XSERVER_PUBLIC_SIGNUP=false') &&
       xserverVerify.includes('registration_closed') &&
       xserverSource.includes('scripts/xserver-first-public.py') &&
+      xserverSource.includes('verify-xserver-production.sh launched') &&
+      xserverSource.includes('first_public confirm-launch') &&
+      xserverSource.includes('first_public cancel-launch') &&
       firstPublic.includes('first-public-approval.json') &&
+      firstPublic.includes('.public-telegram-confirmed.json') &&
       firstPublic.includes("public_compose('stop', 'caddy'") &&
       xserverVerify.includes('%{remote_ip}') &&
       xserverVerify.includes('/health/ready') &&

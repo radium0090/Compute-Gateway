@@ -1,0 +1,11 @@
+# Keep the accepted Office model and Telegram identity when moving the same
+# release from the private canary to the public edge. Signup is controlled by
+# the separate protected launch transaction, not this overlay.
+services:
+  gateway:
+    environment:
+      RCG_OFFICE_TRIAL_ENABLED: 'true'
+      RCG_OFFICE_TRIAL_MODEL: rax/fast
+      RCG_OFFICE_TELEGRAM_USERNAME: rs_demo_helper_bot
+      RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET: ${RCG_XSERVER_OFFICE_WEBHOOK_SECRET:?set the existing private webhook secret}
+      RCG_DEMO_ENABLED: 'false'

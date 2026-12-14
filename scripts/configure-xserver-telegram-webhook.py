@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register only the verified XServer production canary's Telegram webhook."""
+"""Register or move the verified XServer production Telegram webhook."""
 
 import argparse
 import getpass
@@ -11,6 +11,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 import warnings
@@ -42,7 +43,7 @@ def command(*args):
         raise Refused(f'{args[0]} could not validate the canary') from None
 
 
-def canary_release(image):
+def canary_release(image, private=True):
     fields = (
         '.Config.Image',
         '.State.Health.Status',
@@ -56,8 +57,8 @@ def canary_release(image):
         )
     except ValueError:
         raise Refused('the expected production Gateway could not be verified') from None
-    if actual != image or health != 'healthy' or ports != CANARY_PORTS:
-        raise Refused('the expected immutable image is not healthy on the private canary port')
+    if actual != image or health != 'healthy' or (ports != CANARY_PORTS if private else ports not in ({}, None)):
+        raise Refused('the expected immutable image is not healthy with the required ingress settings')
     releases = ROOT / 'releases'
     if not isinstance(workdir, str):
         raise Refused('the Gateway has no verified release directory')
@@ -111,7 +112,7 @@ def webhook_url():
     return f'https://{host}'
 
 
-def request(url, payload=None, headers=None):
+def request(url, payload=None, headers=None, expected_source=None):
     # Use normal TLS verification, disallow redirects and avoid proxy env vars.
     opener = build_opener(ProxyHandler({}), NoRedirect())
     req = Request(
@@ -121,9 +122,13 @@ def request(url, payload=None, headers=None):
     )
     try:
         with opener.open(req, timeout=12) as response:
+            if expected_source and response.headers.get('X-RAX-Release-Source') != expected_source:
+                raise Refused('the public endpoint is not serving the verified release source')
             return response.status, response.read(65536)
     except HTTPError as error:
         error.close()
+        if expected_source and error.headers.get('X-RAX-Release-Source') != expected_source:
+            raise Refused('the public error response is not from the verified release source') from None
         return error.code, b''
     except (URLError, OSError, ValueError, HTTPException):
         # Never surface request URLs (the Bot API URL contains the token).
@@ -142,6 +147,53 @@ def check_edge(base, secret):
         raise Refused('the Telegram endpoint did not accept the private canary secret')
 
 
+def stage_identity(release, image, expected_state):
+    try:
+        path = release / '.first-public-stage.json'
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as handle:
+            details = os.fstat(handle.fileno())
+            if not stat.S_ISREG(details.st_mode) or stat.S_IMODE(details.st_mode) != 0o600:
+                raise Refused('the public stage journal is not a protected regular file')
+            stage = json.load(handle)
+        target = stage['identity']
+        if (stage['state'] != expected_state or target['image'] != image or target['commit'] != release.name
+                or not re.fullmatch(r'[a-f0-9]{40}', target['source'])
+                or not re.fullmatch(r'[a-f0-9]{32}', stage['stage_id'])
+                or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+', target['site'])):
+            raise Refused('this is not the expected reviewed public stage')
+        return stage['stage_id'], f"https://{target['site']}", target['source']
+    except (OSError, ValueError, TypeError, KeyError):
+        raise Refused('the reviewed public stage journal could not be verified') from None
+
+
+def check_public_edge(base, source, secret):
+    if request(base + '/metrics', expected_source=source)[0] != 404:
+        raise Refused('the public site is unexpectedly serving /metrics')
+    if request(base + HOOK, PROBE, expected_source=source)[0] != 401:
+        raise Refused('the public webhook did not reject the unsigned probe')
+    if request(base + HOOK, PROBE, {'X-Telegram-Bot-Api-Secret-Token': secret}, expected_source=source)[0] != 204:
+        raise Refused('the verified public webhook did not accept the canary secret')
+
+
+def record_public_hook(release, stage_id, image, url):
+    record = release / '.public-telegram-confirmed.json'
+    data = {'stage_id': stage_id, 'image': image, 'url': url}
+    if record.exists() or record.is_symlink():
+        fd = os.open(record, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as handle:
+            details = os.fstat(handle.fileno())
+            if (not stat.S_ISREG(details.st_mode) or stat.S_IMODE(details.st_mode) != 0o600
+                    or json.load(handle) != data):
+                raise Refused('this release has an incompatible Telegram confirmation record')
+        return
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=release) as handle:
+        json.dump(data, handle, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
+        os.link(handle.name, record)
+
+
 def telegram(token, method, body=None):
     status, data = request(f'https://api.telegram.org/bot{token}/{method}', body)
     if status != 200:
@@ -155,12 +207,15 @@ def telegram(token, method, body=None):
     raise Refused(f'Telegram {method} returned an unexpected response')
 
 
-def install_webhook(token, url, secret):
+def install_webhook(token, url, secret, trusted_previous=None):
     identity = telegram(token, 'getMe')
     if not isinstance(identity, dict) or str(identity.get('username', '')).casefold() != BOT:
         raise Refused(f'the entered token is not for @{BOT}')
     existing = telegram(token, 'getWebhookInfo')
-    if not isinstance(existing, dict) or existing.get('url') not in ('', url):
+    allowed = {'', url}
+    if trusted_previous:
+        allowed.add(trusted_previous)
+    if not isinstance(existing, dict) or existing.get('url') not in allowed:
         raise Refused('the bot already has a different webhook; no change was made')
     if telegram(token, 'setWebhook', {
         'url': url,
@@ -192,21 +247,39 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', required=True, help='the already verified immutable image reference')
     parser.add_argument('--check', action='store_true', help='verify readiness without accessing Telegram')
+    placement = parser.add_mutually_exclusive_group()
+    placement.add_argument('--public-stage', action='store_true', help='move the callback to the verified public stage')
+    placement.add_argument('--return-private', action='store_true', help='recover the private callback after rollback')
     args = parser.parse_args()
     try:
         if not re.fullmatch(IMAGE, args.image):
             raise Refused('provide the approved immutable GHCR image reference, including its digest')
-        secret = read_secret(canary_release(args.image))
-        base = webhook_url()
-        check_edge(base, secret)
+        release = canary_release(args.image, private=not args.public_stage)
+        secret = read_secret(release)
+        trusted_previous = None
+        if args.public_stage:
+            stage_id, base, source = stage_identity(release, args.image, 'staged')
+            trusted_previous = webhook_url() + HOOK
+            check_public_edge(base, source, secret)
+        else:
+            base = webhook_url()
+            check_edge(base, secret)
+            if args.return_private:
+                _, previous, _ = stage_identity(release, args.image, 'rolled_back')
+                trusted_previous = previous + HOOK
         if args.check:
             print('HTTPS callback ready; no Telegram settings changed.')
         else:
-            install_webhook(hidden_token(), base + HOOK, secret)
-            print('Telegram accepted the callback. Verify a private chat pairing and real task before launch.')
+            install_webhook(hidden_token(), base + HOOK, secret, trusted_previous)
+            if args.public_stage:
+                record_public_hook(release, stage_id, args.image, base + HOOK)
+            print('Telegram accepted the callback. Verify a real private chat task before launch.')
         return 0
     except Refused as error:
-        print(f'Telegram canary: {error}', file=sys.stderr)
+        print(f'Telegram webhook: {error}', file=sys.stderr)
+        return 1
+    except (OSError, ValueError):
+        print('Telegram webhook: a protected local record could not be verified', file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print('\nInterrupted; verify the webhook before retrying.', file=sys.stderr)

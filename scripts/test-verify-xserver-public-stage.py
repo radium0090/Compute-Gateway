@@ -55,6 +55,10 @@ if url.path == '/console/api/register':
     assert url.query == 'product=office'
     status = 202 if case == 'register-is-open' else 503
     text = json.dumps({'error': {'code': 'upstream_unavailable' if case == 'generic-503' else 'registration_closed'}})
+if url.path == '/hooks/office/telegram':
+    assert args[args.index('--data') + 1] == '{"update_id":0}'
+    assert not any('Secret-Token' in option for option in args)
+    status = 204 if case == 'webhook-is-unsigned' else 401
 revision = '0' * 40 if case == 'wrong-release' else os.environ['RCG_IMAGE_SOURCE_SHA']
 ip = '203.0.113.99' if case == 'old-dns' else os.environ['RCG_XSERVER_PUBLIC_IPV4']
 headers.write_bytes(('HTTP/2 ' + str(status) + '\\r\\n' + '\\r\\n'.join([
@@ -118,6 +122,11 @@ class XServerPublicStageTests(unittest.TestCase):
         run = self.run_verification('metrics-exposed')
         self.assertNotEqual(run.returncode, 0)
         self.assertIn('hidden_metrics returned HTTP 200; expected 404', run.stderr)
+
+    def test_unsigned_webhooks_are_never_accepted_during_staging_or_launch(self):
+        run = self.run_verification('webhook-is-unsigned')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn('telegram_webhook_guard returned HTTP 204; expected 401', run.stderr)
 
 
 if __name__ == '__main__':

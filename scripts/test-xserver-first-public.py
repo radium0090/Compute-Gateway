@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -33,6 +34,10 @@ def profile(private):
             'RCG_CONSOLE_REGISTRATION_ENABLED': 'true' if private else 'false',
             'RCG_CONSOLE_ORIGIN': ARGS.origin if private else f'https://{ARGS.site}',
             'RCG_ADMIN_ORIGIN': ARGS.origin if private else f'https://{ARGS.api}',
+            'RCG_OFFICE_TRIAL_ENABLED': 'true',
+            'RCG_OFFICE_TRIAL_MODEL': 'rax/fast',
+            'RCG_OFFICE_TELEGRAM_USERNAME': 'rs_demo_helper_bot',
+            'RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET': 'synthetic-fixture-only',
         },
     }
     services['caddy'] = {
@@ -64,7 +69,8 @@ class FirstPublicProfileTests(unittest.TestCase):
 
     def test_keeps_signup_and_datastores_private_while_staging(self):
         tool.validate_profiles(ARGS, profile(True), profile(False))
-        for kind in ('signup-enabled', 'wrong-origin', 'redis-public', 'private-caddy-public', 'network-changed'):
+        for kind in ('signup-enabled', 'wrong-origin', 'redis-public', 'private-caddy-public', 'network-changed',
+                     'office-model-changed'):
             private, public = profile(True), profile(False)
             if kind == 'signup-enabled':
                 public['services']['gateway']['environment']['RCG_CONSOLE_REGISTRATION_ENABLED'] = 'true'
@@ -74,8 +80,10 @@ class FirstPublicProfileTests(unittest.TestCase):
                 public['services']['redis']['ports'] = [6379]
             elif kind == 'private-caddy-public':
                 private['services']['caddy']['ports'] = [443]
-            else:
+            elif kind == 'network-changed':
                 public['networks'] = {'other-network': {}}
+            else:
+                public['services']['gateway']['environment']['RCG_OFFICE_TRIAL_MODEL'] = 'wrong-model'
             with self.subTest(kind=kind), self.assertRaises(tool.Refused):
                 tool.validate_profiles(ARGS, private, public)
 
@@ -103,6 +111,8 @@ class FirstPublicProfileTests(unittest.TestCase):
         edge = tool.validate_profiles(options, private, public)
         self.assertEqual({p['published'] for p in edge['ports']}, {'80', '443'})
         self.assertTrue(all(p['host_ip'] == ARGS.guest_ip and p['protocol'] == 'tcp' for p in edge['ports']))
+        launched = json.loads(Path(os.environ['RCG_TEST_LAUNCHED_PROFILE']).read_text())
+        tool.launch_profiles_differ_only_by_signup(public, launched)
 
 
 class FirstPublicTransactionTests(unittest.TestCase):
@@ -175,6 +185,104 @@ class FirstPublicTransactionTests(unittest.TestCase):
             tool.execute(ARGS, RELEASE)
         self.assertEqual(self.events, [('private', ('config', '--format', 'json')),
                                        ('public', ('config', '--format', 'json'))])
+
+
+class LaunchTransactionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = Path(self.temp).resolve()
+        self.release = self.root / 'releases' / ARGS.commit
+        self.release.mkdir(parents=True)
+        self.args = SimpleNamespace(**{**vars(ARGS), 'operation': 'launch', 'root': self.root})
+        self.path = self.release / tool.JOURNAL
+        self.public = profile(False)
+        self.edge = self.public['services']['caddy']
+        self.saved = {'identity': tool.identity(self.args), 'state': 'staged', 'stage_id': '6' * 32}
+        self.baseline = {'gateway': {'image_id': EXPECTED_ID}}
+        self.caddy = {'id': 'caddy-fixture', 'started': 'time-fixture'}
+        self.public_compose = Mock()
+        self.launched_compose = Mock()
+        self.launched_profile = profile(False)
+        self.launched_profile['services']['gateway']['environment']['RCG_CONSOLE_REGISTRATION_ENABLED'] = 'true'
+        self.launched_compose.return_value = json.dumps(self.launched_profile)
+        self.enterContext(patch.object(tool, 'compose_runner', return_value=self.launched_compose))
+        self.enterContext(patch.object(tool, 'read_approval', return_value=receipt()))
+        self.verify = self.enterContext(patch.object(tool, 'verify_public_stage'))
+        self.runtime = self.enterContext(patch.object(tool, 'runtime_signup'))
+        self.enterContext(patch.object(tool, 'recognize_staged_gateway'))
+        self.enterContext(patch.object(tool.checkpoint, 'inspect_container', return_value=self.caddy))
+
+    def hook(self, **overrides):
+        proof = {'stage_id': self.saved['stage_id'], 'image': ARGS.image,
+                 'url': f'https://{ARGS.site}/hooks/office/telegram', **overrides}
+        path = self.release / tool.PUBLIC_HOOK_RECORD
+        path.write_text(json.dumps(proof))
+        path.chmod(0o600)
+
+    def transition(self):
+        tool.transition_signup(self.args, self.release, self.path, self.saved, self.baseline,
+                               self.edge, self.public, self.public_compose)
+
+    def test_missing_or_stale_public_bot_receipt_blocks_signup(self):
+        with self.assertRaisesRegex(tool.Refused, 'has not confirmed'):
+            self.transition()
+        self.hook(stage_id='different-stage')
+        with self.assertRaisesRegex(tool.Refused, 'has not confirmed'):
+            self.transition()
+        self.launched_compose.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_changing_any_setting_other_than_signup_blocks_launch(self):
+        self.hook()
+        self.launched_profile['services']['gateway']['environment']['RCG_OFFICE_TRIAL_MODEL'] = 'wrong-model'
+        self.launched_compose.return_value = json.dumps(self.launched_profile)
+        with self.assertRaisesRegex(tool.Refused, 'more than the signup flag'):
+            self.transition()
+        self.launched_compose.assert_called_once_with('config', '--format', 'json')
+
+    def test_opens_only_gateway_and_writes_managed_metadata_only_after_confirmation(self):
+        self.hook()
+        self.transition()
+        self.launched_compose.assert_called_with('up', '-d', '--no-deps', '--no-build', '--pull', 'never',
+                                                 '--wait', '--wait-timeout', '120', 'gateway', timeout=310)
+        self.assertEqual(json.loads(self.path.read_text())['state'], 'opening')
+        self.assertFalse((self.root / 'current').exists())
+        self.saved = json.loads(self.path.read_text())
+        self.args.operation = 'confirm-launch'
+        self.transition()
+        self.assertEqual((self.root / 'current').resolve(), self.release)
+        record = (self.release / '.deployment.env').read_text()
+        self.assertIn(f'RCG_IMAGE={ARGS.image}\n', record)
+        self.assertNotIn('WEBHOOK_SECRET', record)
+        self.assertEqual(json.loads(self.path.read_text())['state'], 'launched')
+
+    def test_failed_launch_reverts_only_gateway_without_touching_caddy_or_dns(self):
+        self.hook()
+        self.runtime.side_effect = [None, tool.Refused('failed after opening'), None]
+        with self.assertRaisesRegex(tool.Refused, 'failed after opening'):
+            self.transition()
+        self.public_compose.assert_called_once_with('up', '-d', '--no-deps', '--no-build', '--pull', 'never',
+                                                    '--wait', '--wait-timeout', '120', 'gateway', timeout=310)
+        self.assertEqual(json.loads(self.path.read_text())['state'], 'staged')
+        self.assertFalse((self.root / 'current').exists())
+
+    def test_cancel_after_external_verification_failure_never_adopts_release(self):
+        self.args.operation = 'cancel-launch'
+        self.saved.update(state='opening', launch_caddy=self.caddy)
+        self.transition()
+        self.public_compose.assert_called_once()
+        self.assertEqual(json.loads(self.path.read_text())['state'], 'staged')
+        self.assertFalse((self.root / 'current').exists())
+
+    def test_failed_signup_restoration_stops_only_the_recognized_gateway(self):
+        self.args.operation = 'cancel-launch'
+        self.saved.update(state='opening', launch_caddy=self.caddy)
+        self.runtime.side_effect = tool.Refused('did not return closed')
+        with patch.object(tool, 'run', return_value='ai-office\n'):
+            with self.assertRaisesRegex(tool.Refused, 'Gateway was stopped'):
+                self.transition()
+        self.public_compose.assert_called_with('stop', 'gateway', timeout=100)
+        self.assertFalse((self.root / 'current').exists())
 
 
 if __name__ == '__main__':

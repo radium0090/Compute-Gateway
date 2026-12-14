@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Preflight, private canary, first public stage/verify/rollback, or managed deployment
+        description: Preflight, private canary, first public stage/verify/launch/rollback, or managed deployment
         required: true
         default: preflight
         type: choice
@@ -15,6 +15,8 @@ on:
             private-canary,
             first-public-stage,
             first-public-verify,
+            first-public-launch,
+            first-public-cancel-launch,
             first-public-rollback,
             deploy,
           ]
@@ -27,7 +29,7 @@ on:
         required: true
         type: string
       private_origin:
-        description: Tailnet HTTPS Console origin on port 10000 (private canary and first public stage/rollback)
+        description: Tailnet HTTPS Console origin on port 10000 (private canary and first public operations with SSH)
         required: false
         type: string
 
@@ -63,17 +65,20 @@ jobs:
         run: |
           set -Eeuo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$OPERATION" == preflight || "$OPERATION" == private-canary || "$OPERATION" == first-public-stage || "$OPERATION" == first-public-verify || "$OPERATION" == first-public-rollback || "$OPERATION" == deploy ]]
-          if [[ "$OPERATION" == private-canary || "$OPERATION" == first-public-stage || "$OPERATION" == first-public-rollback ]]; then
+          case "$OPERATION" in
+            preflight|private-canary|first-public-stage|first-public-verify|first-public-launch|first-public-cancel-launch|first-public-rollback|deploy) ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$OPERATION" == private-canary || ( "$OPERATION" == first-public-* && "$OPERATION" != first-public-verify ) ]]; then
             [[ "$PRIVATE_ORIGIN" =~ ^https://[a-z0-9][a-z0-9.-]+\.ts\.net:10000$ ]]
           fi
-          if [[ "$OPERATION" == first-public-stage || "$OPERATION" == first-public-rollback ]]; then
+          if [[ "$OPERATION" == first-public-* && "$OPERATION" != first-public-verify ]]; then
             [[ "$RCG_XSERVER_INGRESS_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]
           fi
           if [[ "$OPERATION" == first-public-stage || "$OPERATION" == deploy ]]; then
             [[ "$COMMIT_SHA" == "$GITHUB_SHA" ]]
           fi
-          if [[ "$OPERATION" == deploy || "$OPERATION" == first-public-verify ]]; then
+          if [[ "$OPERATION" == deploy || "$OPERATION" == first-public-verify || "$OPERATION" == first-public-launch ]]; then
             [[ "$RCG_XSERVER_PUBLIC_IPV4" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]]
             IFS=. read -r -a octets <<< "$RCG_XSERVER_PUBLIC_IPV4"
             for octet in "${octets[@]}"; do (( octet <= 255 )); done
@@ -211,8 +216,8 @@ jobs:
             -i "$HOME/.ssh/xserver_deploy" \
             "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
 
-      - name: Stage the accepted canary on public Caddy or return it to private
-        if: inputs.operation == 'first-public-stage' || inputs.operation == 'first-public-rollback'
+      - name: Stage, launch, or roll back the verified production release
+        if: inputs.operation == 'first-public-stage' || inputs.operation == 'first-public-rollback' || inputs.operation == 'first-public-launch' || inputs.operation == 'first-public-cancel-launch'
         env:
           OPERATION: ${{ inputs.operation }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
@@ -223,19 +228,44 @@ jobs:
           XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
           XSERVER_INGRESS_IPV4: ${{ vars.XSERVER_INGRESS_IPV4 }}
+          RCG_XSERVER_PUBLIC_IPV4: ${{ vars.XSERVER_PUBLIC_IPV4 }}
+          RCG_IMAGE_SOURCE_SHA: ${{ steps.release_provenance.outputs.source_commit }}
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
         run: |
           set -Eeuo pipefail
-          printf -v remote_command 'python3 -B %q %q %q %q %q %q %q %q %q %q' \
-            "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/xserver-first-public.py" \
-            "${OPERATION#first-public-}" "$XSERVER_DEPLOY_PATH" "$COMMIT_SHA" "$IMAGE_REF" \
-            "$SOURCE_COMMIT" "$PRIVATE_ORIGIN" "$RCG_API_HOST" "$RCG_SITE_HOST" "$XSERVER_INGRESS_IPV4"
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i "$HOME/.ssh/xserver_deploy" \
-            "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
+          first_public() {
+            local remote_command
+            printf -v remote_command 'python3 -B %q %q %q %q %q %q %q %q %q %q' \
+              "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/xserver-first-public.py" \
+              "$1" "$XSERVER_DEPLOY_PATH" "$COMMIT_SHA" "$IMAGE_REF" \
+              "$SOURCE_COMMIT" "$PRIVATE_ORIGIN" "$RCG_API_HOST" "$RCG_SITE_HOST" "$XSERVER_INGRESS_IPV4"
+            ssh -o BatchMode=yes -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -i "$HOME/.ssh/xserver_deploy" \
+              "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
+          }
+          if [[ "$OPERATION" != first-public-launch ]]; then
+            first_public "${OPERATION#first-public-}"
+            exit 0
+          fi
+
+          bash scripts/verify-xserver-production.sh staged
+          close_if_unconfirmed() {
+            local result=$?
+            trap - EXIT
+            if (( result != 0 )); then
+              first_public cancel-launch || echo 'Check the signup journal before retrying or running cancel-launch.' >&2
+            fi
+            exit "$result"
+          }
+          trap close_if_unconfirmed EXIT
+          trap 'exit 130' INT TERM
+          first_public launch
+          bash scripts/verify-xserver-production.sh launched
+          first_public confirm-launch
+          trap - EXIT INT TERM
 
       - name: Verify public product surface
         if: inputs.operation == 'deploy' || inputs.operation == 'first-public-verify'

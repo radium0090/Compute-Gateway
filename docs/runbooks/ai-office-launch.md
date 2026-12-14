@@ -129,3 +129,37 @@ verification fails, restore the recorded service DNS values and use
 An interrupted runner may leave the durable stage journal armed; use the
 protected rollback instead of rerunning or deleting the journal. These three
 operations do not create a managed `current` pointer or open customer signup.
+
+### Open registration after the public check
+
+The public stage keeps the accepted Office model and webhook secret, while
+leaving signup off. Keep the temporary Telegram ingress until the public
+handover is confirmed. In an interactive SSH session as the deployment user,
+run the reviewed helper to move only this bot's webhook from the known
+canary ingress to the verified product host:
+
+```bash
+python3 -B scripts/configure-xserver-telegram-webhook.py --image "$IMAGE" --public-stage
+```
+
+Enter the BotFather token only in the hidden terminal prompt. The helper
+checks the signed release marker, private metrics, a rejected unsigned
+request and an authenticated no-op update before accepting the token. It
+refuses unknown existing webhooks, preserves queued messages, and records
+only the public callback, release, and stage identity. Confirm an actual
+Telegram chat task on the new callback before proceeding. If rolling the
+public stage back to private, use `--return-private` on the restored release
+with its previous dedicated Telegram ingress still in place.
+
+Dispatch the separately approved `first-public-launch` operation for that
+exact stage. The protected runner first verifies public HTTPS and closed
+signup. The VPS then checks the same acceptance record and the public
+Telegram confirmation, verifies that signup is the **only** Compose
+difference, and recreates only Gateway. The runner verifies the Japanese
+signup page and protects the Telegram endpoint from unsigned requests, then
+records the release as managed. A failure closes signup again without
+restarting Caddy or the co-hosted AI Office; if it cannot safely restore the
+closed config, it stops only the recognized Gateway. If the runner loses its
+connection before confirming, run `first-public-cancel-launch` rather than
+forcing a managed pointer. Once the release is confirmed, an ordinary new
+user still needs to verify the actual public signup and trial experience.

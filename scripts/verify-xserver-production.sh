@@ -154,6 +154,9 @@ else
   require_header office_entry '^content-type:[[:space:]]*(text|application)/javascript'
 fi
 
+fetch telegram_webhook_guard "${site_origin}/hooks/office/telegram" 401 \
+  --header 'Content-Type: application/json' --data '{"update_id":0}'
+
 fetch privacy_notice "${site_origin}/legal/privacy" 200
 require_body_text privacy_notice 'Privacy notice'
 fetch service_notice "${site_origin}/legal/service" 200

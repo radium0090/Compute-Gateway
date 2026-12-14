@@ -99,7 +99,7 @@ umask 077
 printf 'RCG_IMAGE=%s\nRCG_IMAGE_SOURCE_SHA=%s\nRCG_XSERVER_PUBLIC_SIGNUP=false\n' \
   "$selected_image" "$RCG_IMAGE_SOURCE_SHA" >"$release_environment"
 
-compose_at() {
+compose_at() (
   local dir="$1"
   local release_env="$2"
   shift 2
@@ -107,13 +107,22 @@ compose_at() {
   if [[ -f "$shared_host_override" ]]; then
     profiles+=(--file "$shared_host_override")
   fi
-  env -u RCG_IMAGE_SOURCE_SHA -u RCG_XSERVER_PUBLIC_SIGNUP docker compose \
+  unset RCG_XSERVER_OFFICE_WEBHOOK_SECRET
+  if grep -qxF 'RCG_XSERVER_PUBLIC_OFFICE=true' "$release_env"; then
+    local webhook_file="${dir}/.private-canary-webhook-secret"
+    [[ -f "$webhook_file" && ! -L "$webhook_file" && "$(stat -c '%a:%u' "$webhook_file")" == "600:$(id -u)" ]] || return 1
+    read -r RCG_XSERVER_OFFICE_WEBHOOK_SECRET < "$webhook_file"
+    [[ "$RCG_XSERVER_OFFICE_WEBHOOK_SECRET" =~ ^[a-f0-9]{64}$ ]] || return 1
+    export RCG_XSERVER_OFFICE_WEBHOOK_SECRET
+    profiles+=(--file "${dir}/deploy/xserver/public-office.compose.yaml")
+  fi
+  env -u RCG_IMAGE_SOURCE_SHA -u RCG_XSERVER_PUBLIC_SIGNUP -u RCG_XSERVER_INGRESS_IPV4 docker compose \
     --project-directory "$dir" \
     --env-file "$runtime_environment" \
     --env-file "$release_env" \
     "${profiles[@]}" \
     "$@"
-}
+)
 
 compose() {
   compose_at "$release_root" "$release_environment" "$@"
