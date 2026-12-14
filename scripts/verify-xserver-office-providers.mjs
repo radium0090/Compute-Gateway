@@ -1,3 +1,4 @@
+import { error, log } from 'node:console';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
@@ -95,7 +96,7 @@ export async function verifyOfficeProviders({
   commit,
   key,
   http = fetch,
-  report = console.log,
+  report = log,
 }) {
   check(/^[0-9a-f]{40}$/u.test(commit), 'expected a full signed commit SHA');
   check(
@@ -207,7 +208,7 @@ if (
     if (!(await verifyOfficeProviders({ commit: process.argv[2], key })))
       process.exitCode = 1;
   } catch {
-    console.error(
+    error(
       'Office provider smoke could not verify the key format, readiness, or signed build identity.',
     );
     process.exitCode = 1;
