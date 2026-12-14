@@ -1,7 +1,7 @@
 {
 	admin off
 	servers {
-		protocols h1 h2 h3
+		protocols h1 h2
 	}
 	# Verification and recovery links carry one-time tokens in the query.
 	# Webhook headers and redirect locations can carry credentials as well.
