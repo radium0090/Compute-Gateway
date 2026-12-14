@@ -4,6 +4,7 @@ import { Value } from '@sinclair/typebox/value';
 import {
   ProviderStreamFailure,
   providerSupportsChatRequest,
+  requiredProviderCapabilities,
 } from '@rax-digital/domain';
 import type {
   CanonicalChatChunk,
@@ -247,6 +248,10 @@ function requestBody(
   providerModel: string,
   stream: boolean,
 ): string {
+  // Terra's Chat Completions tool calls require reasoning to be off.
+  const terraToolRequest =
+    providerModel === 'gpt-5.6-terra' &&
+    requiredProviderCapabilities(request, stream).includes('tools');
   const messages = request.messages.map((message) => {
     if (message.role === 'tool') {
       return {
@@ -269,6 +274,7 @@ function requestBody(
   return JSON.stringify({
     model: providerModel,
     messages,
+    ...(terraToolRequest ? { reasoning_effort: 'none' } : {}),
     ...(request.temperature === undefined
       ? {}
       : { temperature: request.temperature }),
