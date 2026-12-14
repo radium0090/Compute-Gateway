@@ -339,7 +339,12 @@ async function validateWorkflows(): Promise<void> {
   );
   assert(
     xserverCompose.match(/host_ip: \$\{RCG_XSERVER_INGRESS_IPV4:-\}/g)
-      ?.length === 3 &&
+      ?.length === 2 &&
+      !xserverCompose.includes('protocol: udp') &&
+      xserverCaddy.includes('protocols h1 h2\n') &&
+      xserverDeploy.includes('scripts/verify-xserver-public-ingress.py') &&
+      xserverDeploy.indexOf('scripts/verify-xserver-public-ingress.py') <
+        xserverDeploy.indexOf('compose up --detach --no-build --wait') &&
       xserverDeploy.includes('compose port --protocol tcp caddy 443') &&
       xserverDeploy.includes('no managed rollback record'),
     'XServer promotion must preserve other host listeners and require a rollback baseline for an existing installation',

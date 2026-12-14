@@ -10,15 +10,13 @@ non-root deployment user named `raxdeploy` and the default deployment root
 - Choose Ubuntu 24.04 LTS with at least 4 GiB memory.
 - Attach a stable public IPv4 address.
 - Permit inbound TCP 22 temporarily from the administrator's fixed IP.
-- Permit inbound TCP 80 and TCP/UDP 443 from the Internet.
+- Permit only TCP 80 and TCP 443 for public application traffic.
 - Do not expose PostgreSQL 5432, Redis 6379, gateway 8080, or metrics.
-- On a shared VPS, identify the IPv4 actually assigned to its public-ingress
-  NIC (behind NAT this is not the advertised public IP). If another service
-  uses TCP 443 on a different interface, set `RCG_XSERVER_INGRESS_IPV4` to the
-  ingress NIC address before enabling the edge. Caddy then publishes only on
-  that address. Verify the other service before and after promotion.
-- Create DNS `A` records for the API and product-site hostnames after the public
-  address is stable.
+- Set `RCG_XSERVER_INGRESS_IPV4` to the guest uplink IPv4 before public
+  deployment. Caddy will publish only on that address. Confirm other services
+  still work before and after promotion.
+- Change the API and product-site DNS only during an approved cutover after
+  same-image production acceptance, not during provisioning or private testing.
 
 If Cloudflare proxies the records, start with DNS-only mode until Caddy has
 obtained certificates and both hostnames pass the acceptance checks.
@@ -233,6 +231,28 @@ or replace `check` with `restore` during an approved window. Restore refuses
 an unrelated running image, a public Gateway, or changed legacy artifacts.
 The signed additive migration is not reversed by restarting the older
 Gateway. Database recovery remains a separate, explicit operator action.
+
+### Public binding check on the shared VPS
+
+Before an approved public rollout, use `ip -4 route show default` and
+`ip -4 address show` on the VPS to identify its uplink address. XServer may
+NAT the public IP to a different address on the guest. Set
+`RCG_XSERVER_INGRESS_IPV4` in the protected runtime file to the **guest uplink
+IPv4**. Do not use the external NAT address, the Tailscale address, or a
+wildcard. An explicit bind lets the existing Tailscale HTTPS listener keep
+its own address and does not move AI Office. Do not edit the runtime file
+before the private-canary preflight: it is part of the verified rollback baseline.
+
+Run `python3 -B scripts/verify-xserver-public-ingress.py --address <guest-ipv4>`
+on the VPS for a read-only check. The public deploy additionally validates the
+resolved TCP 80/443 Compose mapping, live sockets, and Docker port
+publications before pulling or starting any containers. This does not prove
+external reachability, DNS, or TLS. Record the prior DNS values and TTLs before
+any approved change; restore them if the newly selected address fails the
+public HTTPS checks. Leave signup off until those checks and acceptance pass.
+This check does not bypass the required approved first transition or create
+a managed `current` release; retain the legacy rollback record and signed
+private canary digest.
 
 ## 7. Bootstrap the operator
 

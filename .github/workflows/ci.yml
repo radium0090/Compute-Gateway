@@ -53,6 +53,8 @@ jobs:
           pnpm examples:check
           pnpm ui:check
           pnpm operations:check
+      - name: Verify shared-VPS public ingress guard
+        run: python3 -B scripts/test-verify-xserver-public-ingress.py -v
       - name: Generate offline agent failover evidence
         run: |
           mkdir -p "$RUNNER_TEMP/agent-failover"

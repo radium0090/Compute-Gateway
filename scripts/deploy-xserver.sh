@@ -40,7 +40,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   fi
 done
 
-for command in curl docker jq; do
+for command in curl docker jq python3 ip ss; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "Required XServer command is unavailable: ${command}" >&2
     exit 1
@@ -142,6 +142,13 @@ if ! compose config --no-env-resolution --format json | jq -e --arg image "$sele
   echo 'Public staging requires the verified image and source with registration still closed.' >&2
   exit 1
 fi
+
+# Resolve publication exactly as Compose will apply it. Never let a wildcard
+# listener win a race against an existing Tailscale or co-hosted service.
+ingress_ip="$(compose config --no-env-resolution --format json |
+  jq -ce '.services.caddy.ports' |
+  python3 -B "${release_root}/scripts/verify-xserver-public-ingress.py")"
+
 compose pull gateway
 if [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$selected_image")" != "$RCG_IMAGE_SOURCE_SHA" ]] ||
    [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$selected_image")" != "$release_version" ]]; then
@@ -161,14 +168,9 @@ if [[ "$(docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Health.S
   exit 1
 fi
 
-https_bind="$(compose port --protocol tcp caddy 443)"
-case "$https_bind" in
-  '0.0.0.0:443'|'[::]:443'|':::443') probe_ipv4=127.0.0.1 ;;
-  *:443) probe_ipv4="${https_bind%:443}" ;;
-  *) echo 'No TCP HTTPS binding found for XServer Caddy.' >&2; exit 1 ;;
-esac
-if [[ ! "$probe_ipv4" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
-  echo 'The XServer HTTPS binding must have an IPv4 address.' >&2
+if [[ "$(compose port --protocol tcp caddy 80)" != "${ingress_ip}:80" ||
+      "$(compose port --protocol tcp caddy 443)" != "${ingress_ip}:443" ]]; then
+  echo 'Caddy did not publish HTTP and HTTPS on the verified XServer interface.' >&2
   exit 1
 fi
 
@@ -176,7 +178,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   ready=false
   for _ in $(seq 1 60); do
     if curl --fail --silent --show-error --max-time 10 \
-      --resolve "${host}:443:${probe_ipv4}" "https://${host}/" >/dev/null; then
+      --resolve "${host}:443:${ingress_ip}" "https://${host}/" >/dev/null; then
       ready=true
       break
     fi
@@ -188,7 +190,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   fi
 done
 curl --fail --silent --show-error --max-time 10 \
-  --resolve "${RCG_API_HOST}:443:${probe_ipv4}" \
+  --resolve "${RCG_API_HOST}:443:${ingress_ip}" \
   "https://${RCG_API_HOST}/health/ready" >/dev/null
 
 ln -sfn "$release_root" "${RCG_DEPLOY_PATH}/current"
