@@ -96,3 +96,36 @@ the protected canary run. Any change blocks use of that checkpoint: don't
 overwrite it or try to recreate it from a public deployment. This verifies
 the pre-promotion baseline, not the live provider and product checks, and
 does not authorize a public deployment.
+
+### First public stage, with signup closed
+
+Once **all** the real acceptance checks pass on the signed production canary,
+the server operator can approve a specific first public stage. Record a JSON
+index at `/var/lib/rax-gateway-deploy/first-public-approval.json` with root
+ownership and mode `0640`, readable by the deploy account. Use `schema: 1`,
+`environment: "xserver-production"`, and the exact `commit` (reviewed deploy
+commit), `source` (attested source commit), and `image` (tag and immutable
+digest) used in the canary. The `evidence` object must have references for
+`ordinary_customer_trial`, `resend_delivery_and_verification`, `desktop`,
+`mobile`, `web_leader`, `telegram_leader`, `openai`, `claude`, `gemini`, and
+`cohosted_ai_office`. Values are short internal evidence paths or IDs, not
+secrets or user data. The file is an operator attestation linking real checks;
+fixtures or green code review checks are not valid evidence for these gates.
+
+In the protected GitHub environment, set `XSERVER_INGRESS_IPV4` to the verified
+guest uplink IPv4. Dispatch `first-public-stage` for that same canary commit,
+digest, and private origin. It validates the acceptance index, immutable image,
+rollback checkpoint, guest bind and both Compose models before any restart.
+Only Gateway and Caddy can be recreated; the co-hosted AI Office, data stores,
+and collector must retain their identities and start times. The operation
+keeps signup closed and does not modify DNS or claim public HTTPS is ready.
+
+After the approved DNS change, dispatch `first-public-verify` to check the
+expected source, public address, TLS, site, and closed-registration response
+from the public runner. If local staging fails, it automatically closes public
+Caddy first and restores the same signed private Gateway. If the external
+verification fails, restore the recorded service DNS values and use
+`first-public-rollback` with the original inputs to return the VPS to private.
+An interrupted runner may leave the durable stage journal armed; use the
+protected rollback instead of rerunning or deleting the journal. These three
+operations do not create a managed `current` pointer or open customer signup.

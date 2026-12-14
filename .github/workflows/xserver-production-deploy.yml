@@ -5,11 +5,19 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Read-only preflight, private production canary, or public deployment
+        description: Preflight, private canary, first public stage/verify/rollback, or managed deployment
         required: true
         default: preflight
         type: choice
-        options: [preflight, private-canary, deploy]
+        options:
+          [
+            preflight,
+            private-canary,
+            first-public-stage,
+            first-public-verify,
+            first-public-rollback,
+            deploy,
+          ]
       commit_sha:
         description: Reviewed main commit holding the deployment configuration
         required: true
@@ -19,7 +27,7 @@ on:
         required: true
         type: string
       private_origin:
-        description: Tailnet HTTPS Console origin on port 10000 (private-canary only)
+        description: Tailnet HTTPS Console origin on port 10000 (private canary and first public stage/rollback)
         required: false
         type: string
 
@@ -51,15 +59,21 @@ jobs:
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
           RCG_XSERVER_PUBLIC_IPV4: ${{ vars.XSERVER_PUBLIC_IPV4 }}
+          RCG_XSERVER_INGRESS_IPV4: ${{ vars.XSERVER_INGRESS_IPV4 }}
         run: |
           set -Eeuo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$OPERATION" == preflight || "$OPERATION" == private-canary || "$OPERATION" == deploy ]]
-          if [[ "$OPERATION" == private-canary ]]; then
+          [[ "$OPERATION" == preflight || "$OPERATION" == private-canary || "$OPERATION" == first-public-stage || "$OPERATION" == first-public-verify || "$OPERATION" == first-public-rollback || "$OPERATION" == deploy ]]
+          if [[ "$OPERATION" == private-canary || "$OPERATION" == first-public-stage || "$OPERATION" == first-public-rollback ]]; then
             [[ "$PRIVATE_ORIGIN" =~ ^https://[a-z0-9][a-z0-9.-]+\.ts\.net:10000$ ]]
           fi
-          if [[ "$OPERATION" == deploy ]]; then
+          if [[ "$OPERATION" == first-public-stage || "$OPERATION" == first-public-rollback ]]; then
+            [[ "$RCG_XSERVER_INGRESS_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]
+          fi
+          if [[ "$OPERATION" == first-public-stage || "$OPERATION" == deploy ]]; then
             [[ "$COMMIT_SHA" == "$GITHUB_SHA" ]]
+          fi
+          if [[ "$OPERATION" == deploy || "$OPERATION" == first-public-verify ]]; then
             [[ "$RCG_XSERVER_PUBLIC_IPV4" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]]
             IFS=. read -r -a octets <<< "$RCG_XSERVER_PUBLIC_IPV4"
             for octet in "${octets[@]}"; do (( octet <= 255 )); done
@@ -91,6 +105,7 @@ jobs:
           printf 'source_commit=%s\n' "$source_commit" >> "$GITHUB_OUTPUT"
 
       - name: Prepare SSH transport
+        if: inputs.operation != 'first-public-verify'
         env:
           SSH_PRIVATE_KEY: ${{ secrets.XSERVER_SSH_PRIVATE_KEY }}
           SSH_HOST_KEY: ${{ vars.XSERVER_SSH_HOST_KEY }}
@@ -103,6 +118,7 @@ jobs:
           ssh-keygen -y -f "$HOME/.ssh/xserver_deploy" >/dev/null
 
       - name: Check VPS access and rollback baseline without deployment
+        if: inputs.operation == 'preflight' || inputs.operation == 'private-canary' || inputs.operation == 'deploy'
         env:
           IMAGE_REF: ${{ inputs.image_ref }}
           OPERATION: ${{ inputs.operation }}
@@ -195,8 +211,34 @@ jobs:
             -i "$HOME/.ssh/xserver_deploy" \
             "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
 
+      - name: Stage the accepted canary on public Caddy or return it to private
+        if: inputs.operation == 'first-public-stage' || inputs.operation == 'first-public-rollback'
+        env:
+          OPERATION: ${{ inputs.operation }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          IMAGE_REF: ${{ inputs.image_ref }}
+          SOURCE_COMMIT: ${{ steps.release_provenance.outputs.source_commit }}
+          PRIVATE_ORIGIN: ${{ inputs.private_origin }}
+          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
+          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
+          XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
+          XSERVER_INGRESS_IPV4: ${{ vars.XSERVER_INGRESS_IPV4 }}
+          RCG_API_HOST: ${{ vars.RCG_API_HOST }}
+          RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
+        run: |
+          set -Eeuo pipefail
+          printf -v remote_command 'python3 -B %q %q %q %q %q %q %q %q %q %q' \
+            "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/xserver-first-public.py" \
+            "${OPERATION#first-public-}" "$XSERVER_DEPLOY_PATH" "$COMMIT_SHA" "$IMAGE_REF" \
+            "$SOURCE_COMMIT" "$PRIVATE_ORIGIN" "$RCG_API_HOST" "$RCG_SITE_HOST" "$XSERVER_INGRESS_IPV4"
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -i "$HOME/.ssh/xserver_deploy" \
+            "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
+
       - name: Verify public product surface
-        if: inputs.operation == 'deploy'
+        if: inputs.operation == 'deploy' || inputs.operation == 'first-public-verify'
         env:
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}

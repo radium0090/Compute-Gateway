@@ -115,6 +115,27 @@ jobs:
           RCG_CONFIG_FILE: deploy/compose/rax-compute-gateway.yaml
       - name: Verify staged and launched XServer public checks
         run: python3 -B scripts/test-verify-xserver-public-stage.py -v
+      - name: Verify first public XServer stage and automatic rollback
+        env:
+          RCG_IMAGE: ghcr.io/radium0090/compute-gateway:v0.0.0@sha256:3333333333333333333333333333333333333333333333333333333333333333
+          RCG_IMAGE_SOURCE_SHA: '2222222222222222222222222222222222222222'
+          RCG_XSERVER_INGRESS_IPV4: 192.0.2.15
+          RCG_PRIVATE_CANARY_ORIGIN: https://node.example.ts.net:10000
+          RCG_PRIVATE_CANARY_VERSION: v0.0.0
+          RCG_PRIVATE_CANARY_SOURCE_SHA: '2222222222222222222222222222222222222222'
+          RCG_PRIVATE_CANARY_WEBHOOK_SECRET: synthetic-fixture-only
+        run: |
+          fixture_root="$(mktemp -d)"
+          git archive HEAD docker-compose.yml deploy | tar -x -C "$fixture_root"
+          cp "$fixture_root/deploy/xserver/runtime.env.example" "$fixture_root/.env"
+          compose=(docker compose --project-directory "$fixture_root" --env-file "$fixture_root/.env"
+            -f "$fixture_root/docker-compose.yml" -f "$fixture_root/deploy/xserver/compose.yaml")
+          "${compose[@]}" config --format json > "$fixture_root/public.json"
+          "${compose[@]}" -f "$fixture_root/deploy/xserver/private-canary.compose.yaml" \
+            config --format json > "$fixture_root/private.json"
+          RCG_TEST_PUBLIC_PROFILE="$fixture_root/public.json" \
+            RCG_TEST_PRIVATE_PROFILE="$fixture_root/private.json" \
+            python3 -B scripts/test-xserver-first-public.py -v
 
   integration:
     runs-on: ubuntu-latest

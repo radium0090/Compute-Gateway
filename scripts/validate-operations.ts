@@ -312,12 +312,16 @@ async function validateWorkflows(): Promise<void> {
     'XServer production must deploy and migrate with the verified release image without rebuilding',
   );
   const xserverVerify = await read('scripts/verify-xserver-production.sh');
+  const firstPublic = await read('scripts/xserver-first-public.py');
   assert(
     xserverSource.includes('scripts/verify-xserver-production.sh') &&
       xserverSource.includes('verify-xserver-production.sh staged') &&
       xserverSource.includes('vars.XSERVER_PUBLIC_IPV4') &&
       xserverDeploy.includes('RCG_XSERVER_PUBLIC_SIGNUP=false') &&
       xserverVerify.includes('registration_closed') &&
+      xserverSource.includes('scripts/xserver-first-public.py') &&
+      firstPublic.includes('first-public-approval.json') &&
+      firstPublic.includes("public_compose('stop', 'caddy'") &&
       xserverVerify.includes('%{remote_ip}') &&
       xserverVerify.includes('/health/ready') &&
       xserverVerify.includes('/ai-office') &&
