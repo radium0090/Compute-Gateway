@@ -19,6 +19,7 @@ tailnet_name="$(tailscale status --json | jq -er '.Self.DNSName | rtrimstr(".")'
 release="${root}/releases/${commit}"
 runtime="${root}/shared/production.env"
 [[ "$(readlink -f "$release")" == "$release" && -f "${release}/docker-compose.yml" ]] || fail 'reviewed release assets are missing'
+command -v python3 >/dev/null || fail 'Python 3 is required for the private rollback checkpoint'
 cd "$release"
 
 exec 9>"${root}/shared/.private-canary.lock"
@@ -90,5 +91,6 @@ curl --fail --silent --show-error --max-time 8 http://127.0.0.1:18194/health/rea
 curl --fail --silent --show-error --max-time 8 http://127.0.0.1:18194/metrics | awk -v v="$version" -v c="$source_sha" '/^rcg_build_info\{/ && index($0,"version=\""v"\"") && index($0,"commit=\""c"\"") {ok=1} END{exit !ok}'
 [[ "$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "${retain[@]}")" == "$retained_before" ]] || fail 'a retained data or routing service changed'
 [[ ! -e "${root}/current" && ! -L "${root}/current" ]] || fail 'unexpected managed deployment pointer'
+python3 -B scripts/xserver-canary-checkpoint.py record "$root" "$commit" "$image" "$source_sha" "$origin"
 trap - EXIT
 echo 'private_canary_ready=127.0.0.1:18194; no_public_ports_or_dns_changed'
