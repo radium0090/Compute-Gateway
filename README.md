@@ -30,7 +30,7 @@ accepted Architecture Decision Record (ADR) supersedes them.
 > and wait for confirmation before trying the hosted URLs. Never include API
 > keys, provider credentials, or other secrets in an issue.
 
-The [`v0.4.0` hosted release candidate](docs/releases/0.4.0.md) adds a product site, business
+The [hosted release plan](docs/releases/0.4.1.md) includes a product site, business
 inquiry intake, separate verified customer accounts, operator-approved private-
 beta access, self-service tenant API keys, and a low-cost XServer deployment
 profile. The planned Office trial covers predefined Japanese and Chinese
