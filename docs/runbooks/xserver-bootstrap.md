@@ -192,6 +192,39 @@ its own ingress. Keep existing AI Office listeners unchanged. Use the
 same ordinary-customer path, verified email, and operator approval for the
 test tenant. Do not put the BotFather token in Console or in Actions.
 
+For a real Telegram delivery test, use a reviewed release directory after the
+signed **production** canary is healthy. The standalone Compose project below
+adds only a Caddy edge on `127.0.0.1:18195`; it does not start, stop, or change
+the Gateway, production Caddy, PostgreSQL, Redis, or any AI Office container.
+It joins the existing Gateway network and forwards only `POST /hooks/office/telegram`.
+Confirm port `18195` and Funnel HTTPS port `8443` are unused, and leave the
+private Console's Serve port `10000` untouched. Do not proceed if any existing
+listener would have to move. If Funnel is not already permitted for this node,
+stop and ask the tailnet owner; do not change tailnet policy here.
+
+```bash
+docker compose --env-file /dev/null -f deploy/xserver/telegram-canary.compose.yaml up -d --no-deps webhook-edge
+# Confirm that GET / returns 404 locally before enabling the dedicated Funnel.
+curl --silent --show-error --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:18195/
+sudo tailscale funnel --bg --https=8443 http://127.0.0.1:18195
+# Use the exact digest-form image reference verified by the protected deployment.
+python3 -B scripts/configure-xserver-telegram-webhook.py --image "$IMAGE" --check
+python3 -B scripts/configure-xserver-telegram-webhook.py --image "$IMAGE"
+```
+
+The helper checks the running image, HTTPS mapping, closed private routes,
+and a harmless unsigned/signed webhook probe before asking for the BotFather
+token in the SSH terminal. It confirms `@rs_demo_helper_bot`, refuses to
+replace a different callback, does not discard queued messages, and does not
+store the token. A Telegram API success is only callback registration: pair the
+approved trial account from the Console, then verify a private Telegram chat
+can submit a task, request a revision, and approve its draft. Review Telegram
+delivery before publishing. When you no longer need this temporary endpoint,
+confirm that `8443` still maps only to this edge, then disable just that
+Funnel (`sudo tailscale funnel --bg --https=8443 off`) and stop just the edge project.
+Plan and verify the permanent callback under the production host before
+retiring the temporary URL; the private canary helper does not change it.
+
 If the canary fails after replacement, it attempts to restore only the old
 Gateway from the observed private predecessor. To request the same check or
 explicit restore from the reviewed release directory, use
