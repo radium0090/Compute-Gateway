@@ -278,6 +278,7 @@ async function validateWorkflows(): Promise<void> {
         'compose up --detach --no-deps --no-build --pull never --wait --wait-timeout 120 gateway',
       ) &&
       xserverCanary.includes('xserver-legacy-gateway-rollback.sh restore') &&
+      xserverCanary.includes('scripts/xserver-canary-checkpoint.py record') &&
       legacyRollback.includes('not bound to the operator-only port'),
     'XServer private canary must leave data and routing services in place and support private Gateway rollback',
   );

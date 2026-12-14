@@ -84,3 +84,15 @@ modify, restart, or route traffic away from the co-located AI Office.
 If any gate fails, keep the customer registration switch and DNS unchanged.
 A working marketing page or a fixed-fixture demonstration is not evidence
 that the customer service is ready.
+
+The private-canary activation records a mode-0600 rollback checkpoint in its
+reviewed release directory. It ties the signed digest and source SHA to the
+running private Gateway, unchanged data and routing service identities, and
+checksums of the Compose and protected runtime inputs. It contains neither
+provider keys nor the Telegram webhook secret. Before a planned handover,
+rerun `scripts/xserver-canary-checkpoint.py check` with the same deployment
+root, deploy commit, image reference, source commit, and private origin as
+the protected canary run. Any change blocks use of that checkpoint: don't
+overwrite it or try to recreate it from a public deployment. This verifies
+the pre-promotion baseline, not the live provider and product checks, and
+does not authorize a public deployment.
