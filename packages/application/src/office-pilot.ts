@@ -94,7 +94,10 @@ const fixtureWorker: OfficePilotWorker = {
 
 const windowMs = 60 * 60 * 1_000;
 const maximumRuns = 5;
-const deadlineMs = 8_000;
+const fixtureDeadlineMs = 8_000;
+// Hosted drafting and review are separate model calls. Bound the whole job,
+// but don't make it share the much shorter chat acknowledgement window.
+const hostedModelDeadlineMs = 45_000;
 const maximumDraftLength = 800;
 
 /** One invited tenant, one in-flight operation, and a bounded in-memory history. */
@@ -180,9 +183,28 @@ export class OfficePilot {
     return this.enqueue(operationId, target.id, target.fixture, style);
   }
 
-  /** Wait only for the admitted in-process job, then read its latest snapshot. */
-  public async settled(id: string): Promise<OfficeRun | undefined> {
-    if (this.active?.id === id) await this.active.done;
+  /** Read the latest snapshot after completion or the caller's wait budget. */
+  public async settled(
+    id: string,
+    waitMs?: number,
+  ): Promise<OfficeRun | undefined> {
+    const active = this.active;
+    if (active?.id === id) {
+      if (waitMs === undefined) await active.done;
+      else {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            active.done,
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, waitMs);
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
     this.prune(this.clock());
     return this.runs.get(id);
   }
@@ -231,7 +253,11 @@ export class OfficePilot {
     const abort = new AbortController();
     const signal = AbortSignal.any([
       abort.signal,
-      AbortSignal.timeout(deadlineMs),
+      AbortSignal.timeout(
+        this.worker.mode === 'gateway_model'
+          ? hostedModelDeadlineMs
+          : fixtureDeadlineMs,
+      ),
     ]);
     // Start after assigning the operation so cancellation owns the whole lifecycle.
     const done = Promise.resolve()

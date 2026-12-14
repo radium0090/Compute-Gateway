@@ -6,7 +6,7 @@ const states = {
   approved: '承認済み（送信なし）',
   returned: '差し戻し済み（送信なし）',
   cancelled: '中止済み',
-  failed: '処理を完了できませんでした',
+  failed: '処理を完了できませんでした。時間をおいて、もう一度お試しください。',
   limit_reached: 'トライアルの利用上限に達しました',
 };
 const working = (run) =>
@@ -151,7 +151,10 @@ export async function showOffice(app, request, options = {}) {
       ? `トライアルの残り: ${remaining} 件`
       : `この時間枠での残り: ${remaining} 件`;
     progress.hidden = !run;
-    reviewLink.hidden = !run?.draft;
+    reviewLink.hidden = !run;
+    reviewLink.textContent = run?.draft
+      ? '下書きと承認を見る'
+      : '依頼の進捗を見る';
     root.querySelector('#office-pinned').hidden = pinnedId === null;
     if (!run) return;
     const nextState = states[run.status];

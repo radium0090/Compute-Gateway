@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { tenantId } from '@rax-digital/domain';
 
+import { OfficeLeader } from './office-leader.js';
 import { OfficePilot, type OfficePilotWorker } from './office-pilot.js';
 
 const tenant = tenantId('00000000-0000-4000-8000-000000000001');
@@ -103,6 +104,55 @@ describe('OfficePilot', () => {
     expect(office.workspace().runs[0]).not.toHaveProperty('draft');
     expect(review).toHaveBeenCalledOnce();
     await office.close();
+  });
+
+  it('acknowledges a hosted chat before the model completes and preserves the same reviewable run', async () => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const pendingDraft = Promise.withResolvers<string>();
+    const review = vi.fn(() => Promise.resolve(true));
+    const office = new OfficePilot(tenant, permitted, Date.now, {
+      mode: 'gateway_model',
+      draft: () => pendingDraft.promise,
+      review,
+    });
+    const leader = new OfficeLeader(office, 1_000);
+    const id = 'model-operation';
+    try {
+      const submitted = leader.message(id, '納期の返信案を作ってください。');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(submitted).resolves.toMatchObject({
+        run: { id, status: 'drafting' },
+      });
+      expect(timeout).toHaveBeenCalledWith(45_000);
+      await vi.advanceTimersByTimeAsync(8_500);
+      const retry = leader.message(id, '納期の返信案を作ってください。');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(retry).resolves.toMatchObject({
+        run: { id, status: 'drafting' },
+      });
+      expect(office.workspace().runs).toHaveLength(1);
+      pendingDraft.resolve('納期を確認し、ご連絡いたします。');
+      await expect(office.settled(id)).resolves.toMatchObject({
+        id,
+        status: 'awaiting_approval',
+      });
+      await expect(
+        leader.message('status-check', '下書きを見せてください。'),
+      ).resolves.toMatchObject({
+        run: {
+          id,
+          status: 'awaiting_approval',
+          draft: '納期を確認し、ご連絡いたします。',
+        },
+      });
+      expect(review).toHaveBeenCalledOnce();
+    } finally {
+      pendingDraft.resolve('');
+      await office.close();
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('limits runs, expires history, and supports a human return without sending', async () => {
