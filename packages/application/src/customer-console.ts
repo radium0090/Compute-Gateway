@@ -2,6 +2,7 @@ import {
   apiKeyId,
   customerSessionId,
   customerUserId,
+  officeTrialPlanCode,
   tenantId,
   type BusinessInquiry,
   type CustomerAuditRepository,
@@ -505,6 +506,7 @@ export class CustomerConsoleService {
     );
     if (
       entitlements?.status !== 'active' ||
+      entitlements.planCode === officeTrialPlanCode ||
       entitlements.policy.allowedModelPatterns.length === 0
     ) {
       throw new CustomerInputError(

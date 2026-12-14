@@ -47,7 +47,7 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
-	@site path / /site/* /console* /legal/* /api/inquiries
+	@site path / /ai-office /site/* /console* /legal/* /api/inquiries /hooks/office/telegram
 	handle @site {
 		reverse_proxy gateway:8080 {
 			flush_interval -1

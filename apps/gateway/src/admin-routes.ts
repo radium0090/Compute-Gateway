@@ -75,6 +75,7 @@ export type AdminRouteService = Pick<
 >;
 
 export interface AdminRouteDependencies {
+  readonly officeTrialModel?: string;
   readonly service: AdminRouteService;
   readonly readinessProbe: ReadinessProbe;
   readonly origin: string;
@@ -473,6 +474,9 @@ export async function registerAdminRoutes(
       if (actor === null) return reply;
       const customers = await dependencies.service.listCustomerAccounts();
       return {
+        ...(dependencies.officeTrialModel === undefined
+          ? {}
+          : { office_trial_model: dependencies.officeTrialModel }),
         data: customers.map((customer) => ({
           user_id: customer.userId,
           tenant_id: customer.tenantId,

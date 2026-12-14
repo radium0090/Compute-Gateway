@@ -2,6 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  officeTrialPlanCode,
+  type OfficeTrialBindingRepository,
+} from '@rax-digital/domain';
 
 import {
   BusinessInquiryRequestSchema,
@@ -25,7 +29,11 @@ import {
   CustomerInputError,
   type CustomerConsoleService,
   type CustomerPrincipal,
+  type OfficePilot,
 } from '@rax-digital/application';
+
+import { registerOfficeRoutes } from './office-routes.js';
+import type { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
 const sessionCookieName = '__Host-rcg_customer_session';
 const consoleCsp = [
@@ -110,6 +118,13 @@ export interface CustomerRouteDependencies {
   readonly origin: string;
   readonly sessionTtlMs: number;
   readonly registrationEnabled: boolean;
+  readonly office?: OfficePilot;
+  readonly officeTrial?: OfficeTrialWorkspaces;
+  readonly officeTrialBindings?: OfficeTrialBindingRepository;
+  readonly officeTelegram?: {
+    readonly username: string;
+    readonly webhookSecret: string;
+  };
 }
 
 function apiError(
@@ -205,7 +220,9 @@ export async function registerCustomerRoutes(
 ): Promise<void> {
   const [
     siteHtml,
+    officeHtml,
     siteCss,
+    officeCss,
     siteJs,
     privacyHtml,
     serviceHtml,
@@ -214,7 +231,9 @@ export async function registerCustomerRoutes(
     consoleJs,
   ] = await Promise.all([
     readFile(new URL('../public/site/index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/site/ai-office.html', import.meta.url), 'utf8'),
     readFile(new URL('../public/site/app.css', import.meta.url), 'utf8'),
+    readFile(new URL('../public/site/ai-office.css', import.meta.url), 'utf8'),
     readFile(new URL('../public/site/app.js', import.meta.url), 'utf8'),
     readFile(new URL('../public/site/privacy.html', import.meta.url), 'utf8'),
     readFile(new URL('../public/site/service.html', import.meta.url), 'utf8'),
@@ -224,8 +243,13 @@ export async function registerCustomerRoutes(
   ]);
 
   app.addHook('onSend', async (request, reply) => {
-    const url = request.raw.url ?? '';
-    if (url === '/' || url.startsWith('/site/') || url.startsWith('/legal/')) {
+    const [path = ''] = request.url.split('?', 1);
+    if (
+      path === '/' ||
+      path === '/ai-office' ||
+      path.startsWith('/site/') ||
+      path.startsWith('/legal/')
+    ) {
       reply.headers({
         'content-security-policy': siteCsp,
         'cross-origin-opener-policy': 'same-origin',
@@ -236,7 +260,7 @@ export async function registerCustomerRoutes(
         'x-frame-options': 'DENY',
       });
     }
-    if (url.startsWith('/console')) {
+    if (path.startsWith('/console')) {
       reply.headers({
         'cache-control': 'no-store',
         'content-security-policy': consoleCsp,
@@ -253,8 +277,24 @@ export async function registerCustomerRoutes(
   app.get('/', async (_request, reply) =>
     reply.type('text/html; charset=utf-8').send(siteHtml),
   );
+  app.get('/ai-office', async (_request, reply) =>
+    reply
+      .type('text/html; charset=utf-8')
+      .send(
+        dependencies.officeTrial !== undefined &&
+          dependencies.registrationEnabled
+          ? officeHtml.replace(
+              '<!-- office-trial-registration -->',
+              '<a class="button" href="/console/register">トライアルに申し込む</a>',
+            )
+          : officeHtml,
+      ),
+  );
   app.get('/site/app.css', async (_request, reply) =>
     reply.type('text/css; charset=utf-8').send(siteCss),
+  );
+  app.get('/site/ai-office.css', async (_request, reply) =>
+    reply.type('text/css; charset=utf-8').send(officeCss),
   );
   app.get('/site/app.js', async (_request, reply) =>
     reply.type('text/javascript; charset=utf-8').send(siteJs),
@@ -286,6 +326,52 @@ export async function registerCustomerRoutes(
   app.get('/console/app.js', async (_request, reply) =>
     reply.type('text/javascript; charset=utf-8').send(consoleJs),
   );
+
+  const office = dependencies.office;
+  if (office !== undefined || dependencies.officeTrial !== undefined) {
+    const officeJs = await readFile(
+      new URL('../public/console/office.js', import.meta.url),
+      'utf8',
+    );
+    app.get('/console/office', async (_request, reply) =>
+      reply.type('text/html; charset=utf-8').send(consoleHtml),
+    );
+    app.get('/console/office.js', async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(officeJs),
+    );
+    registerOfficeRoutes(app, {
+      ...(office === undefined ? {} : { pilot: office }),
+      ...(dependencies.officeTrial === undefined
+        ? {}
+        : { trials: dependencies.officeTrial }),
+      ...(dependencies.officeTrialBindings === undefined
+        ? {}
+        : { bindings: dependencies.officeTrialBindings }),
+      origin: dependencies.origin,
+      ...(dependencies.officeTelegram === undefined
+        ? {}
+        : { telegram: dependencies.officeTelegram }),
+      authorize: async (request, reply, mutation) => {
+        if (mutation && !checkOrigin(request, reply, dependencies.origin))
+          return null;
+        const actor = await requirePrincipal(
+          request,
+          reply,
+          dependencies.service,
+          mutation,
+        );
+        if (actor === null || office === undefined) return actor;
+        if (await office.canAccess(actor.tenantId)) return actor;
+        apiError(
+          reply,
+          404,
+          'office_unavailable',
+          'Office pilot not available.',
+        );
+        return null;
+      },
+    });
+  }
 
   app.post<{ Body: BusinessInquiryRequest }>(
     '/api/inquiries',
@@ -506,6 +592,15 @@ export async function registerCustomerRoutes(
       const dashboard = await dependencies.service.dashboard(actor);
       return {
         user: serializePrincipal(actor),
+        ...(office?.isInvited(actor.tenantId) === true &&
+        dashboard.entitlements?.status === 'active'
+          ? { office_pilot_available: true }
+          : {}),
+        ...(dependencies.officeTrial !== undefined &&
+        dashboard.entitlements?.status === 'active' &&
+        dashboard.entitlements.planCode === officeTrialPlanCode
+          ? { office_trial_available: true }
+          : {}),
         entitlements:
           dashboard.entitlements === null
             ? null

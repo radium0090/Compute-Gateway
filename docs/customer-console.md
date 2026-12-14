@@ -21,6 +21,23 @@ Registration and email verification are intentionally not equivalent to
 service approval. This prevents an unreviewed account from creating provider
 spend.
 
+## Product entry points
+
+- `/` is the developer-facing Compute Gateway website. Its managed-beta
+  links lead to an inquiry, not public account creation.
+- `/ai-office` is the Japanese-language RAX AI Office preview. The setup,
+  task assignment, and approval walkthrough uses fictional data and does not
+  create accounts, invoke providers, connect tools, or send messages. Its
+  separate contact form reuses the existing same-origin inquiry endpoint, with
+  an `[AI Office]` prefix so operators can identify these requests.
+- `/console/office` is a separate development-only workspace for one approved
+  test tenant, not a public feature. It is absent unless explicitly enabled.
+
+See the [AI Office pilot scope](ai-office-pilot.md) for the distinction between
+the website preview and the hosted workflow. The development pilot supports
+basic Leader chat and optional Telegram binding with fixed Japanese and
+Chinese samples. Neither is enabled for production.
+
 ## Runtime configuration
 
 Enable the Console only when all of these values are available:

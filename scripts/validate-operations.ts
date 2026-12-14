@@ -259,6 +259,7 @@ async function validateWorkflows(): Promise<void> {
   assert(
     xserverSource.includes('scripts/verify-xserver-production.sh') &&
       xserverVerify.includes('/health/ready') &&
+      xserverVerify.includes('/ai-office') &&
       xserverVerify.includes('/console/login') &&
       xserverVerify.includes('/legal/privacy') &&
       xserverVerify.includes('/metrics" 404') &&
@@ -266,8 +267,8 @@ async function validateWorkflows(): Promise<void> {
     'XServer deployment must verify the public product, Console, legal, health, security-header, and private-metrics boundaries',
   );
   assert(
-    xserverCaddy.includes('/legal/*'),
-    'XServer product host must expose the legal pages linked by the website and Console',
+    xserverCaddy.includes('/legal/*') && xserverCaddy.includes('/ai-office'),
+    'XServer product host must expose the AI Office preview and linked legal pages',
   );
   assert(
     (await read('deploy/xserver/runtime.env.example')).includes(

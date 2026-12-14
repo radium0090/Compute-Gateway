@@ -5,6 +5,7 @@ import {
   customerSessionId,
   customerTokenHash,
   customerUserId,
+  officeTrialPlanCode,
   tenantId,
   type ApiKeyEnvironment,
   type ApiKey,
@@ -629,6 +630,7 @@ export class PostgresCustomerControlRepository
       if (
         row.tenant_status !== 'active' ||
         entitlements.status !== 'active' ||
+        entitlements.planCode === officeTrialPlanCode ||
         entitlements.policy.allowedModelPatterns.length === 0 ||
         !policiesMatch(apiKey.policy, entitlements.policy)
       ) {

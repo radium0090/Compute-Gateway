@@ -58,6 +58,30 @@ export const RuntimeConfigSchema = Type.Object(
       Type.String({ minLength: 3, maxLength: 320 }),
     ),
     consoleResendApiKey: Type.Optional(Type.String({ minLength: 1 })),
+    officeTrialEnabled: Type.Boolean(),
+    officeTrialModel: Type.Optional(
+      Type.String({ pattern: '^rax/[a-z0-9._-]{1,48}$' }),
+    ),
+    officePilotTenantId: Type.Optional(
+      Type.String({
+        pattern:
+          '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      }),
+    ),
+    officeTelegramUsername: Type.Optional(
+      Type.String({ pattern: '^[A-Za-z][A-Za-z0-9_]{1,28}[Bb][Oo][Tt]$' }),
+    ),
+    officeTelegramWebhookSecret: Type.Optional(
+      Type.String({ pattern: '^[A-Za-z0-9_-]{32,256}$' }),
+    ),
+    officePilotGatewayKey: Type.Optional(
+      Type.String({
+        pattern: '^rcg_(dev|test)_[A-Za-z0-9-]{8,64}_[A-Za-z0-9_-]{43,86}$',
+      }),
+    ),
+    officePilotModel: Type.Optional(
+      Type.String({ pattern: '^rax/[a-z0-9._-]{1,48}$' }),
+    ),
     demoEnabled: Type.Boolean(),
     demoOrigin: Type.Optional(Type.String({ minLength: 1 })),
     demoGithubClientId: Type.Optional(Type.String({ minLength: 1 })),
@@ -125,6 +149,13 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   consoleRegistrationEnabled: 'RCG_CONSOLE_REGISTRATION_ENABLED',
   consoleMailFrom: 'RCG_CONSOLE_MAIL_FROM',
   consoleResendApiKey: 'RCG_CONSOLE_RESEND_API_KEY',
+  officePilotTenantId: 'RCG_OFFICE_PILOT_TENANT_ID',
+  officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
+  officeTrialModel: 'RCG_OFFICE_TRIAL_MODEL',
+  officeTelegramUsername: 'RCG_OFFICE_TELEGRAM_USERNAME',
+  officeTelegramWebhookSecret: 'RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET',
+  officePilotGatewayKey: 'RCG_OFFICE_PILOT_GATEWAY_KEY',
+  officePilotModel: 'RCG_OFFICE_PILOT_MODEL',
   demoEnabled: 'RCG_DEMO_ENABLED',
   demoOrigin: 'RCG_DEMO_ORIGIN',
   demoGithubClientId: 'RCG_DEMO_GITHUB_CLIENT_ID',
@@ -268,6 +299,28 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     ...(source.RCG_CONSOLE_RESEND_API_KEY === undefined
       ? {}
       : { consoleResendApiKey: source.RCG_CONSOLE_RESEND_API_KEY }),
+    officeTrialEnabled: parseBoolean(source.RCG_OFFICE_TRIAL_ENABLED, false),
+    ...(source.RCG_OFFICE_TRIAL_MODEL === undefined
+      ? {}
+      : { officeTrialModel: source.RCG_OFFICE_TRIAL_MODEL }),
+    ...(source.RCG_OFFICE_PILOT_TENANT_ID === undefined
+      ? {}
+      : { officePilotTenantId: source.RCG_OFFICE_PILOT_TENANT_ID }),
+    ...(source.RCG_OFFICE_TELEGRAM_USERNAME === undefined
+      ? {}
+      : { officeTelegramUsername: source.RCG_OFFICE_TELEGRAM_USERNAME }),
+    ...(source.RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET === undefined
+      ? {}
+      : {
+          officeTelegramWebhookSecret:
+            source.RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET,
+        }),
+    ...(source.RCG_OFFICE_PILOT_GATEWAY_KEY === undefined
+      ? {}
+      : { officePilotGatewayKey: source.RCG_OFFICE_PILOT_GATEWAY_KEY }),
+    ...(source.RCG_OFFICE_PILOT_MODEL === undefined
+      ? {}
+      : { officePilotModel: source.RCG_OFFICE_PILOT_MODEL }),
     demoEnabled: parseBoolean(source.RCG_DEMO_ENABLED, false),
     ...(source.RCG_DEMO_ORIGIN === undefined
       ? {}
@@ -439,6 +492,74 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     issues.push(
       'RCG_CONSOLE_ENABLED must be true when public registration is enabled',
     );
+  }
+
+  if (
+    candidate.officeTrialEnabled &&
+    (!candidate.consoleEnabled ||
+      candidate.officePilotTenantId !== undefined ||
+      (candidate.environment !== 'development' &&
+        candidate.environment !== 'test'))
+  ) {
+    issues.push(
+      'RCG_OFFICE_TRIAL_ENABLED requires a development/test Console without RCG_OFFICE_PILOT_TENANT_ID',
+    );
+  }
+  if (
+    candidate.officeTrialModel !== undefined &&
+    !candidate.officeTrialEnabled
+  ) {
+    issues.push('RCG_OFFICE_TRIAL_MODEL requires RCG_OFFICE_TRIAL_ENABLED');
+  }
+
+  if (candidate.officePilotTenantId !== undefined) {
+    if (!candidate.consoleEnabled) {
+      issues.push(
+        'RCG_CONSOLE_ENABLED must be true when the Office pilot is configured',
+      );
+    }
+    if (
+      candidate.environment !== 'development' &&
+      candidate.environment !== 'test'
+    ) {
+      issues.push(
+        'RCG_OFFICE_PILOT_TENANT_ID is only supported in development or test',
+      );
+    }
+  }
+
+  if (
+    candidate.officeTelegramUsername !== undefined ||
+    candidate.officeTelegramWebhookSecret !== undefined
+  ) {
+    if (
+      (!candidate.officeTrialEnabled &&
+        candidate.officePilotTenantId === undefined) ||
+      candidate.officeTelegramUsername === undefined ||
+      candidate.officeTelegramWebhookSecret === undefined ||
+      candidate.consoleOrigin?.startsWith('https://') !== true
+    ) {
+      issues.push(
+        'Office Telegram requires an Office trial or pilot, RCG_OFFICE_TELEGRAM_USERNAME, RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET, and an HTTPS RCG_CONSOLE_ORIGIN',
+      );
+    }
+  }
+
+  if (
+    candidate.officePilotGatewayKey !== undefined ||
+    candidate.officePilotModel !== undefined
+  ) {
+    const prefix =
+      candidate.environment === 'development' ? 'rcg_dev_' : 'rcg_test_';
+    if (
+      candidate.officePilotTenantId === undefined ||
+      candidate.officePilotModel === undefined ||
+      candidate.officePilotGatewayKey?.startsWith(prefix) !== true
+    ) {
+      issues.push(
+        'Office model execution requires RCG_OFFICE_PILOT_TENANT_ID, RCG_OFFICE_PILOT_MODEL, and an environment-matched RCG_OFFICE_PILOT_GATEWAY_KEY',
+      );
+    }
   }
 
   if (candidate.demoEnabled) {

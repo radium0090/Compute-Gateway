@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   CustomerInputError,
+  OfficePilot,
   type CustomerLoginResult,
   type CustomerPrincipal,
 } from '@rax-digital/application';
@@ -67,7 +68,15 @@ function service(): CustomerRouteService {
   };
 }
 
-function gateway(value = service(), registrationEnabled = true) {
+function gateway(
+  value = service(),
+  registrationEnabled = true,
+  office?: OfficePilot,
+  officeTelegram?: {
+    readonly username: string;
+    readonly webhookSecret: string;
+  },
+) {
   return buildGateway({
     config,
     logger,
@@ -77,16 +86,261 @@ function gateway(value = service(), registrationEnabled = true) {
       origin,
       sessionTtlMs: 8 * 60 * 60 * 1_000,
       registrationEnabled,
+      ...(office === undefined ? {} : { office }),
+      ...(officeTelegram === undefined ? {} : { officeTelegram }),
     },
   });
 }
 
 describe('customer and product routes', () => {
+  it('shares assignments and revisions between Console and a confirmed private Telegram chat', async () => {
+    let active = true;
+    const office = new OfficePilot(actor.tenantId, () =>
+      Promise.resolve(active),
+    );
+    const webhookSecret = 'fake-office-webhook-secret-for-route-tests';
+    const app = await gateway(service(), false, office, {
+      username: 'ExampleOfficeBot',
+      webhookSecret,
+    });
+    try {
+      const base = '/console/api/office';
+      const auth = {
+        origin,
+        cookie: `__Host-rcg_customer_session=${sessionToken}`,
+        'x-rcg-csrf-token': csrfToken,
+      };
+      const read = () =>
+        app.inject({ method: 'GET', url: base, headers: auth });
+      const post = (path: string, payload?: object) =>
+        app.inject({
+          method: 'POST',
+          url: `${base}${path}`,
+          headers: auth,
+          ...(payload === undefined ? {} : { payload }),
+        });
+      const deliver = (
+        id: number,
+        message: string,
+        secret = webhookSecret,
+        chat = 924,
+        type = 'private',
+      ) =>
+        app.inject({
+          method: 'POST',
+          url: '/hooks/office/telegram',
+          headers: { 'x-telegram-bot-api-secret-token': secret },
+          payload: {
+            update_id: id,
+            message: {
+              date: Math.floor(Date.now() / 1_000),
+              chat: { id: chat, type },
+              from: { id: chat, is_bot: false },
+              text: message,
+            },
+          },
+        });
+      const link = (await post('/telegram/link')).json<{ url: string }>().url;
+      const nonce = new URL(link).searchParams.get('start');
+      expect(link).toMatch(/^https:\/\/t\.me\/ExampleOfficeBot\?start=/u);
+      expect(
+        (await deliver(1, `/start ${String(nonce)}`, 'wrong')).statusCode,
+      ).toBe(401);
+      expect(
+        (
+          await deliver(
+            2,
+            `/start ${String(nonce)}`,
+            webhookSecret,
+            924,
+            'supergroup',
+          )
+        ).statusCode,
+      ).toBe(204);
+      const claim = await deliver(3, `/start ${String(nonce)}`);
+      expect(claim.statusCode).toBe(200);
+      const challenge = /\d{6}/u.exec(claim.json<{ text: string }>().text)?.[0];
+      expect(challenge).toBeDefined();
+      expect(
+        (await deliver(4, `/start ${String(nonce)}`, webhookSecret, 925))
+          .statusCode,
+      ).toBe(204);
+      expect((await deliver(5, '帮我起草中文报价回复')).statusCode).toBe(204);
+      expect((await read()).json()).toMatchObject({
+        runs: [],
+        telegram: 'awaiting_console',
+      });
+      expect(
+        (await post('/telegram/confirm', { code: challenge })).statusCode,
+      ).toBe(204);
+
+      const id = '00000000-0000-4000-8000-000000000343';
+      const submitted = await post('/chat', {
+        operation_id: id,
+        message: '納期の返信案を作ってください',
+      });
+      expect(submitted.statusCode).toBe(200);
+      expect(submitted.json()).toMatchObject({
+        run: { id, revision: 0, status: 'awaiting_approval' },
+      });
+      expect(
+        (await deliver(6, 'もう少し丁寧に', webhookSecret, 925)).statusCode,
+      ).toBe(204);
+      const revision = await deliver(7, 'もう少し丁寧にしてください');
+      const response = revision.json<{ text: string; method: string }>();
+      expect(response.method).toBe('sendMessage');
+      expect(response.text).toContain('同じ依頼');
+      expect(response.text).toContain('未送信');
+      expect(response.text).toContain('誠にありがとうございます');
+      expect((await deliver(7, 'もう少し丁寧にしてください')).statusCode).toBe(
+        204,
+      );
+      expect((await read()).json()).toMatchObject({
+        remaining: 3,
+        runs: [{ id, revision: 1, status: 'awaiting_approval' }],
+      });
+      expect(
+        (await post(`/runs/${id}/actions`, { action: 'approve', revision: 0 }))
+          .statusCode,
+      ).toBe(409);
+      expect(
+        (await post(`/runs/${id}/actions`, { action: 'approve', revision: 1 }))
+          .statusCode,
+      ).toBe(200);
+
+      const quote = await deliver(8, '请帮我起草一份中文报价回复');
+      expect(quote.json<{ text: string }>().text).toContain(
+        '确认追加采购的报价',
+      );
+      const edited = await post('/chat', {
+        operation_id: '00000000-0000-4000-8000-000000000344',
+        message: '再简洁一点',
+      });
+      expect(edited.json<{ text: string }>().text).toContain('已修改同一任务');
+      expect(edited.json<{ text: string }>().text).toContain('报价后再联系');
+      expect(
+        (await deliver(9, '现在进度怎么样')).json<{ text: string }>().text,
+      ).toContain('报价后再联系');
+      expect((await read()).json()).toMatchObject({ remaining: 1 });
+      active = false;
+      expect((await deliver(10, '请给我看草稿')).statusCode).toBe(204);
+      active = true;
+      const removed = await app.inject({
+        method: 'DELETE',
+        url: `${base}/telegram/link`,
+        headers: auth,
+      });
+      expect(removed.statusCode).toBe(204);
+      expect((await deliver(11, '请给我看草稿')).statusCode).toBe(204);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('registers no private Office route without an explicit pilot', async () => {
+    const app = await gateway();
+    for (const url of [
+      '/console/office',
+      '/console/office.js',
+      '/console/api/office',
+    ]) {
+      expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
+    }
+    await app.close();
+  });
+
+  it('admits only the invited active tenant and safe fixture inputs, then approves a draft', async () => {
+    let entitled = true;
+    const value = service();
+    const office = new OfficePilot(actor.tenantId, () =>
+      Promise.resolve(entitled),
+    );
+    let viewer = actor;
+    value.authenticate = vi.fn(() => Promise.resolve(viewer));
+    value.authorizeMutation = vi.fn((session: string, csrf: string) =>
+      Promise.resolve(
+        session === sessionToken && csrf === csrfToken ? viewer : null,
+      ),
+    );
+    const app = await gateway(value, false, office);
+    const cookie = `__Host-rcg_customer_session=${sessionToken}`;
+    const headers = { cookie, origin, 'x-rcg-csrf-token': csrfToken };
+    const api = '/console/api/office';
+    const operationId = '00000000-0000-4000-8000-000000000123';
+    const payload = { operation_id: operationId, fixture: 'ja-delivery' };
+    const read = () =>
+      app.inject({ method: 'GET', url: api, headers: { cookie } });
+    const start = (requestHeaders = headers, body = payload) =>
+      app.inject({
+        method: 'POST',
+        url: `${api}/runs`,
+        headers: requestHeaders,
+        payload: body,
+      });
+    const page = await app.inject({ method: 'GET', url: '/console/office' });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect((await app.inject({ method: 'GET', url: api })).statusCode).toBe(
+      401,
+    );
+    expect(
+      (await start({ ...headers, origin: 'https://wrong.example' })).statusCode,
+    ).toBe(403);
+    expect(
+      (await start({ ...headers, 'x-rcg-csrf-token': 'invalid' })).statusCode,
+    ).toBe(401);
+    const extra = { ...payload, inquiry: 'No free-form content is accepted' };
+    expect((await start(headers, extra)).statusCode).toBe(400);
+    expect(
+      (await start(headers, { ...payload, fixture: 'unknown' })).statusCode,
+    ).toBe(400);
+    viewer = {
+      ...actor,
+      tenantId: tenantId('00000000-0000-4000-8000-000000000004'),
+    };
+    expect((await read()).statusCode).toBe(404);
+    expect((await start()).statusCode).toBe(404);
+    viewer = actor;
+    entitled = false;
+    expect((await read()).statusCode).toBe(404);
+    expect((await start()).statusCode).toBe(404);
+    entitled = true;
+    expect((await start()).json()).toMatchObject({ run: { id: operationId } });
+    const review = await read();
+    expect(review.headers['cache-control']).toBe('no-store');
+    expect(review.json()).toMatchObject({
+      runs: [{ status: 'awaiting_approval' }],
+    });
+    const approve = () =>
+      app.inject({
+        method: 'POST',
+        url: `${api}/runs/${operationId}/actions`,
+        headers,
+        payload: { action: 'approve' },
+      });
+    viewer = {
+      ...viewer,
+      tenantId: tenantId('00000000-0000-4000-8000-000000000004'),
+    };
+    expect((await approve()).statusCode).toBe(404);
+    viewer = actor;
+    expect((await approve()).json()).toMatchObject({
+      run: { status: 'approved' },
+    });
+    expect((await start()).json()).toMatchObject({
+      run: { status: 'approved' },
+    });
+    expect((await read()).json()).toMatchObject({ remaining: 4 });
+    await app.close();
+  });
+
   it('serves the product site with a restrictive policy', async () => {
     const app = await gateway();
     const response = await app.inject({ method: 'GET', url: '/' });
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('One API for your agents.');
+    expect(response.body).toContain('href="/ai-office"');
+    expect(response.body).not.toContain('href="/console/register"');
     expect(response.body).toContain('No live model calls or API key required.');
     for (const scenario of ['lab-healthy', 'lab-limited', 'lab-interrupted']) {
       expect(response.body).toContain(`id="${scenario}"`);
@@ -113,6 +367,50 @@ describe('customer and product routes', () => {
     expect(consoleScript.statusCode).toBe(200);
     expect(consoleScript.body).toContain('Resend verification');
     expect(consoleScript.body).toContain('aria-modal="true"');
+    await app.close();
+  });
+
+  it('exposes the AI Office walkthrough and inquiry form while registration is closed', async () => {
+    const value = service();
+    const app = await gateway(value, false);
+    const preview = await app.inject({
+      method: 'GET',
+      url: '/ai-office?source=homepage',
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.headers['content-type']).toContain('text/html');
+    expect(preview.headers['content-security-policy']).toContain(
+      "connect-src 'self'",
+    );
+    expect(preview.headers['x-frame-options']).toBe('DENY');
+    expect(preview.body).toContain('<html lang="ja">');
+    expect(preview.body).toContain('シミュレーション');
+    expect(preview.body).toContain('data-office-approve');
+    expect(preview.body).toContain('action="/api/inquiries"');
+    expect(preview.body).not.toContain('href="/console/register"');
+
+    const css = await app.inject({ method: 'GET', url: '/site/ai-office.css' });
+    expect(css.statusCode).toBe(200);
+    expect(css.headers['content-type']).toContain('text/css');
+    expect(css.body).toContain('.office-desk');
+
+    const message = '[AI Office] 日中のお問い合わせ対応を試したいです。';
+    const accepted = await app.inject({
+      method: 'POST',
+      url: '/api/inquiries',
+      headers: { origin },
+      payload: {
+        name: 'Test Customer',
+        email: 'customer@example.com',
+        message,
+        accepted_privacy: true,
+      },
+    });
+    expect(accepted.statusCode).toBe(202);
+    expect(value.createBusinessInquiry).toHaveBeenCalledWith(
+      expect.objectContaining({ message }),
+    );
+    expect(value.register).not.toHaveBeenCalled();
     await app.close();
   });
 
