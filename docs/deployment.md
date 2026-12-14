@@ -151,8 +151,9 @@ protected `xserver-production` GitHub environment requires:
   `RCG_SITE_HOST`;
 - deployment restricted to `main` with a required reviewer.
 
-The workflow uploads an archive of an approved main commit, executes
-`scripts/deploy-xserver.sh`, runs migrations and configuration validation,
+The workflow first verifies the signed provenance of the exact release digest
+used for acceptance. It uploads the approved main commit's deployment assets,
+pulls that image without rebuilding, runs migrations and configuration validation,
 starts the stack, and checks both HTTPS hosts. Keep public registration disabled
 until the sending domain is verified and an operator has tested account
 verification, recovery, approval, and key issuance.

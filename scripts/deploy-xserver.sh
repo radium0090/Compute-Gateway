@@ -6,6 +6,8 @@ required_environment=(
   RCG_DEPLOY_PATH
   RCG_API_HOST
   RCG_SITE_HOST
+  RCG_IMAGE_REF
+  RCG_IMAGE_SOURCE_SHA
 )
 for name in "${required_environment[@]}"; do
   if [[ -z "${!name:-}" ]]; then
@@ -16,6 +18,15 @@ done
 
 if [[ ! "$RCG_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   echo 'RCG_COMMIT_SHA must be a full lowercase Git SHA.' >&2
+  exit 1
+fi
+if [[ ! "$RCG_IMAGE_REF" =~ ^ghcr\.io/radium0090/compute-gateway:(v[0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}$ ]]; then
+  echo 'RCG_IMAGE_REF must identify an immutable RAX release image.' >&2
+  exit 1
+fi
+release_version="${BASH_REMATCH[1]}"
+if [[ ! "$RCG_IMAGE_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+  echo 'RCG_IMAGE_SOURCE_SHA must identify the verified release commit.' >&2
   exit 1
 fi
 if [[ ! "$RCG_DEPLOY_PATH" =~ ^/opt/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$ ]]; then
@@ -29,7 +40,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   fi
 done
 
-for command in curl docker; do
+for command in curl docker jq; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "Required XServer command is unavailable: ${command}" >&2
     exit 1
@@ -70,16 +81,14 @@ if [[ -n "$running_gateway" ]]; then
   fi
 fi
 
-ln -sfn "$runtime_environment" "${release_root}/.env"
-if [[ -n "${RCG_IMAGE_REF:-}" ]]; then
-  if [[ ! "$RCG_IMAGE_REF" =~ ^ghcr\.io/radium0090/compute-gateway:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]]; then
-    echo 'RCG_IMAGE_REF must be an immutable RAX release reference.' >&2
-    exit 1
-  fi
-  selected_image="$RCG_IMAGE_REF"
-else
-  selected_image="rax-compute-gateway:${RCG_COMMIT_SHA}"
+if [[ "$previous_release" == "$release_root" ]] &&
+   ! grep -qxF "RCG_IMAGE=${RCG_IMAGE_REF}" "$release_environment"; then
+  echo 'Refusing to overwrite the running release rollback image. Use a distinct reviewed deploy commit.' >&2
+  exit 1
 fi
+
+ln -sfn "$runtime_environment" "${release_root}/.env"
+selected_image="$RCG_IMAGE_REF"
 umask 077
 printf 'RCG_IMAGE=%s\n' "$selected_image" >"$release_environment"
 
@@ -112,23 +121,31 @@ rollback_on_error() {
   local previous_release_environment="${previous_release}/.deployment.env"
   if [[ -n "$previous_release" && -f "${previous_release}/docker-compose.yml" && -f "$previous_release_environment" ]]; then
     compose_at "$previous_release" "$previous_release_environment" \
-      up --detach --wait --wait-timeout 240 || true
+      up --detach --no-build --pull never --wait --wait-timeout 240 || true
   fi
   compose logs --tail 120 gateway caddy >&2 || true
   exit "$status"
 }
-# EXIT also covers explicit exits, such as exhausting HTTPS readiness retries.
-trap rollback_on_error EXIT
-
-compose config --quiet
-if [[ -n "${RCG_IMAGE_REF:-}" ]]; then
-  compose pull gateway
-else
-  compose build --pull gateway
+if ! compose config --no-env-resolution --format json | jq -e --arg image "$selected_image" '
+  .name == "rax-compute-gateway-production" and
+  .services.gateway.image == $image and .services.migrate.image == $image
+' >/dev/null; then
+  echo 'Production Gateway and migrations must both use the verified release image.' >&2
+  exit 1
+fi
+compose pull gateway
+if [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$selected_image")" != "$RCG_IMAGE_SOURCE_SHA" ]] ||
+   [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$selected_image")" != "$release_version" ]]; then
+  echo 'Pulled image labels do not match the verified release revision and version.' >&2
+  exit 1
 fi
 
-compose run --rm --no-deps gateway --check-config
-compose up --detach --wait --wait-timeout 300
+compose run --rm --no-deps -T --pull never gateway --check-config </dev/null
+
+# A failed read-only check must not restart the previous deployment. Arm
+# rollback only once the production project may actually be changed.
+trap rollback_on_error EXIT
+compose up --detach --no-build --wait --wait-timeout 300
 
 https_bind="$(compose port --protocol tcp caddy 443)"
 case "$https_bind" in
@@ -164,6 +181,7 @@ ln -sfn "$release_root" "${RCG_DEPLOY_PATH}/current"
 umask 077
 {
   echo "RCG_COMMIT_SHA=${RCG_COMMIT_SHA}"
+  echo "RCG_IMAGE_SOURCE_SHA=${RCG_IMAGE_SOURCE_SHA}"
   echo "RCG_API_HOST=${RCG_API_HOST}"
   echo "RCG_SITE_HOST=${RCG_SITE_HOST}"
   echo "DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"

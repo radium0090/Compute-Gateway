@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       commit_sha:
-        description: Full main-branch commit SHA to deploy
+        description: Reviewed main commit holding the deployment configuration
         required: true
         type: string
       image_ref:
-        description: Optional immutable GHCR release reference
-        required: false
+        description: Exact signed GHCR tag@sha256 used for acceptance
+        required: true
         type: string
 
 permissions:
@@ -24,6 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: xserver-production
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - name: Validate deployment inputs
         env:
@@ -36,30 +39,32 @@ jobs:
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
         run: |
           set -Eeuo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
           [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$XSERVER_HOST" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
           [[ "$XSERVER_SSH_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]
           [[ "$XSERVER_DEPLOY_PATH" =~ ^/opt/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$ ]]
           [[ "$RCG_API_HOST" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
           [[ "$RCG_SITE_HOST" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
-          if [[ -n "$IMAGE_REF" ]]; then
-            [[ "$IMAGE_REF" =~ ^ghcr\.io/radium0090/compute-gateway:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]]
-          fi
+          [[ "$IMAGE_REF" =~ ^ghcr\.io/radium0090/compute-gateway:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]]
 
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v6.0.2
         with:
           ref: ${{ inputs.commit_sha }}
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Require commit on main
+      - name: Verify signed release and matching runtime policy
+        id: release_provenance
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
+          IMAGE_REF: ${{ inputs.image_ref }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          git fetch --no-tags origin main
-          git merge-base --is-ancestor "$COMMIT_SHA" origin/main
-          test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          source_commit="$(bash scripts/verify-xserver-release.sh "$IMAGE_REF" "$COMMIT_SHA")"
+          printf 'source_commit=%s\n' "$source_commit" >> "$GITHUB_OUTPUT"
 
       - name: Prepare SSH transport
         env:
@@ -105,6 +110,7 @@ jobs:
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           IMAGE_REF: ${{ inputs.image_ref }}
+          SOURCE_COMMIT: ${{ steps.release_provenance.outputs.source_commit }}
           XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
           XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
@@ -113,8 +119,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           printf -v remote_command \
-            "RCG_COMMIT_SHA=%q RCG_DEPLOY_PATH=%q RCG_API_HOST=%q RCG_SITE_HOST=%q RCG_IMAGE_REF=%q bash %q" \
-            "$COMMIT_SHA" "$XSERVER_DEPLOY_PATH" "$RCG_API_HOST" "$RCG_SITE_HOST" "$IMAGE_REF" \
+            "RCG_COMMIT_SHA=%q RCG_DEPLOY_PATH=%q RCG_API_HOST=%q RCG_SITE_HOST=%q RCG_IMAGE_REF=%q RCG_IMAGE_SOURCE_SHA=%q bash %q" \
+            "$COMMIT_SHA" "$XSERVER_DEPLOY_PATH" "$RCG_API_HOST" "$RCG_SITE_HOST" "$IMAGE_REF" "$SOURCE_COMMIT" \
             "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/deploy-xserver.sh"
           ssh -o BatchMode=yes -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \

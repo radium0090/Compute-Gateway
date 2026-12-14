@@ -229,14 +229,27 @@ async function validateWorkflows(): Promise<void> {
     xserver?.jobs?.deploy?.environment === 'xserver-production',
     'XServer deploy must use the protected xserver-production environment',
   );
+  const xserverRelease = await read('scripts/verify-xserver-release.sh');
   assert(
     xserverSource.includes('scripts/deploy-xserver.sh') &&
       xserverSource.includes('secrets.XSERVER_SSH_PRIVATE_KEY') &&
       xserverSource.includes('vars.XSERVER_SSH_HOST_KEY') &&
-      xserverSource.includes('git merge-base --is-ancestor') &&
+      xserverSource.includes('scripts/verify-xserver-release.sh') &&
+      xserverRelease.includes('git merge-base --is-ancestor') &&
       xserverSource.includes('-o StrictHostKeyChecking=yes') &&
       xserverSource.includes('-o IdentitiesOnly=yes'),
     'XServer deploy must pin the host key and deploy an approved main commit',
+  );
+  assert(
+    xserverRelease.includes('.verification.verified == true') &&
+      xserverRelease.includes('gh attestation verify') &&
+      xserverRelease.includes('--source-digest "$source_commit"') &&
+      xserverRelease.includes('--signer-workflow') &&
+      xserverRelease.includes(
+        'deploy/compose/rax-compute-gateway.yaml db/migrations',
+      ) &&
+      xserverSource.includes('RCG_IMAGE_SOURCE_SHA=%q'),
+    'XServer must verify signed provenance and preserve the accepted runtime policy before SSH',
   );
 
   const [xserverDeploy, xserverCaddy, xserverCompose] = await Promise.all([
@@ -257,6 +270,15 @@ async function validateWorkflows(): Promise<void> {
         '^/opt/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$',
       ),
     'XServer rollback must restore the previous release with its recorded immutable image',
+  );
+  assert(
+    xserverDeploy.includes(
+      '.services.gateway.image == $image and .services.migrate.image == $image',
+    ) &&
+      xserverDeploy.includes('org.opencontainers.image.revision') &&
+      xserverDeploy.includes('compose up --detach --no-build') &&
+      !xserverDeploy.includes('compose build'),
+    'XServer production must deploy and migrate with the verified release image without rebuilding',
   );
   const xserverVerify = await read('scripts/verify-xserver-production.sh');
   assert(
