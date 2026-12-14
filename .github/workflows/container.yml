@@ -58,6 +58,39 @@ jobs:
         run: |
           cp .env.example .env
           sh scripts/smoke-compose.sh
+      - name: Verify private Telegram canary ingress
+        run: |
+          compose() { docker compose --env-file /dev/null -f deploy/xserver/telegram-canary.compose.yaml "$@"; }
+          docker network create rax-compute-gateway-production_default
+          cleanup() {
+            compose down
+            docker rm -f telegram-ingress-gateway-stub
+            docker network rm rax-compute-gateway-production_default
+          }
+          trap cleanup EXIT
+          docker run -d --name telegram-ingress-gateway-stub \
+            --network rax-compute-gateway-production_default --network-alias gateway \
+            --entrypoint /nodejs/bin/node rax-compute-gateway:ci -e '
+              const http = require("node:http");
+              http.createServer((req, res) => {
+                const signed = req.headers["x-telegram-bot-api-secret-token"] === "ci-fixture";
+                const hook = req.method === "POST" && req.url === "/hooks/office/telegram";
+                res.writeHead(hook ? (signed ? 204 : 401) : 200).end();
+              }).listen(8080, "0.0.0.0");'
+          compose up -d --no-deps webhook-edge
+          test "$(compose port webhook-edge 8080)" = '127.0.0.1:18195'
+          status() { curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "$@"; }
+          endpoint=http://127.0.0.1:18195
+          for attempt in {1..15}; do
+            if test "$(status -d '{}' "$endpoint/hooks/office/telegram")" = 401; then break; fi
+            sleep 1
+          done
+          test "$(status -d '{}' "$endpoint/hooks/office/telegram")" = 401
+          test "$(status -d '{}' -H 'X-Telegram-Bot-Api-Secret-Token: ci-fixture' "$endpoint/hooks/office/telegram")" = 204
+          for path in / /console/ /metrics /health/ready /hooks/office/telegram; do
+            test "$(status "$endpoint$path")" = 404
+          done
+          test "$(status -d '{}' "$endpoint/console/")" = 404
       - name: Scan candidate image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
