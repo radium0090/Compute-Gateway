@@ -38,6 +38,7 @@ jobs:
     permissions:
       contents: read
       attestations: read
+      id-token: write # Used only by the explicitly enabled private transport.
     steps:
       - name: Validate deployment inputs
         env:
@@ -71,6 +72,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Validate SSH transport selection
+        env:
+          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
+          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
+          XSERVER_SSH_TRANSPORT: ${{ vars.XSERVER_SSH_TRANSPORT }}
+          XSERVER_TAILNET_IP: ${{ vars.XSERVER_TAILNET_IP }}
+          XSERVER_TAILSCALE_CLIENT_ID: ${{ vars.XSERVER_TAILSCALE_CLIENT_ID }}
+          XSERVER_TAILSCALE_AUDIENCE: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "$XSERVER_SSH_TRANSPORT" == tailnet ]]; then [[ "$RUNNER_ARCH" == X64 ]]; fi
+          bash scripts/configure-xserver-ssh-target.sh validate
+
       - name: Verify signed release and matching runtime policy
         id: release_provenance
         env:
@@ -83,64 +97,57 @@ jobs:
           source_commit="$(bash scripts/verify-xserver-release.sh "$IMAGE_REF" "$COMMIT_SHA")"
           printf 'source_commit=%s\n' "$source_commit" >> "$GITHUB_OUTPUT"
 
+      - name: Join the XServer Tailnet with a short-lived OIDC identity
+        if: vars.XSERVER_SSH_TRANSPORT == 'tailnet'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.XSERVER_TAILSCALE_CLIENT_ID }}
+          audience: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}
+          tags: tag:rcg-xserver-ci
+          version: '1.104.4'
+          sha256sum: 624ea093d47d62cf56f17b8332d74b8decda4a1faa610ebc60a1de334b2b3dc9
+          args: --accept-routes=false --accept-dns=false --ssh=false
+          use-cache: 'false'
+
       - name: Prepare SSH transport
         env:
           SSH_PRIVATE_KEY: ${{ secrets.XSERVER_SSH_PRIVATE_KEY }}
           SSH_HOST_KEY: ${{ vars.XSERVER_SSH_HOST_KEY }}
-        run: |
-          set -Eeuo pipefail
-          install -d -m 0700 "$HOME/.ssh"
-          umask 077
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/xserver_deploy"
-          printf '%s\n' "$SSH_HOST_KEY" > "$HOME/.ssh/known_hosts"
-          ssh-keygen -y -f "$HOME/.ssh/xserver_deploy" >/dev/null
+          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
+          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
+          XSERVER_SSH_TRANSPORT: ${{ vars.XSERVER_SSH_TRANSPORT }}
+          XSERVER_TAILNET_IP: ${{ vars.XSERVER_TAILNET_IP }}
+          XSERVER_TAILSCALE_CLIENT_ID: ${{ vars.XSERVER_TAILSCALE_CLIENT_ID }}
+          XSERVER_TAILSCALE_AUDIENCE: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}
+        run: bash scripts/configure-xserver-ssh-target.sh configure
 
       - name: Check VPS access and rollback baseline without deployment
         env:
           IMAGE_REF: ${{ inputs.image_ref }}
           OPERATION: ${{ inputs.operation }}
-          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
-          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
         run: |
           set -Eeuo pipefail
           host_check="$OPERATION"
           if [[ "$host_check" == private-canary ]]; then host_check=preflight; fi
           printf -v remote_command 'bash -s -- %q %q %q' "$XSERVER_DEPLOY_PATH" "$IMAGE_REF" "$host_check"
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i "$HOME/.ssh/xserver_deploy" \
-            "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command" \
+          ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target "$remote_command" \
             < scripts/verify-xserver-host-preflight.sh
 
       - name: Package and upload release
         if: inputs.operation == 'private-canary' || inputs.operation == 'deploy'
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
-          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
-          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
         run: |
           set -Eeuo pipefail
           archive="$RUNNER_TEMP/rax-compute-gateway-${COMMIT_SHA}.tar.gz"
           git archive --format=tar.gz --output="$archive" "$COMMIT_SHA"
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i "$HOME/.ssh/xserver_deploy" \
-            "${XSERVER_SSH_USER}@${XSERVER_HOST}" \
+          ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target \
             "install -d -m 0750 '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}'"
-          scp -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i "$HOME/.ssh/xserver_deploy" "$archive" \
-            "${XSERVER_SSH_USER}@${XSERVER_HOST}:${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz"
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i "$HOME/.ssh/xserver_deploy" \
-            "${XSERVER_SSH_USER}@${XSERVER_HOST}" \
+          scp -F "$HOME/.ssh/xserver_config" "$archive" \
+            "rax-xserver-target:${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz"
+          ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target \
             "tar -xzf '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz' -C '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}' && rm '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz'"
 
       - name: Activate operator-only production canary
@@ -150,8 +157,6 @@ jobs:
           IMAGE_REF: ${{ inputs.image_ref }}
           SOURCE_COMMIT: ${{ steps.release_provenance.outputs.source_commit }}
           PRIVATE_ORIGIN: ${{ inputs.private_origin }}
-          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
-          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
         run: |
           set -Eeuo pipefail
@@ -159,11 +164,7 @@ jobs:
             'RCG_COMMIT_SHA=%q RCG_DEPLOY_PATH=%q RCG_IMAGE_REF=%q RCG_IMAGE_SOURCE_SHA=%q RCG_PRIVATE_CANARY_ORIGIN=%q bash %q' \
             "$COMMIT_SHA" "$XSERVER_DEPLOY_PATH" "$IMAGE_REF" "$SOURCE_COMMIT" "$PRIVATE_ORIGIN" \
             "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/deploy-xserver-private-canary.sh"
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i "$HOME/.ssh/xserver_deploy" \
-            "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
+          ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target "$remote_command"
 
       - name: Deploy and verify
         if: inputs.operation == 'deploy'
@@ -171,8 +172,6 @@ jobs:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           IMAGE_REF: ${{ inputs.image_ref }}
           SOURCE_COMMIT: ${{ steps.release_provenance.outputs.source_commit }}
-          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
-          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
@@ -182,11 +181,7 @@ jobs:
             "RCG_COMMIT_SHA=%q RCG_DEPLOY_PATH=%q RCG_API_HOST=%q RCG_SITE_HOST=%q RCG_IMAGE_REF=%q RCG_IMAGE_SOURCE_SHA=%q bash %q" \
             "$COMMIT_SHA" "$XSERVER_DEPLOY_PATH" "$RCG_API_HOST" "$RCG_SITE_HOST" "$IMAGE_REF" "$SOURCE_COMMIT" \
             "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/deploy-xserver.sh"
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -i "$HOME/.ssh/xserver_deploy" \
-            "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
+          ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target "$remote_command"
 
       - name: Verify public product surface
         if: inputs.operation == 'deploy'

@@ -124,6 +124,28 @@ it. Do not trust an unverified network scan by itself. The workflow enforces
 strict host-key checking, uses only the dedicated deployment identity, and
 rejects non-normalized paths below `/opt`.
 
+### Optional private SSH transport
+
+If GitHub-hosted runners cannot reach the public SSH endpoint, keep the
+firewall restricted. Use a short-lived federated identity on Tailscale,
+not a long-lived Tailnet auth key. Before enabling it, have the Tailnet
+operator verify the effective policy (including existing wildcard grants).
+The dedicated `tag:rcg-xserver-ci` must be permitted only to this VPS's
+Tailnet IPv4 address on TCP port 22. Do not re-tag the existing VPS, broaden
+other access rules, or change AI Office access to make the workflow pass.
+
+Scope the federated identity to `https://token.actions.githubusercontent.com`,
+subject `repo:radium0090/Compute-Gateway:environment:xserver-production`,
+Auth Keys Write, and only `tag:rcg-xserver-ci`. It must not match a different
+repository, environment, or wildcard. In the protected GitHub environment,
+configure `XSERVER_TAILNET_IP`, `XSERVER_TAILSCALE_CLIENT_ID`, and
+`XSERVER_TAILSCALE_AUDIENCE`, then set `XSERVER_SSH_TRANSPORT=tailnet` as the
+final opt-in. Leave the independently verified public host identity and
+`XSERVER_SSH_HOST_KEY` unchanged: SSH uses the original pin even when the
+connection uses a private address. The runner does not accept Tailnet DNS
+or advertised subnet routes. Partial Tailnet configuration fails closed
+instead of falling back to the public IP. Start with `operation=preflight`.
+
 ## 6. First deployment
 
 Merge a fully green pull request to `main`, copy its full 40-character commit

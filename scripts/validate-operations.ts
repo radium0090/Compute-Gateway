@@ -231,15 +231,30 @@ async function validateWorkflows(): Promise<void> {
   );
   const xserverRelease = await read('scripts/verify-xserver-release.sh');
   const xserverHost = await read('scripts/verify-xserver-host-preflight.sh');
+  const xserverSsh = await read('scripts/configure-xserver-ssh-target.sh');
   assert(
     xserverSource.includes('scripts/deploy-xserver.sh') &&
       xserverSource.includes('secrets.XSERVER_SSH_PRIVATE_KEY') &&
       xserverSource.includes('vars.XSERVER_SSH_HOST_KEY') &&
       xserverSource.includes('scripts/verify-xserver-release.sh') &&
       xserverRelease.includes('git merge-base --is-ancestor') &&
-      xserverSource.includes('-o StrictHostKeyChecking=yes') &&
-      xserverSource.includes('-o IdentitiesOnly=yes'),
+      xserverSource.includes('scripts/configure-xserver-ssh-target.sh') &&
+      xserverSsh.includes('HostKeyAlias %s') &&
+      xserverSsh.includes('StrictHostKeyChecking yes') &&
+      xserverSsh.includes('IdentitiesOnly yes'),
     'XServer deploy must pin the host key and deploy an approved main commit',
+  );
+  assert(
+    xserverSource.includes("if: vars.XSERVER_SSH_TRANSPORT == 'tailnet'") &&
+      xserverSource.includes('tags: tag:rcg-xserver-ci') &&
+      xserverSource.includes(
+        'args: --accept-routes=false --accept-dns=false --ssh=false',
+      ) &&
+      xserverSource.includes(
+        'audience: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}',
+      ) &&
+      xserverSsh.includes('tailnet transport requires both OIDC settings'),
+    'XServer deployment Tailnet access must be opt-in, short-lived, and not accept shared routes or DNS',
   );
   assert(
     xserverRelease.includes('.verification.verified == true') &&
