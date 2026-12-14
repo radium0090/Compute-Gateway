@@ -12,6 +12,11 @@ non-root deployment user named `raxdeploy` and the default deployment root
 - Permit inbound TCP 22 temporarily from the administrator's fixed IP.
 - Permit inbound TCP 80 and TCP/UDP 443 from the Internet.
 - Do not expose PostgreSQL 5432, Redis 6379, gateway 8080, or metrics.
+- On a shared VPS, identify the IPv4 actually assigned to its public-ingress
+  NIC (behind NAT this is not the advertised public IP). If another service
+  uses TCP 443 on a different interface, set `RCG_XSERVER_INGRESS_IPV4` to the
+  ingress NIC address before enabling the edge. Caddy then publishes only on
+  that address. Verify the other service before and after promotion.
 - Create DNS `A` records for the API and product-site hostnames after the public
   address is stable.
 
@@ -139,6 +144,16 @@ second verification runs from the GitHub-hosted runner and proves that public
 DNS, TLS, the product site, the AI Office preview and its stylesheet, Console,
 legal pages, security headers, and health routes work from outside the VPS
 while `/metrics` remains unavailable.
+
+This workflow refuses to take over a running Gateway that has no managed
+`current/.deployment.env` record. For an existing manually started private
+deployment, first identify the active Compose files from container labels,
+preserve its exact image and runtime config, back up PostgreSQL, and record a
+rollback that restores its **private** ingress and resource limits. Do not point
+`current` at an arbitrary source directory to bypass this safeguard. A shared
+host resource override named `shared/compose.shared-host.yaml`, when present,
+is included on deploy and managed rollback. Keep it free of credential values
+and do not use it to publish additional ports.
 
 ## 7. Bootstrap the operator
 

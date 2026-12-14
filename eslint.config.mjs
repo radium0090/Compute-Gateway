@@ -74,4 +74,17 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // This operator check runs with Node alone on a restricted workstation.
+    files: ['scripts/verify-xserver-office-providers{,.test}.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      globals: {
+        AbortSignal: 'readonly',
+        fetch: 'readonly',
+        process: 'readonly',
+        Response: 'readonly',
+      },
+    },
+  },
 );
