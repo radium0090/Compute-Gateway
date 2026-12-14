@@ -29,9 +29,16 @@ services:
       RCG_API_HOST: ${RCG_API_HOST:?RCG_API_HOST is required}
       RCG_SITE_HOST: ${RCG_SITE_HOST:?RCG_SITE_HOST is required}
     ports:
-      - '80:80'
-      - '443:443'
-      - '443:443/udp'
+      - target: 80
+        published: '80'
+        host_ip: ${RCG_XSERVER_INGRESS_IPV4:-}
+      - target: 443
+        published: '443'
+        host_ip: ${RCG_XSERVER_INGRESS_IPV4:-}
+      - target: 443
+        published: '443'
+        protocol: udp
+        host_ip: ${RCG_XSERVER_INGRESS_IPV4:-}
     volumes:
       - ./deploy/xserver/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

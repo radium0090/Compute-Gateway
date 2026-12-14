@@ -1,0 +1,101 @@
+# Use only with the separately validated, signed candidate digest.
+name: rax-office-acceptance
+
+services:
+  postgres:
+    image: postgres:16.10-bookworm
+    environment:
+      POSTGRES_USER: office_acceptance
+      POSTGRES_DB: office_acceptance
+      POSTGRES_PASSWORD: ${RCG_ACCEPT_POSTGRES_PASSWORD:?set an independent acceptance password}
+    volumes:
+      - office-acceptance-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'pg_isready -U office_acceptance -d office_acceptance']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 224m
+    cpus: 0.5
+
+  redis:
+    image: redis:7.4.9-alpine
+    command:
+      [
+        'redis-server',
+        '--save',
+        '',
+        '--appendonly',
+        'no',
+        '--maxmemory',
+        '32mb',
+      ]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 64m
+    cpus: 0.15
+
+  migrate:
+    image: ${RCG_ACCEPT_IMAGE:?set the verified immutable acceptance image}
+    command: ['migrate', 'up']
+    env_file: ${RCG_ACCEPT_RUNTIME_ENV:?set the private acceptance environment path}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ['/tmp']
+    cap_drop: [ALL]
+    mem_limit: 192m
+    cpus: 0.5
+
+  gateway:
+    image: ${RCG_ACCEPT_IMAGE:?set the verified immutable acceptance image}
+    env_file: ${RCG_ACCEPT_RUNTIME_ENV:?set the private acceptance environment path}
+    volumes:
+      - ${RCG_ACCEPT_POLICY:?set the signed commit policy path}:/etc/rax-compute-gateway/config.yaml:ro
+    ports:
+      - '127.0.0.1:18192:8080'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          '/nodejs/bin/node',
+          '-e',
+          'fetch("http://127.0.0.1:8080/health/ready").then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})',
+        ]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+    read_only: true
+    tmpfs: ['/tmp']
+    stop_grace_period: 95s
+    cap_drop: [ALL]
+    mem_limit: 320m
+    cpus: 0.65
+
+  webhook-edge:
+    image: caddy:2.11.4-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648
+    volumes:
+      - ./OfficeAcceptance.Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - '127.0.0.1:18193:8080'
+    depends_on:
+      gateway:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ['/tmp', '/data', '/config']
+    cap_drop: [ALL]
+    mem_limit: 64m
+    cpus: 0.15
+
+volumes:
+  office-acceptance-postgres:

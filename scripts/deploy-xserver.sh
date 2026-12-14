@@ -41,6 +41,7 @@ shared_root="${RCG_DEPLOY_PATH}/shared"
 runtime_environment="${shared_root}/production.env"
 deployment_record="${shared_root}/production-deployment.env"
 release_environment="${release_root}/.deployment.env"
+shared_host_override="${shared_root}/compose.shared-host.yaml"
 if [[ ! -f "${release_root}/docker-compose.yml" ]]; then
   echo 'The uploaded release is incomplete.' >&2
   exit 1
@@ -52,6 +53,21 @@ fi
 if [[ "$(stat -c '%a' "$runtime_environment")" != 600 ]]; then
   echo 'The production environment file must have mode 0600.' >&2
   exit 1
+fi
+
+previous_release=''
+if [[ -L "${RCG_DEPLOY_PATH}/current" ]]; then
+  previous_release="$(readlink -f "${RCG_DEPLOY_PATH}/current")"
+fi
+running_gateway="$(docker ps -q \
+  --filter label=com.docker.compose.project=rax-compute-gateway-production \
+  --filter label=com.docker.compose.service=gateway)"
+if [[ -n "$running_gateway" ]]; then
+  running_release="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$running_gateway")"
+  if [[ -z "$previous_release" || "$running_release" != "$previous_release" || ! -f "${previous_release}/.deployment.env" ]]; then
+    echo 'An existing XServer deployment has no managed rollback record. Preserve its actual Compose profiles and establish a rollback baseline before promotion.' >&2
+    exit 1
+  fi
 fi
 
 ln -sfn "$runtime_environment" "${release_root}/.env"
@@ -67,20 +83,25 @@ fi
 umask 077
 printf 'RCG_IMAGE=%s\n' "$selected_image" >"$release_environment"
 
-compose() {
+compose_at() {
+  local dir="$1"
+  local release_env="$2"
+  shift 2
+  local profiles=(--file "${dir}/docker-compose.yml" --file "${dir}/deploy/xserver/compose.yaml")
+  if [[ -f "$shared_host_override" ]]; then
+    profiles+=(--file "$shared_host_override")
+  fi
   docker compose \
-    --project-directory "$release_root" \
+    --project-directory "$dir" \
     --env-file "$runtime_environment" \
-    --env-file "$release_environment" \
-    --file "${release_root}/docker-compose.yml" \
-    --file "${release_root}/deploy/xserver/compose.yaml" \
+    --env-file "$release_env" \
+    "${profiles[@]}" \
     "$@"
 }
 
-previous_release=''
-if [[ -L "${RCG_DEPLOY_PATH}/current" ]]; then
-  previous_release="$(readlink -f "${RCG_DEPLOY_PATH}/current")"
-fi
+compose() {
+  compose_at "$release_root" "$release_environment" "$@"
+}
 
 rollback_on_error() {
   local status=$?
@@ -90,12 +111,7 @@ rollback_on_error() {
   fi
   local previous_release_environment="${previous_release}/.deployment.env"
   if [[ -n "$previous_release" && -f "${previous_release}/docker-compose.yml" && -f "$previous_release_environment" ]]; then
-    docker compose \
-      --project-directory "$previous_release" \
-      --env-file "$runtime_environment" \
-      --env-file "$previous_release_environment" \
-      --file "${previous_release}/docker-compose.yml" \
-      --file "${previous_release}/deploy/xserver/compose.yaml" \
+    compose_at "$previous_release" "$previous_release_environment" \
       up --detach --wait --wait-timeout 240 || true
   fi
   compose logs --tail 120 gateway caddy >&2 || true
@@ -114,11 +130,22 @@ fi
 compose run --rm --no-deps gateway --check-config
 compose up --detach --wait --wait-timeout 300
 
+https_bind="$(compose port --protocol tcp caddy 443)"
+case "$https_bind" in
+  '0.0.0.0:443'|'[::]:443'|':::443') probe_ipv4=127.0.0.1 ;;
+  *:443) probe_ipv4="${https_bind%:443}" ;;
+  *) echo 'No TCP HTTPS binding found for XServer Caddy.' >&2; exit 1 ;;
+esac
+if [[ ! "$probe_ipv4" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+  echo 'The XServer HTTPS binding must have an IPv4 address.' >&2
+  exit 1
+fi
+
 for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   ready=false
   for _ in $(seq 1 60); do
     if curl --fail --silent --show-error --max-time 10 \
-      --resolve "${host}:443:127.0.0.1" "https://${host}/" >/dev/null; then
+      --resolve "${host}:443:${probe_ipv4}" "https://${host}/" >/dev/null; then
       ready=true
       break
     fi
@@ -130,7 +157,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   fi
 done
 curl --fail --silent --show-error --max-time 10 \
-  --resolve "${RCG_API_HOST}:443:127.0.0.1" \
+  --resolve "${RCG_API_HOST}:443:${probe_ipv4}" \
   "https://${RCG_API_HOST}/health/ready" >/dev/null
 
 ln -sfn "$release_root" "${RCG_DEPLOY_PATH}/current"

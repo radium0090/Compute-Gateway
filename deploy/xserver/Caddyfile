@@ -3,6 +3,17 @@
 	servers {
 		protocols h1 h2 h3
 	}
+	# Verification and recovery links carry one-time tokens in the query.
+	# Webhook headers and redirect locations can carry credentials as well.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>uri delete
+			request>headers delete
+			resp_headers delete
+		}
+	}
 }
 
 {$RCG_API_HOST} {
@@ -33,10 +44,7 @@
 		redir https://{$RCG_SITE_HOST}{uri} 308
 	}
 
-	log {
-		output stdout
-		format json
-	}
+	log
 }
 {$RCG_SITE_HOST} {
 	encode zstd gzip
@@ -63,8 +71,5 @@
 		respond 404
 	}
 
-	log {
-		output stdout
-		format json
-	}
+	log
 }

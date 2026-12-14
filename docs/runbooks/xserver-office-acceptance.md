@@ -1,0 +1,76 @@
+# Isolated XServer Office acceptance
+
+This is operator tooling, not a change to the signed image or production
+project. Do not run the production deployment script to rehearse the trial.
+Do not reuse the production database, Redis, Compose project, or named
+volumes. Never build images on the shared XServer.
+
+## Before creating anything
+
+1. Obtain the completed protected Release run. Check the signature and
+   provenance of the exact digest from protected main. Use the same
+   `ghcr.io/radium0090/compute-gateway:v0.4.0@sha256:…` reference for this
+   rehearsal and promotion. Do not substitute a PR image or a mutable tag.
+   Scope the provenance verification to the release workflow, signed tag
+   reference, and tagged commit, not just the repository name:
+
+   ```bash
+   gh attestation verify "oci://ghcr.io/radium0090/compute-gateway@${digest}" \
+     --repo radium0090/Compute-Gateway \
+     --signer-workflow radium0090/Compute-Gateway/.github/workflows/release.yml \
+     --source-ref refs/tags/v0.4.0 --source-digest "$tagged_commit" \
+     --deny-self-hosted-runners
+   ```
+2. Record service health, available memory, swap activity and disk capacity
+   on XServer. Stop before creation if there is not at least 1 GiB available,
+   the host is actively swapping, or the dedicated loopback ports are busy.
+   For this flow the ports are `18192` and `18193`. Do not touch port 3456 or
+   the existing Tailscale 443 configuration.
+3. Confirm the tailnet supports two unused, dedicated listeners on this node:
+   tailnet-only HTTPS Serve on `10000` for the Console, and Funnel HTTPS on
+   `8443` for the Telegram callback. Funnel must point only at the callback
+   edge, which denies all other paths. Stop if enabling it requires editing
+   the shared tailnet policy, or if either port is already configured. Do not
+   reset the node's existing Serve/Funnel configuration.
+   [Tailscale Funnel behavior](https://tailscale.com/docs/features/tailscale-funnel)
+4. Prepare a dedicated test inbox, separate trial credentials, and a new
+   webhook secret. The Telegram Bot Token stays with the bot owner; the
+   Gateway does not need it. Use only fictional Japanese and Chinese
+   inquiries. Do not use production customer content.
+
+## Acceptance setup and checks
+
+- Supply the verified `RCG_ACCEPT_IMAGE`, the Gateway policy from the signed
+  commit, and separately generated acceptance database credentials. Set
+  `RCG_ACCEPT_RUNTIME_ENV` to a private mode-0600 staging environment file.
+  Permit registration only there. Set both admin and Console origin to the
+  dedicated private HTTPS origin, enable the bounded Office trial with the
+  tested model alias, and provide the test Bot username and webhook secret.
+- Start `office-acceptance.compose.yaml` with its own project. Confirm healthy
+  PostgreSQL, Redis, migration, and candidate gateway. Recheck existing AI
+  Office and production Gateway. Verify the public callback edge returns
+  no Office pages, admin pages, or API responses; unsigned webhook requests
+  must fail. Publish only that edge through temporary Funnel.
+- Once the callback URL is reachable, let the bot owner locally register it
+  using [Telegram setWebhook](https://core.telegram.org/bots/api#setwebhook).
+  Restrict updates to messages. Do not log or paste the Bot Token or the
+  webhook secret. Do not accept a successful registration API call as proof of
+  message delivery.
+- Register and read the verification email through the dedicated inbox, open
+  the private Console, approve the test tenant, and start the trial. Verify
+  actual Japanese and Chinese draft generation, Telegram assignment and
+  revision, identical draft IDs across surfaces, and approval without a send.
+  Exercise quotas, rejected stale approvals and unlinking. Verify OpenAI,
+  Claude and Gemini normal, text-stream and tool-stream requests with
+  short synthetic prompts using authorized acceptance keys on the same digest.
+- Record the complete digest, environment, verifications, fallback outcomes and
+  unchanged AI Office status without raw email links, contents or credentials.
+  A failed or skipped required check blocks promotion.
+
+## Finish the rehearsal
+
+Remove only the specific temporary endpoints created for this rehearsal and
+stop only the `rax-office-acceptance` Compose project. Keep its evidence
+separate from production; never use a node-wide reset or a global Docker
+cleanup. The DNS and public registration gate remains closed until the
+[production launch checklist](ai-office-launch.md) passes.

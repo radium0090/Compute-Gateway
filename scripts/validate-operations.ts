@@ -239,15 +239,18 @@ async function validateWorkflows(): Promise<void> {
     'XServer deploy must pin the host key and deploy an approved main commit',
   );
 
-  const [xserverDeploy, xserverCaddy] = await Promise.all([
+  const [xserverDeploy, xserverCaddy, xserverCompose] = await Promise.all([
     read('scripts/deploy-xserver.sh'),
     read('deploy/xserver/Caddyfile'),
+    read('deploy/xserver/compose.yaml'),
   ]);
   assert(
     xserverDeploy.includes(
       'release_environment="${release_root}/.deployment.env"',
     ) &&
-      xserverDeploy.includes('--env-file "$previous_release_environment"') &&
+      xserverDeploy.includes(
+        'compose_at "$previous_release" "$previous_release_environment"',
+      ) &&
       xserverDeploy.includes('trap rollback_on_error EXIT') &&
       xserverDeploy.includes('selected_image="$RCG_IMAGE_REF"') &&
       xserverDeploy.includes(
@@ -271,12 +274,23 @@ async function validateWorkflows(): Promise<void> {
     'XServer product host must expose the AI Office preview and linked legal pages',
   );
   assert(
+    xserverCaddy.includes('request>uri delete') &&
+      xserverCaddy.includes('request>headers delete') &&
+      xserverCaddy.includes('resp_headers delete') &&
+      !xserverCaddy.includes('format json'),
+    'XServer edge logs must not capture verification links or credentials',
+  );
+  assert(
+    xserverCompose.match(/host_ip: \$\{RCG_XSERVER_INGRESS_IPV4:-\}/g)
+      ?.length === 3 &&
+      xserverDeploy.includes('compose port --protocol tcp caddy 443') &&
+      xserverDeploy.includes('no managed rollback record'),
+    'XServer promotion must preserve other host listeners and require a rollback baseline for an existing installation',
+  );
+  assert(
     (await read('deploy/xserver/runtime.env.example')).includes(
       'RCG_TRUST_PROXY_CIDRS=10.249.254.2/32',
-    ) &&
-      (await read('deploy/xserver/compose.yaml')).includes(
-        'ipv4_address: 10.249.254.2',
-      ),
+    ) && xserverCompose.includes('ipv4_address: 10.249.254.2'),
     'XServer must trust only the fixed private Caddy hop',
   );
 }
