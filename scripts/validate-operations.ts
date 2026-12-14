@@ -230,6 +230,7 @@ async function validateWorkflows(): Promise<void> {
     'XServer deploy must use the protected xserver-production environment',
   );
   const xserverRelease = await read('scripts/verify-xserver-release.sh');
+  const xserverHost = await read('scripts/verify-xserver-host-preflight.sh');
   assert(
     xserverSource.includes('scripts/deploy-xserver.sh') &&
       xserverSource.includes('secrets.XSERVER_SSH_PRIVATE_KEY') &&
@@ -250,6 +251,16 @@ async function validateWorkflows(): Promise<void> {
       ) &&
       xserverSource.includes('RCG_IMAGE_SOURCE_SHA=%q'),
     'XServer must verify signed provenance and preserve the accepted runtime policy before SSH',
+  );
+  assert(
+    xserverSource.includes('default: preflight') &&
+      xserverSource.includes('< scripts/verify-xserver-host-preflight.sh') &&
+      xserverSource.match(/if: inputs\.operation == 'deploy'/g)?.length === 3 &&
+      xserverHost.includes('no_release_files_uploaded; no_services_changed') &&
+      xserverHost.includes(
+        'first promotion requires the separate legacy takeover procedure',
+      ),
+    'XServer defaults to a read-only preflight and must not promote an unmanaged legacy installation',
   );
 
   const [xserverDeploy, xserverCaddy, xserverCompose] = await Promise.all([

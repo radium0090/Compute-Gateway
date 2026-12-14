@@ -1,8 +1,15 @@
 name: XServer production deploy
+run-name: XServer production ${{ inputs.operation }}
 
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: Read-only preflight or actual production deployment
+        required: true
+        default: preflight
+        type: choice
+        options: [preflight, deploy]
       commit_sha:
         description: Reviewed main commit holding the deployment configuration
         required: true
@@ -32,6 +39,7 @@ jobs:
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           IMAGE_REF: ${{ inputs.image_ref }}
+          OPERATION: ${{ inputs.operation }}
           XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
           XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
@@ -40,6 +48,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$OPERATION" == preflight || "$OPERATION" == deploy ]]
           [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$XSERVER_HOST" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
           [[ "$XSERVER_SSH_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]
@@ -78,7 +87,25 @@ jobs:
           printf '%s\n' "$SSH_HOST_KEY" > "$HOME/.ssh/known_hosts"
           ssh-keygen -y -f "$HOME/.ssh/xserver_deploy" >/dev/null
 
+      - name: Check VPS access and rollback baseline without deployment
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          OPERATION: ${{ inputs.operation }}
+          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
+          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
+          XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
+        run: |
+          set -Eeuo pipefail
+          printf -v remote_command 'bash -s -- %q %q %q' "$XSERVER_DEPLOY_PATH" "$IMAGE_REF" "$OPERATION"
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -i "$HOME/.ssh/xserver_deploy" \
+            "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command" \
+            < scripts/verify-xserver-host-preflight.sh
+
       - name: Package and upload release
+        if: inputs.operation == 'deploy'
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
@@ -107,6 +134,7 @@ jobs:
             "tar -xzf '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz' -C '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}' && rm '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz'"
 
       - name: Deploy and verify
+        if: inputs.operation == 'deploy'
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           IMAGE_REF: ${{ inputs.image_ref }}
@@ -129,6 +157,7 @@ jobs:
             "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
 
       - name: Verify public product surface
+        if: inputs.operation == 'deploy'
         env:
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}

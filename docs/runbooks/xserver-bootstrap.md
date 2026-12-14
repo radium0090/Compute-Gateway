@@ -127,7 +127,10 @@ rejects non-normalized paths below `/opt`.
 ## 6. First deployment
 
 Merge a fully green pull request to `main`, copy its full 40-character commit
-SHA, and dispatch `XServer production deploy` only after acceptance. Supply
+SHA, and dispatch `XServer production deploy` with `operation=preflight` to
+check runner-to-VPS SSH, runtime file permissions, Docker access, and the
+rollback baseline without uploading the release or changing services. Use
+`operation=deploy` only after acceptance and an approved takeover. Supply
 the exact signed `image_ref` (`ghcr.io/radium0090/compute-gateway:vX.Y.Z@sha256:…`)
 used in acceptance. For a rehearsal before deployment, use the
 [Office acceptance runbook](xserver-office-acceptance.md). The production
@@ -159,6 +162,14 @@ rollback that restores its **private** ingress and resource limits. Do not point
 host resource override named `shared/compose.shared-host.yaml`, when present,
 is included on deploy and managed rollback. Keep it free of credential values
 and do not use it to publish additional ports.
+
+For the manually started private deployment, the read-only preflight can
+validate an observed, root-owned local predecessor record at
+`/var/lib/rax-gateway-deploy/private-predecessor.json`. It binds the actual
+running container IDs, image IDs, and profile checksums to the accepted
+candidate. A verified legacy predecessor is not a managed `current` release;
+the public deploy path still refuses to take over without a separate
+approved transition.
 
 ## 7. Bootstrap the operator
 
