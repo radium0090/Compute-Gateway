@@ -127,16 +127,21 @@ rejects non-normalized paths below `/opt`.
 ## 6. First deployment
 
 Merge a fully green pull request to `main`, copy its full 40-character commit
-SHA, and dispatch `XServer production deploy`. Leave `image_ref` empty for the
-first rehearsal; use a signed immutable release digest for a public release.
+SHA, and dispatch `XServer production deploy` only after acceptance. Supply
+the exact signed `image_ref` (`ghcr.io/radium0090/compute-gateway:vX.Y.Z@sha256:…`)
+used in acceptance. For a rehearsal before deployment, use the
+[Office acceptance runbook](xserver-office-acceptance.md). The production
+workflow will neither accept a tag alone nor build an image on the VPS.
 
 For an agent pilot, save the
 [offline failover report](agent-failover-report.md) from that commit's CI run
 before dispatching. It is a regression baseline, not evidence that the
 VPS, production credentials or upstream models are working.
 
-The workflow validates main ancestry, uploads an archive, validates the runtime
-configuration, builds or pulls the image, runs migrations, starts the stack,
+The workflow checks the signed tag and release workflow provenance before SSH,
+and rejects a deployment commit that changes the release provider policy or
+database migrations. It uploads the archive, pulls the verified image for both
+Gateway and migrations, validates the runtime configuration, starts the stack,
 and verifies both HTTPS hosts plus readiness. Each release records its exact
 image reference in a non-secret `.deployment.env` file so an automatic rollback
 restores the previous application image instead of reusing the failed one. A
