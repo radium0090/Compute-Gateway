@@ -78,6 +78,11 @@ const publicMutationRateLimit = {
   hook: 'preValidation',
   keyGenerator: anonymousIdentityKey,
 } as const;
+const registrationRateLimit = {
+  max: 5,
+  timeWindow: '1 hour',
+  groupId: 'customer-registration-source',
+} as const;
 
 function anonymousIdentityKey(request: FastifyRequest): string {
   const body = request.body;
@@ -125,6 +130,27 @@ export interface CustomerRouteDependencies {
     readonly username: string;
     readonly webhookSecret: string;
   };
+}
+
+function usesOfficeEntry(
+  request: FastifyRequest,
+  dependencies: CustomerRouteDependencies,
+): boolean {
+  return (
+    dependencies.officeTrial !== undefined &&
+    new URLSearchParams(request.url.split('?', 2)[1]).get('product') ===
+      'office'
+  );
+}
+
+function officeConsoleHtml(html: string): string {
+  return html
+    .replace('<html lang="en">', '<html lang="ja" data-product="office">')
+    .replace(
+      'Customer Console · RAX Compute Gateway',
+      'RAX AI Office · お客様ページ',
+    )
+    .replace('Loading secure console…', '読み込み中…');
 }
 
 function apiError(
@@ -283,10 +309,15 @@ export async function registerCustomerRoutes(
       .send(
         dependencies.officeTrial !== undefined &&
           dependencies.registrationEnabled
-          ? officeHtml.replace(
-              '<!-- office-trial-registration -->',
-              '<a class="button" href="/console/register">トライアルに申し込む</a>',
-            )
+          ? officeHtml
+              .replace(
+                '<a class="button" href="#office-preview">デモを試す</a>',
+                '<a class="button" href="/console/register?product=office">トライアルに申し込む</a><a class="button button-quiet" href="#office-preview">デモを見る</a>',
+              )
+              .replace(
+                '先行公開準備中 · このデモに登録や API キーは不要です',
+                'メール確認と承認後、7日間・合計5回までお試しいただけます。API キーは不要です。',
+              )
           : officeHtml,
       ),
   );
@@ -316,8 +347,14 @@ export async function registerCustomerRoutes(
     '/console/verify',
     '/console/reset-password',
   ]) {
-    app.get(path, async (_request, reply) =>
-      reply.type('text/html; charset=utf-8').send(consoleHtml),
+    app.get(path, async (request, reply) =>
+      reply
+        .type('text/html; charset=utf-8')
+        .send(
+          usesOfficeEntry(request, dependencies)
+            ? officeConsoleHtml(consoleHtml)
+            : consoleHtml,
+        ),
     );
   }
   app.get('/console/app.css', async (_request, reply) =>
@@ -328,13 +365,28 @@ export async function registerCustomerRoutes(
   );
 
   const office = dependencies.office;
+  if (dependencies.officeTrial !== undefined) {
+    const entryJs = await readFile(
+      new URL('../public/console/office-entry.js', import.meta.url),
+      'utf8',
+    );
+    app.get('/console/office-entry.js', async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(entryJs),
+    );
+  }
   if (office !== undefined || dependencies.officeTrial !== undefined) {
     const officeJs = await readFile(
       new URL('../public/console/office.js', import.meta.url),
       'utf8',
     );
-    app.get('/console/office', async (_request, reply) =>
-      reply.type('text/html; charset=utf-8').send(consoleHtml),
+    app.get('/console/office', async (request, reply) =>
+      reply
+        .type('text/html; charset=utf-8')
+        .send(
+          usesOfficeEntry(request, dependencies)
+            ? officeConsoleHtml(consoleHtml)
+            : consoleHtml,
+        ),
     );
     app.get('/console/office.js', async (_request, reply) =>
       reply.type('text/javascript; charset=utf-8').send(officeJs),
@@ -399,7 +451,7 @@ export async function registerCustomerRoutes(
     '/console/api/register',
     {
       schema: { body: CustomerRegistrationRequestSchema },
-      config: { rateLimit: publicMutationRateLimit },
+      config: { rateLimit: registrationRateLimit },
     },
     async (request, reply) => {
       if (!checkOrigin(request, reply, dependencies.origin)) return reply;
@@ -418,6 +470,7 @@ export async function registerCustomerRoutes(
           organizationName: request.body.organization_name,
           password: request.body.password,
           requestId: request.id,
+          ...(usesOfficeEntry(request, dependencies) ? { office: true } : {}),
         });
         reply.code(202);
         return { verification_required: true };
@@ -442,7 +495,11 @@ export async function registerCustomerRoutes(
     },
     async (request, reply) => {
       if (!checkOrigin(request, reply, dependencies.origin)) return reply;
-      await dependencies.service.resendVerification(request.body.email);
+      if (usesOfficeEntry(request, dependencies)) {
+        await dependencies.service.resendVerification(request.body.email, true);
+      } else {
+        await dependencies.service.resendVerification(request.body.email);
+      }
       return reply.code(202).send({ accepted: true });
     },
   );
@@ -549,7 +606,14 @@ export async function registerCustomerRoutes(
     },
     async (request, reply) => {
       if (!checkOrigin(request, reply, dependencies.origin)) return reply;
-      await dependencies.service.requestPasswordReset(request.body.email);
+      if (usesOfficeEntry(request, dependencies)) {
+        await dependencies.service.requestPasswordReset(
+          request.body.email,
+          true,
+        );
+      } else {
+        await dependencies.service.requestPasswordReset(request.body.email);
+      }
       return reply.code(202).send({ accepted: true });
     },
   );

@@ -21,6 +21,9 @@ Semantic Versioning and keeps release dates in UTC.
 - Rehearse the standard verified-account Office trial in development/test,
   with an operator approval preset, durable quotas, and one-to-one Telegram
   bindings. The production registration gate remains unchanged.
+- Provide a Japanese Office signup, verification, and recovery path separate
+  from developer API-key management. Hosted trial configuration fails closed
+  unless HTTPS, Redis, a model alias, and Telegram are configured.
 
 ### Fixed
 

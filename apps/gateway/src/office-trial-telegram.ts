@@ -159,6 +159,7 @@ export class OfficeTrialTelegram {
       update.chat,
       result.text,
       result.run?.id,
+      true,
     );
   }
 

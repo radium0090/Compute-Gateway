@@ -253,6 +253,24 @@ describe('loadConfig', () => {
         RCG_REDIS_URL: 'redis://redis:6379',
       }),
     ).toThrow(/RCG_OFFICE_TRIAL_ENABLED/);
+    const hostedTrial = {
+      ...trial,
+      RCG_ENVIRONMENT: 'production',
+      RCG_REDIS_URL: 'rediss://redis.example.test:6379',
+      RCG_OFFICE_TELEGRAM_USERNAME: 'RaxExampleBot',
+      RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET:
+        'fake-high-entropy-value-for-hosted-trial-tests',
+    };
+    const hosted = loadConfig(hostedTrial);
+    expect(hosted.officeTrialEnabled).toBe(true);
+    expect(hosted.consoleRegistrationEnabled).toBe(false);
+    expect(() =>
+      loadConfig({
+        ...hostedTrial,
+        RCG_ENVIRONMENT: 'staging',
+        RCG_OFFICE_TRIAL_MODEL: undefined,
+      }),
+    ).toThrow(/RCG_OFFICE_TRIAL_MODEL/);
     const modelSettings = {
       ...local,
       RCG_OFFICE_PILOT_MODEL: 'rax/fast',

@@ -51,4 +51,38 @@ describe('ResendCustomerMailer', () => {
       }),
     ).rejects.toThrow('Transactional email delivery failed');
   });
+
+  it('keeps Office email links and instructions in the Japanese Office flow', async () => {
+    const messages: string[] = [];
+    const mailer = new ResendCustomerMailer({
+      apiKey: 'fake-resend-key',
+      from: 'RAX <console@example.com>',
+      origin: 'https://gateway.example.com',
+      fetch: (_input, options) => {
+        if (typeof options?.body !== 'string') {
+          throw new TypeError('Expected a JSON request body');
+        }
+        messages.push(options.body);
+        return Promise.resolve(new Response(null, { status: 202 }));
+      },
+    });
+    const owner = {
+      email: 'owner@example.com',
+      displayName: 'Customer',
+      office: true,
+    } as const;
+    await mailer.sendEmailVerification({
+      ...owner,
+      verificationToken: 'token/value',
+    });
+    await mailer.sendPasswordReset({ ...owner, resetToken: 'token/value' });
+    expect(messages[0]).toContain(
+      '/console/verify?token=token%2Fvalue&product=office',
+    );
+    expect(messages[0]).toContain('メールアドレスを確認');
+    expect(messages[1]).toContain(
+      '/console/reset-password?token=token%2Fvalue&product=office',
+    );
+    expect(messages[1]).toContain('パスワードの再設定');
+  });
 });

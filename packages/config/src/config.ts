@@ -496,13 +496,24 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
 
   if (
     candidate.officeTrialEnabled &&
-    (!candidate.consoleEnabled ||
-      candidate.officePilotTenantId !== undefined ||
-      (candidate.environment !== 'development' &&
-        candidate.environment !== 'test'))
+    (!candidate.consoleEnabled || candidate.officePilotTenantId !== undefined)
   ) {
     issues.push(
-      'RCG_OFFICE_TRIAL_ENABLED requires a development/test Console without RCG_OFFICE_PILOT_TENANT_ID',
+      'RCG_OFFICE_TRIAL_ENABLED requires a Console without RCG_OFFICE_PILOT_TENANT_ID',
+    );
+  }
+  if (
+    candidate.officeTrialEnabled &&
+    (candidate.environment === 'staging' ||
+      candidate.environment === 'production') &&
+    (candidate.consoleOrigin?.startsWith('https://') !== true ||
+      candidate.redisUrl === undefined ||
+      candidate.officeTrialModel === undefined ||
+      candidate.officeTelegramUsername === undefined ||
+      candidate.officeTelegramWebhookSecret === undefined)
+  ) {
+    issues.push(
+      'Hosted RCG_OFFICE_TRIAL_ENABLED requires HTTPS Console, Redis, RCG_OFFICE_TRIAL_MODEL, and Telegram configuration',
     );
   }
   if (

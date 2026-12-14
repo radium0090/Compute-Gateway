@@ -33,9 +33,11 @@ Gateway API keys.
 The rehearsal keeps only the trial timestamps, operation IDs, and optional
 Telegram binding in PostgreSQL. Quota and the one-to-one Telegram binding
 survive restarts; drafts and role progress do not. Expiry, loss of approval,
-or unlinking blocks further Telegram access. This path is disabled in both
-staging and production while release gates are outstanding. The regular path
-does not use a privileged account or `RCG_OFFICE_PILOT_TENANT_ID`.
+or unlinking blocks further Telegram access. In staging and production the
+standard trial requires an HTTPS Console origin, Redis, a configured Gateway
+model alias, and Telegram configuration. Keep the deployment switches disabled
+until the signed image passes the launch gate. The regular path does not use
+a privileged account or `RCG_OFFICE_PILOT_TENANT_ID`.
 
 Optionally set `RCG_OFFICE_TRIAL_MODEL` to an already configured Gateway alias
 authorized by the operator’s Office preset. The internal completion runtime
@@ -112,7 +114,8 @@ not the production Gateway. In that instance's private runtime configuration:
 - In the Console, generate the bot link and open it in Telegram. Enter the
   six-digit code shown by the bot back in the Console. A claimed link alone
   cannot read or start tasks. The link expires in five minutes; three failed
-  code attempts invalidate it. The binding is lost on restart.
+  code attempts invalidate it. The standard trial binding survives restart;
+  the legacy single-tenant pilot binding does not.
 
 Do not paste real customer messages into this pilot. User-controlled content,
 attachments, model inference, durable bindings, and automated sending need

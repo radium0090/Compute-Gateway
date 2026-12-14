@@ -37,6 +37,30 @@ and do not create or change production addresses until the image passes.
   delivery and unlinking on HTTPS, using a customer account and the actual
   Telegram app. A local webhook simulation isn't acceptance.
 
+## First-time customer experience gate
+
+- A Japanese-speaking visitor can tell whom AI Office serves, what the trial
+  includes, and how to start with one clear primary action. Do not send new
+  Office users into developer/API-key onboarding or switch languages
+  unexpectedly during registration, verification, and approval.
+- On desktop and a narrow mobile browser, a new user can start a sample task,
+  change one instruction, find the revised draft, and approve it without
+  operator instructions. Keep Telegram optional and keep developer controls
+  out of the Office trial's primary navigation.
+- Make waiting, approval pending, failed requests, expired links, and exhausted
+  credit visibly different, with a clear next action. Show the trial balance
+  before work, and make it explicit that draft approval does not send anything.
+- Check keyboard navigation, focus after validation errors, readability,
+  mobile overflow, and recovery after refreshing or leaving the Console to
+  complete Telegram binding. Record actual completion and usability issues;
+  successful HTTP responses alone do not pass this gate.
+
+The Office website starts the Office-specific Japanese Console at
+`/console/register?product=office`. Verification and password reset email
+links retain that context across devices. An Office user lands in the
+workspace rather than the API-key dashboard. Keep Telegram optional in the
+customer workflow and the Developer Console entry unchanged.
+
 ## Promotion gate
 
 Promote only from a protected green main commit, using one signed immutable

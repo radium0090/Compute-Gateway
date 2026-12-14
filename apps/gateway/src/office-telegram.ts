@@ -229,8 +229,10 @@ export function officeTelegramResponse(
   chat: number,
   body: string,
   taskId?: string,
+  standardOffice = false,
 ) {
   const url = new URL('/console/office', origin);
+  if (standardOffice) url.searchParams.set('product', 'office');
   if (taskId !== undefined) url.searchParams.set('run', taskId);
   return {
     method: 'sendMessage',

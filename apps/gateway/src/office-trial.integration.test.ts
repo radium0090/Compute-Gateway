@@ -193,7 +193,14 @@ describeIntegration('standard Office trial with PostgreSQL', () => {
 
     try {
       expect((await app.inject('/ai-office')).body).toContain(
-        'href="/console/register"',
+        'href="/console/register?product=office"',
+      );
+      expect(
+        (await app.inject('/console/register?product=office')).body,
+      ).toContain('lang="ja" data-product="office"');
+      expect((await app.inject('/console/login')).body).toContain('lang="en"');
+      expect((await app.inject('/console/office-entry.js')).statusCode).toBe(
+        200,
       );
       const first = await register('First customer');
       const second = await register('Second customer');
@@ -273,7 +280,7 @@ describeIntegration('standard Office trial with PostgreSQL', () => {
       await app.close();
       app = await appFor(false);
       expect((await app.inject('/ai-office')).body).not.toContain(
-        'href="/console/register"',
+        'href="/console/register?product=office"',
       );
       expect((await snapshot(first.headers)).json()).toMatchObject({
         remaining: 3,

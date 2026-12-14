@@ -474,8 +474,23 @@ input:focus {
   text-decoration: none;
 }
 
+.office-workspace a.button[hidden] {
+  display: none;
+}
+
 .office-workspace .workspace-head h1 {
+  font-size: clamp(1.7rem, 4.5vw, 3rem);
+  line-height: 1.2;
   margin-bottom: 10px;
+}
+
+.office-budget {
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+#office-review-link {
+  margin-top: 12px;
 }
 
 .office-panel {

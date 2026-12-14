@@ -17,10 +17,14 @@ async function request(path, options = {}) {
   const response = await fetch(path, { ...options, headers });
   if (response.status === 204) return null;
   const body = await response.json().catch(() => ({}));
-  if (!response.ok)
-    throw new Error(
+  if (!response.ok) {
+    const error = new Error(
       body?.error?.message || 'The request could not be completed.',
     );
+    error.code = body?.error?.code;
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 
@@ -184,6 +188,10 @@ async function dashboardView() {
   const ent = data.entitlements;
   const active = ent?.status === 'active';
   const officeTrial = ent?.plan_code === 'office_trial';
+  if (officeTrial && data.office_trial_available === true) {
+    location.replace('/console/office?product=office');
+    return;
+  }
   const rows = data.api_keys
     .map(
       (key) =>
@@ -201,14 +209,6 @@ async function dashboardView() {
   }
   if (officeTrial) {
     app.querySelector('#create-key')?.remove();
-    if (data.office_trial_available === true) {
-      app
-        .querySelector('.workspace-head')
-        .insertAdjacentHTML(
-          'afterend',
-          '<p class="notice"><a href="/console/office">Open RAX AI Office trial</a> · No API key required.</p>',
-        );
-    }
   }
   document.querySelector('#logout')?.addEventListener('click', async () => {
     try {
@@ -296,6 +296,14 @@ function createKeyModal() {
 
 async function start() {
   const path = location.pathname;
+  if (document.documentElement.dataset.product === 'office') {
+    const { showOfficeEntry } = await import('./office-entry.js');
+    return showOfficeEntry(app, request, (value) => {
+      csrf = value;
+      if (value) sessionStorage.setItem(csrfKey, value);
+      else sessionStorage.removeItem(csrfKey);
+    });
+  }
   if (path === '/console/office') {
     const { showOffice } = await import('./office.js');
     return showOffice(app, request);

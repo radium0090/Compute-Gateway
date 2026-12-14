@@ -51,7 +51,7 @@
     "test:live": "vitest run --config vitest.live.config.ts",
     "test:rc": "vitest run --config vitest.rc.config.ts",
     "typecheck": "tsc -b --pretty false",
-    "ui:check": "node --check apps/gateway/public/admin/app.js && node --check apps/gateway/public/console/app.js && node --check apps/gateway/public/console/office.js && node --check apps/gateway/public/site/app.js"
+    "ui:check": "node --check apps/gateway/public/admin/app.js && node --check apps/gateway/public/console/app.js && node --check apps/gateway/public/console/office.js && node --check apps/gateway/public/console/office-entry.js && node --check apps/gateway/public/site/app.js"
   },
   "devDependencies": {
     "@rax-digital/api-contract": "workspace:*",

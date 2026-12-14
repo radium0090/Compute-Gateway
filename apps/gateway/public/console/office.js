@@ -12,12 +12,12 @@ const states = {
 const working = (run) =>
   run?.status === 'drafting' || run?.status === 'reviewing';
 
-export async function showOffice(app, request) {
+export async function showOffice(app, request, options = {}) {
   app.innerHTML = `
     <main class="workspace office-workspace" lang="ja">
       <header class="workspace-head">
-        <div><p class="eyebrow">RAX AI Office / 開発用パイロット</p><h1>お問い合わせ対応オフィス</h1></div>
-        <a class="button secondary" href="/console/">Console に戻る</a>
+        <div><p class="eyebrow">RAX AI Office${options.onLogout ? '' : ' / 開発用パイロット'}</p><h1>お問い合わせ対応オフィス</h1></div>
+        ${options.onLogout ? '<button type="button" class="button secondary" id="office-logout">ログアウト</button>' : '<a class="button secondary" href="/console/">Console に戻る</a>'}
       </header>
       <p class="notice" id="office-mode">固定サンプルのみを処理します。モデル、外部ツール、メール送信は使用しません。</p>
       <p id="office-feedback" role="status"></p>
@@ -28,6 +28,7 @@ export async function showOffice(app, request) {
         <button class="button secondary" id="office-trial-unlink" type="button" hidden>Telegram 連携を解除</button>
       </section>
       <div id="office-content" hidden>
+        <p class="office-budget" id="office-budget"></p>
         <section class="panel office-panel" aria-labelledby="office-chat-title">
           <h2 id="office-chat-title">リーダーとチャット</h2>
           <p>例：「納期の返信案を作って」、その後に「もう少し丁寧に」。中国語でも依頼できます。</p>
@@ -36,6 +37,7 @@ export async function showOffice(app, request) {
             <label>メッセージ<textarea name="message" rows="2" maxlength="2000" required></textarea></label>
             <button class="button" type="submit">送る</button>
           </form>
+          <a class="button secondary" id="office-review-link" href="#office-progress" hidden>下書きと承認を見る</a>
         </section>
         <section class="panel office-panel" id="office-telegram" aria-labelledby="office-telegram-title" hidden>
           <h2 id="office-telegram-title">Telegram で使う</h2>
@@ -58,11 +60,10 @@ export async function showOffice(app, request) {
             <p id="office-inquiry"></p>
             <button class="button" type="submit">リーダーに依頼する</button>
           </form>
-          <p id="office-budget"></p>
         </section>
-        <section class="panel office-panel" id="office-progress" aria-labelledby="progress-title" hidden>
+        <section class="panel office-panel" id="office-progress" tabindex="-1" aria-labelledby="progress-title" hidden>
           <h2 id="progress-title">依頼の進捗</h2>
-          <p id="office-pinned" hidden><a href="/console/office">最新の依頼に戻る</a></p>
+          <p id="office-pinned" hidden><a href="${options.onLogout ? '/console/office?product=office' : '/console/office'}">最新の依頼に戻る</a></p>
           <p id="office-state" role="status"></p>
           <ol class="office-stage-list">
             <li data-stage="leader"><span>リーダーが受付</span><small>未完了</small></li>
@@ -79,6 +80,9 @@ export async function showOffice(app, request) {
       </div>
     </main>`;
   const root = app.querySelector('.office-workspace');
+  root.querySelector('#office-logout')?.addEventListener('click', () => {
+    options.onLogout().catch(() => {});
+  });
   const content = root.querySelector('#office-content');
   const chat = root.querySelector('#office-chat');
   const message = chat.elements.namedItem('message');
@@ -92,6 +96,7 @@ export async function showOffice(app, request) {
   const select = form.elements.namedItem('fixture');
   const submit = form.querySelector('button');
   const progress = root.querySelector('#office-progress');
+  const reviewLink = root.querySelector('#office-review-link');
   const feedback = root.querySelector('#office-feedback');
   const trialPanel = root.querySelector('#office-trial');
   const trialStart = root.querySelector('#office-trial-start');
@@ -146,6 +151,7 @@ export async function showOffice(app, request) {
       ? `トライアルの残り: ${remaining} 件`
       : `この時間枠での残り: ${remaining} 件`;
     progress.hidden = !run;
+    reviewLink.hidden = !run?.draft;
     root.querySelector('#office-pinned').hidden = pinnedId === null;
     if (!run) return;
     const nextState = states[run.status];
@@ -285,7 +291,11 @@ export async function showOffice(app, request) {
   function showLatest() {
     if (pinnedId === null) return;
     pinnedId = null;
-    history.replaceState(null, '', '/console/office');
+    history.replaceState(
+      null,
+      '',
+      options.onLogout ? '/console/office?product=office' : '/console/office',
+    );
   }
 
   linkButton.addEventListener('click', async () => {
@@ -352,6 +362,9 @@ export async function showOffice(app, request) {
   trialUnlink.addEventListener('click', async () => {
     await mutate('/telegram/link', undefined, { method: 'DELETE' });
     await openWorkspace();
+  });
+  reviewLink.addEventListener('click', () => {
+    progress.focus({ preventScroll: true });
   });
 
   select.addEventListener('change', showInquiry);

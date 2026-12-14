@@ -497,6 +497,32 @@ describe('customer and product routes', () => {
     await app.close();
   });
 
+  it('bounds registration mail sends from one client even when email addresses vary', async () => {
+    const value = service();
+    const app = await gateway(value);
+    try {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const result = await app.inject({
+          method: 'POST',
+          url: '/console/api/register',
+          remoteAddress: '192.0.2.37',
+          headers: { origin },
+          payload: {
+            email: `customer-${String(attempt)}@example.test`,
+            display_name: 'Customer',
+            organization_name: 'Example',
+            password: 'a secure password',
+            accepted_terms: true,
+          },
+        });
+        expect(result.statusCode).toBe(attempt < 5 ? 202 : 429);
+      }
+      expect(value.register).toHaveBeenCalledTimes(5);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('uses a host-only customer cookie and requires CSRF for mutations', async () => {
     const value = service();
     const app = await gateway(value);

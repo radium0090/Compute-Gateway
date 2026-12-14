@@ -12,9 +12,8 @@ Application -> RAX Compute Gateway -> OpenAI | Anthropic | Gemini | future provi
 
 ## Status
 
-RAX Compute Gateway [`v0.3.1`](https://github.com/radium0090/Compute-Gateway/releases/tag/v0.3.1)
-is the current maintenance release. It retains the bounded Agent compatibility
-introduced in v0.3.0: OpenAI-style
+RAX Compute Gateway [`v0.3.0`](https://github.com/radium0090/Compute-Gateway/releases/tag/v0.3.0)
+introduced bounded Agent compatibility: OpenAI-style
 function tools, streamed tool-call deltas, tool-result messages, structured
 outputs, capability-safe routing, and per-key tool permission. The prior
 [v0.2.0 release](https://github.com/radium0090/Compute-Gateway/releases/tag/v0.2.0)
@@ -31,11 +30,12 @@ accepted Architecture Decision Record (ADR) supersedes them.
 > and wait for confirmation before trying the hosted URLs. Never include API
 > keys, provider credentials, or other secrets in an issue.
 
-The next hosted release is in development: it adds a product site, business
+The [`v0.4.0` hosted release candidate](docs/releases/0.4.0.md) adds a product site, business
 inquiry intake, separate verified customer accounts, operator-approved private-
 beta access, self-service tenant API keys, and a low-cost XServer deployment
-profile. It remains a manually approved beta; automated subscription billing
-is not yet available.
+profile. The planned Office trial covers predefined Japanese and Chinese
+inquiry scenarios. This candidate does not imply that public registration
+or the hosted trial is open, and automated subscription billing is not available.
 
 ## MVP capabilities
 
