@@ -50,12 +50,19 @@ jobs:
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
+          RCG_XSERVER_PUBLIC_IPV4: ${{ vars.XSERVER_PUBLIC_IPV4 }}
         run: |
           set -Eeuo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
           [[ "$OPERATION" == preflight || "$OPERATION" == private-canary || "$OPERATION" == deploy ]]
           if [[ "$OPERATION" == private-canary ]]; then
             [[ "$PRIVATE_ORIGIN" =~ ^https://[a-z0-9][a-z0-9.-]+\.ts\.net:10000$ ]]
+          fi
+          if [[ "$OPERATION" == deploy ]]; then
+            [[ "$COMMIT_SHA" == "$GITHUB_SHA" ]]
+            [[ "$RCG_XSERVER_PUBLIC_IPV4" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]]
+            IFS=. read -r -a octets <<< "$RCG_XSERVER_PUBLIC_IPV4"
+            for octet in "${octets[@]}"; do (( octet <= 255 )); done
           fi
           [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$XSERVER_HOST" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
@@ -193,4 +200,6 @@ jobs:
         env:
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
-        run: bash scripts/verify-xserver-production.sh
+          RCG_XSERVER_PUBLIC_IPV4: ${{ vars.XSERVER_PUBLIC_IPV4 }}
+          RCG_IMAGE_SOURCE_SHA: ${{ steps.release_provenance.outputs.source_commit }}
+        run: bash scripts/verify-xserver-production.sh staged

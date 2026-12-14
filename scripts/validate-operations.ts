@@ -313,6 +313,11 @@ async function validateWorkflows(): Promise<void> {
   const xserverVerify = await read('scripts/verify-xserver-production.sh');
   assert(
     xserverSource.includes('scripts/verify-xserver-production.sh') &&
+      xserverSource.includes('verify-xserver-production.sh staged') &&
+      xserverSource.includes('vars.XSERVER_PUBLIC_IPV4') &&
+      xserverDeploy.includes('RCG_XSERVER_PUBLIC_SIGNUP=false') &&
+      xserverVerify.includes('registration_closed') &&
+      xserverVerify.includes('%{remote_ip}') &&
       xserverVerify.includes('/health/ready') &&
       xserverVerify.includes('/ai-office') &&
       xserverVerify.includes('/console/login') &&

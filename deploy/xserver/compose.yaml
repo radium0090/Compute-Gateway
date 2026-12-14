@@ -14,6 +14,9 @@ services:
 
   gateway:
     ports: !reset []
+    environment:
+      # Public signup has a release-local gate. The private canary overrides it.
+      RCG_CONSOLE_REGISTRATION_ENABLED: ${RCG_XSERVER_PUBLIC_SIGNUP:-false}
     restart: unless-stopped
     deploy:
       resources:
@@ -28,6 +31,7 @@ services:
     environment:
       RCG_API_HOST: ${RCG_API_HOST:?RCG_API_HOST is required}
       RCG_SITE_HOST: ${RCG_SITE_HOST:?RCG_SITE_HOST is required}
+      RCG_XSERVER_RELEASE_SOURCE_SHA: ${RCG_IMAGE_SOURCE_SHA:-unknown}
     ports:
       - target: 80
         published: '80'

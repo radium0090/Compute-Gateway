@@ -15,6 +15,18 @@ registrar. Leave nameservers, apex, mail, and existing AI Office records
 unchanged. Record the previous `api.rax-digital.com` value before touching it,
 and do not create or change production addresses until the image passes.
 
+Set the protected environment's `XSERVER_PUBLIC_IPV4` variable to the VPS's
+public address (not the guest uplink or Tailnet SSH address) for DNS-only
+public verification. `operation=deploy` only stages the public endpoint from
+the approved main revision and forces customer registration closed. After an
+approved DNS switch, the public verification requires both hostnames to
+serve the attested source revision via that expected IPv4 over authenticated
+HTTPS, the public Office page to omit the signup link, and the signup API to
+explicitly reject registration. A generic failure or the old host's healthy
+response is not a pass. Keep registration closed until this check and the
+same-image acceptance pass. The separate `launched` verification checks the
+Japanese signup page without creating a customer; it does not open signup.
+
 ## Product release gates
 
 - Public home and privacy/service pages name the features actually offered.

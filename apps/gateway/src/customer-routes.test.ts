@@ -454,17 +454,20 @@ describe('customer and product routes', () => {
     const app = await gateway(value, false);
     const response = await app.inject({
       method: 'POST',
-      url: '/console/api/register',
+      url: '/console/api/register?product=office',
       headers: { origin },
       payload: {
-        email: 'customer@example.com',
-        display_name: 'Customer',
-        organization_name: 'Example',
-        password: 'a secure password',
+        email: 'signup-probe@example.invalid',
+        display_name: ' ',
+        organization_name: 'XServer stage probe',
+        password: 'synthetic-fixture-only',
         accepted_terms: true,
       },
     });
     expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({
+      error: { code: 'registration_closed' },
+    });
     expect(value.register).not.toHaveBeenCalled();
     await app.close();
   });

@@ -79,6 +79,12 @@ if [[ -n "$running_gateway" ]]; then
     echo 'An existing XServer deployment has no managed rollback record. Preserve its actual Compose profiles and establish a rollback baseline before promotion.' >&2
     exit 1
   fi
+  running_signup="$(docker inspect --format '{{range .Config.Env}}{{if eq (index (split . "=") 0) "RCG_CONSOLE_REGISTRATION_ENABLED"}}{{println .}}{{end}}{{end}}' "$running_gateway")"
+  if grep -qxF 'RCG_XSERVER_PUBLIC_SIGNUP=true' "${previous_release}/.deployment.env" ||
+     [[ -n "$running_signup" && "$running_signup" != RCG_CONSOLE_REGISTRATION_ENABLED=false ]]; then
+    echo 'This staging operation refuses to close registration on an already launched release.' >&2
+    exit 1
+  fi
 fi
 
 if [[ "$previous_release" == "$release_root" ]] &&
@@ -90,7 +96,8 @@ fi
 ln -sfn "$runtime_environment" "${release_root}/.env"
 selected_image="$RCG_IMAGE_REF"
 umask 077
-printf 'RCG_IMAGE=%s\n' "$selected_image" >"$release_environment"
+printf 'RCG_IMAGE=%s\nRCG_IMAGE_SOURCE_SHA=%s\nRCG_XSERVER_PUBLIC_SIGNUP=false\n' \
+  "$selected_image" "$RCG_IMAGE_SOURCE_SHA" >"$release_environment"
 
 compose_at() {
   local dir="$1"
@@ -100,7 +107,7 @@ compose_at() {
   if [[ -f "$shared_host_override" ]]; then
     profiles+=(--file "$shared_host_override")
   fi
-  docker compose \
+  env -u RCG_IMAGE_SOURCE_SHA -u RCG_XSERVER_PUBLIC_SIGNUP docker compose \
     --project-directory "$dir" \
     --env-file "$runtime_environment" \
     --env-file "$release_env" \
@@ -126,11 +133,13 @@ rollback_on_error() {
   compose logs --tail 120 gateway caddy >&2 || true
   exit "$status"
 }
-if ! compose config --no-env-resolution --format json | jq -e --arg image "$selected_image" '
+if ! compose config --no-env-resolution --format json | jq -e --arg image "$selected_image" --arg source "$RCG_IMAGE_SOURCE_SHA" '
   .name == "rax-compute-gateway-production" and
-  .services.gateway.image == $image and .services.migrate.image == $image
+  .services.gateway.image == $image and .services.migrate.image == $image and
+  .services.gateway.environment.RCG_CONSOLE_REGISTRATION_ENABLED == "false" and
+  .services.caddy.environment.RCG_XSERVER_RELEASE_SOURCE_SHA == $source
 ' >/dev/null; then
-  echo 'Production Gateway and migrations must both use the verified release image.' >&2
+  echo 'Public staging requires the verified image and source with registration still closed.' >&2
   exit 1
 fi
 compose pull gateway
@@ -146,6 +155,11 @@ compose run --rm --no-deps -T --pull never gateway --check-config </dev/null
 # rollback only once the production project may actually be changed.
 trap rollback_on_error EXIT
 compose up --detach --no-build --wait --wait-timeout 300
+expected_image_id="$(docker image inspect --format '{{.Id}}' "$selected_image")"
+if [[ "$(docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Health.Status}}' rax-compute-gateway-production-gateway-1)" != "${selected_image} ${expected_image_id} healthy" ]]; then
+  echo 'The public Gateway is not healthy on the verified immutable image.' >&2
+  exit 1
+fi
 
 https_bind="$(compose port --protocol tcp caddy 443)"
 case "$https_bind" in

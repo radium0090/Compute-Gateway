@@ -109,6 +109,8 @@ jobs:
         run: node --env-file=deploy/xserver/runtime.env.example apps/gateway/dist/index.js --check-config
         env:
           RCG_CONFIG_FILE: deploy/compose/rax-compute-gateway.yaml
+      - name: Verify staged and launched XServer public checks
+        run: python3 -B scripts/test-verify-xserver-public-stage.py -v
 
   integration:
     runs-on: ubuntu-latest
