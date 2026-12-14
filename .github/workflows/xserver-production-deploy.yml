@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Read-only preflight or actual production deployment
+        description: Read-only preflight, private production canary, or public deployment
         required: true
         default: preflight
         type: choice
-        options: [preflight, deploy]
+        options: [preflight, private-canary, deploy]
       commit_sha:
         description: Reviewed main commit holding the deployment configuration
         required: true
@@ -17,6 +17,10 @@ on:
       image_ref:
         description: Exact signed GHCR tag@sha256 used for acceptance
         required: true
+        type: string
+      private_origin:
+        description: Tailnet HTTPS Console origin on port 10000 (private-canary only)
+        required: false
         type: string
 
 permissions:
@@ -40,6 +44,7 @@ jobs:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           IMAGE_REF: ${{ inputs.image_ref }}
           OPERATION: ${{ inputs.operation }}
+          PRIVATE_ORIGIN: ${{ inputs.private_origin }}
           XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
           XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
@@ -48,7 +53,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$OPERATION" == preflight || "$OPERATION" == deploy ]]
+          [[ "$OPERATION" == preflight || "$OPERATION" == private-canary || "$OPERATION" == deploy ]]
+          if [[ "$OPERATION" == private-canary ]]; then
+            [[ "$PRIVATE_ORIGIN" =~ ^https://[a-z0-9][a-z0-9.-]+\.ts\.net:10000$ ]]
+          fi
           [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$XSERVER_HOST" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
           [[ "$XSERVER_SSH_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]
@@ -96,7 +104,9 @@ jobs:
           XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
         run: |
           set -Eeuo pipefail
-          printf -v remote_command 'bash -s -- %q %q %q' "$XSERVER_DEPLOY_PATH" "$IMAGE_REF" "$OPERATION"
+          host_check="$OPERATION"
+          if [[ "$host_check" == private-canary ]]; then host_check=preflight; fi
+          printf -v remote_command 'bash -s -- %q %q %q' "$XSERVER_DEPLOY_PATH" "$IMAGE_REF" "$host_check"
           ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
@@ -105,7 +115,7 @@ jobs:
             < scripts/verify-xserver-host-preflight.sh
 
       - name: Package and upload release
-        if: inputs.operation == 'deploy'
+        if: inputs.operation == 'private-canary' || inputs.operation == 'deploy'
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
           XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
@@ -132,6 +142,28 @@ jobs:
             -i "$HOME/.ssh/xserver_deploy" \
             "${XSERVER_SSH_USER}@${XSERVER_HOST}" \
             "tar -xzf '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz' -C '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}' && rm '${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/release.tar.gz'"
+
+      - name: Activate operator-only production canary
+        if: inputs.operation == 'private-canary'
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          IMAGE_REF: ${{ inputs.image_ref }}
+          SOURCE_COMMIT: ${{ steps.release_provenance.outputs.source_commit }}
+          PRIVATE_ORIGIN: ${{ inputs.private_origin }}
+          XSERVER_HOST: ${{ secrets.XSERVER_HOST }}
+          XSERVER_SSH_USER: ${{ secrets.XSERVER_SSH_USER }}
+          XSERVER_DEPLOY_PATH: ${{ vars.XSERVER_DEPLOY_PATH }}
+        run: |
+          set -Eeuo pipefail
+          printf -v remote_command \
+            'RCG_COMMIT_SHA=%q RCG_DEPLOY_PATH=%q RCG_IMAGE_REF=%q RCG_IMAGE_SOURCE_SHA=%q RCG_PRIVATE_CANARY_ORIGIN=%q bash %q' \
+            "$COMMIT_SHA" "$XSERVER_DEPLOY_PATH" "$IMAGE_REF" "$SOURCE_COMMIT" "$PRIVATE_ORIGIN" \
+            "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/deploy-xserver-private-canary.sh"
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -i "$HOME/.ssh/xserver_deploy" \
+            "${XSERVER_SSH_USER}@${XSERVER_HOST}" "$remote_command"
 
       - name: Deploy and verify
         if: inputs.operation == 'deploy'

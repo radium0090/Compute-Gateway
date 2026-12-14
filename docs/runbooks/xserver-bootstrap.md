@@ -171,6 +171,36 @@ candidate. A verified legacy predecessor is not a managed `current` release;
 the public deploy path still refuses to take over without a separate
 approved transition.
 
+### Controlled production verification before DNS
+
+After the protected `preflight` passes, `operation=private-canary` is a
+separate approval. It verifies the same signed digest, requires the recorded
+legacy private predecessor, and uses the actual production database and
+Redis. It applies the signed migration without recreating the datastore or
+collector containers, then changes **only** the Gateway container. Caddy
+stays private. The Gateway publishes only `127.0.0.1:18194` and points Console
+verification links to this VPS's `https://<node>.<tailnet>.ts.net:10000`.
+Provide that exact `private_origin` input. Normal registrations are enabled
+inside this restricted Console only; the shared production environment
+still has public registration disabled. No DNS or production `current`
+pointer changes during the canary.
+
+After readiness succeeds, route the private operator entry to the new port;
+do not expose that whole port through a public tunnel. A real Telegram
+verification must publish only the authenticated webhook handler under
+its own ingress. Keep existing AI Office listeners unchanged. Use the
+same ordinary-customer path, verified email, and operator approval for the
+test tenant. Do not put the BotFather token in Console or in Actions.
+
+If the canary fails after replacement, it attempts to restore only the old
+Gateway from the observed private predecessor. To request the same check or
+explicit restore from the reviewed release directory, use
+`bash scripts/xserver-legacy-gateway-rollback.sh check /opt/rax-compute-gateway`
+or replace `check` with `restore` during an approved window. Restore refuses
+an unrelated running image, a public Gateway, or changed legacy artifacts.
+The signed additive migration is not reversed by restarting the older
+Gateway. Database recovery remains a separate, explicit operator action.
+
 ## 7. Bootstrap the operator
 
 Open an SSH session to the host and pass a temporary password over standard

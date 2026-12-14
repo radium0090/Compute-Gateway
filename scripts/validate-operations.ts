@@ -255,12 +255,31 @@ async function validateWorkflows(): Promise<void> {
   assert(
     xserverSource.includes('default: preflight') &&
       xserverSource.includes('< scripts/verify-xserver-host-preflight.sh') &&
-      xserverSource.match(/if: inputs\.operation == 'deploy'/g)?.length === 3 &&
+      xserverSource.includes(
+        "if: inputs.operation == 'private-canary' || inputs.operation == 'deploy'",
+      ) &&
+      xserverSource.match(/if: inputs\.operation == 'deploy'/g)?.length === 2 &&
       xserverHost.includes('no_release_files_uploaded; no_services_changed') &&
       xserverHost.includes(
         'first promotion requires the separate legacy takeover procedure',
       ),
     'XServer defaults to a read-only preflight and must not promote an unmanaged legacy installation',
+  );
+  const [xserverCanary, canaryProfile, legacyRollback] = await Promise.all([
+    read('scripts/deploy-xserver-private-canary.sh'),
+    read('deploy/xserver/private-canary.compose.yaml'),
+    read('scripts/xserver-legacy-gateway-rollback.sh'),
+  ]);
+  assert(
+    xserverSource.includes("if: inputs.operation == 'private-canary'\n") &&
+      canaryProfile.includes('127.0.0.1:18194:8080') &&
+      canaryProfile.includes('ports: !reset []') &&
+      xserverCanary.includes(
+        'compose up --detach --no-deps --no-build --pull never --wait --wait-timeout 120 gateway',
+      ) &&
+      xserverCanary.includes('xserver-legacy-gateway-rollback.sh restore') &&
+      legacyRollback.includes('not bound to the operator-only port'),
+    'XServer private canary must leave data and routing services in place and support private Gateway rollback',
   );
 
   const [xserverDeploy, xserverCaddy, xserverCompose] = await Promise.all([
