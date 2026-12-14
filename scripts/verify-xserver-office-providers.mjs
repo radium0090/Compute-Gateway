@@ -4,9 +4,9 @@ import { pathToFileURL } from 'node:url';
 
 const gateway = 'http://127.0.0.1:18192';
 const providers = [
-  ['rax/fast', 'openai-primary', 'gpt-5.6-terra'],
-  ['rax/anthropic', 'anthropic-primary', 'claude-sonnet-4-6'],
-  ['rax/gemini', 'gemini-primary', 'gemini-3.5-flash'],
+  ['rax/fast', 'openai', 'gpt-5.6-terra'],
+  ['rax/anthropic', 'anthropic', 'claude-sonnet-4-6'],
+  ['rax/gemini', 'gemini', 'gemini-3.5-flash'],
 ];
 const toolName = 'report_probe_status';
 const tool = {

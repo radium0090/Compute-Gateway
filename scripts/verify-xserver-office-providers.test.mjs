@@ -6,9 +6,9 @@ import { verifyOfficeProviders } from './verify-xserver-office-providers.mjs';
 const commit = 'a'.repeat(40);
 const key = 'rcg_prod_synthetic_key_not_for_external_use';
 const mappings = {
-  'rax/fast': ['openai-primary', 'gpt-5.6-terra'],
-  'rax/anthropic': ['anthropic-primary', 'claude-sonnet-4-6'],
-  'rax/gemini': ['gemini-primary', 'gemini-3.5-flash'],
+  'rax/fast': ['openai', 'gpt-5.6-terra'],
+  'rax/anthropic': ['anthropic', 'claude-sonnet-4-6'],
+  'rax/gemini': ['gemini', 'gemini-3.5-flash'],
 };
 
 function createFixture({ wrongBuild, fallback, partialTool } = {}) {
