@@ -63,6 +63,28 @@ volumes. Never build images on the shared XServer.
   Exercise quotas, rejected stale approvals and unlinking. Verify OpenAI,
   Claude and Gemini normal, text-stream and tool-stream requests with
   short synthetic prompts using authorized acceptance keys on the same digest.
+- For the provider matrix, enable metrics in the isolated runtime only and
+  let `RCG_SERVICE_VERSION` and `RCG_COMMIT_SHA` come from the image. Verify
+  Docker is running the pulled image from the signed digest before probing.
+  Use the acceptance database to mint a short-lived key limited to the
+  three tested aliases, at most 256 output tokens, and streaming. Forward the
+  host's `127.0.0.1:18192` to the same port on the operator machine over
+  host-key-verified SSH; bind the local end to loopback. In a separate Bash
+  shell:
+
+  ```bash
+  read -rsp 'Isolated acceptance Gateway key: ' office_smoke_key
+  printf '\n'
+  printf '%s\n' "$office_smoke_key" |
+    node scripts/verify-xserver-office-providers.mjs "$tagged_commit"
+  unset office_smoke_key
+  ```
+
+  Revoke the acceptance key when done. This command rejects a mismatched
+  build before sending any completions. It requires all nine probes to pass
+  without fallback, validates stream termination and tool arguments, and
+  reports only status and upstream identity. Its offline parser tests run
+  with `node --test scripts/verify-xserver-office-providers.test.mjs`.
 - Record the complete digest, environment, verifications, fallback outcomes and
   unchanged AI Office status without raw email links, contents or credentials.
   A failed or skipped required check blocks promotion.
