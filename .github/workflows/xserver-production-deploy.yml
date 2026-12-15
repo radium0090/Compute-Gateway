@@ -126,15 +126,11 @@ jobs:
 
       - name: Join the XServer Tailnet with a short-lived OIDC identity
         if: vars.XSERVER_SSH_TRANSPORT == 'tailnet'
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
-        with:
-          oauth-client-id: ${{ vars.XSERVER_TAILSCALE_CLIENT_ID }}
-          audience: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}
-          tags: tag:rcg-xserver-ci
-          version: '1.104.4'
-          sha256sum: 624ea093d47d62cf56f17b8332d74b8decda4a1faa610ebc60a1de334b2b3dc9
-          args: --accept-routes=false --accept-dns=false --ssh=false
-          use-cache: 'false'
+        id: tailnet_join
+        env:
+          XSERVER_TAILSCALE_CLIENT_ID: ${{ vars.XSERVER_TAILSCALE_CLIENT_ID }}
+          XSERVER_TAILSCALE_AUDIENCE: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}
+        run: git show "$GITHUB_SHA:scripts/join-xserver-tailnet.sh" | bash -s -- join
 
       - name: Prepare SSH transport
         env:
@@ -264,6 +260,10 @@ jobs:
           RCG_XSERVER_PUBLIC_IPV4: ${{ vars.XSERVER_PUBLIC_IPV4 }}
           RCG_IMAGE_SOURCE_SHA: ${{ steps.release_provenance.outputs.source_commit }}
         run: bash scripts/verify-xserver-production.sh staged
+
+      - name: Disconnect the ephemeral deployment node
+        if: always() && contains(fromJSON('["success","failure","cancelled"]'), steps.tailnet_join.outcome)
+        run: git show "$GITHUB_SHA:scripts/join-xserver-tailnet.sh" | bash -s -- leave
 
   public_verify:
     if: inputs.operation == 'first-public-verify'
