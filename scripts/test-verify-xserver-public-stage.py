@@ -46,6 +46,8 @@ if url.path == '/console/office-entry.js':
     mime = 'text/javascript'
 if url.path in ('/metrics', '/this-path-must-not-exist'):
     status = 200 if case == 'metrics-exposed' else 404
+if url.path == '/metrics' and case == 'metrics-redirected':
+    status = 308
 if url.path == '/console/api/register':
     assert case not in ('launched', 'wrong-office-language')
     # A fixture must never send a payload that could create an account.
@@ -92,6 +94,11 @@ class XServerPublicStageTests(unittest.TestCase):
         run = self.run_verification('staged')
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn('xserver_public_verification=staged', run.stdout)
+
+    def test_metric_redirect_cannot_pass_for_a_direct_denial(self):
+        run = self.run_verification('metrics-redirected')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn('hidden_metrics returned HTTP 308; expected 404.', run.stderr)
 
     def test_launched_requires_the_japanese_signup_surface_without_submitting_registration(self):
         run = self.run_verification('launched', 'launched')

@@ -48,7 +48,7 @@ def canary_release(image, private=True):
         '.Config.Image',
         '.State.Health.Status',
         '.HostConfig.PortBindings',
-        'index .Config.Labels "com.docker.compose.project.working_dir"',
+        '(index .Config.Labels "com.docker.compose.project.working_dir")',
     )
     template = '\n'.join('{{json ' + field + '}}' for field in fields)
     try:

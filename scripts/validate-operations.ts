@@ -402,6 +402,12 @@ async function validateWorkflows(): Promise<void> {
     'XServer product host must expose the AI Office preview and linked legal pages',
   );
   assert(
+    /@metrics path \/metrics \/metrics\/\*\s+handle @metrics \{\s+respond 404\s+\}/u.test(
+      xserverCaddy,
+    ),
+    'XServer API ingress must terminate metrics requests before the fallback redirect',
+  );
+  assert(
     xserverCaddy.includes('request>uri delete') &&
       xserverCaddy.includes('request>headers delete') &&
       xserverCaddy.includes('resp_headers delete') &&
