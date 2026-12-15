@@ -3,6 +3,8 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 const gateway = 'http://127.0.0.1:18192';
+const immutableRelease =
+  /^ghcr\.io\/radium0090\/compute-gateway:(v[0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}$/u;
 const providers = [
   ['rax/fast', 'openai', 'gpt-5.6-terra'],
   ['rax/anthropic', 'anthropic', 'claude-sonnet-4-6'],
@@ -93,11 +95,15 @@ function verifyOutput(mode, payloads) {
 }
 
 export async function verifyOfficeProviders({
+  image,
   commit,
   key,
   http = fetch,
   report = log,
 }) {
+  const tag =
+    typeof image === 'string' ? immutableRelease.exec(image)?.[1] : undefined;
+  check(tag !== undefined, 'expected an immutable XServer release image');
   check(/^[0-9a-f]{40}$/u.test(commit), 'expected a full signed commit SHA');
   check(
     /^rcg_prod_[A-Za-z0-9_-]+$/u.test(key),
@@ -117,8 +123,8 @@ export async function verifyOfficeProviders({
   check(
     build.length === 1 &&
       build[0].includes(`commit="${commit}"`) &&
-      build[0].includes('version="v0.4.0"'),
-    'private gateway build does not match signed v0.4.0',
+      build[0].includes(`version="${tag}"`),
+    'private gateway build does not match the expected release tag and commit',
   );
 
   let failures = 0;
@@ -205,11 +211,17 @@ if (
       key = line;
       break;
     }
-    if (!(await verifyOfficeProviders({ commit: process.argv[2], key })))
+    if (
+      !(await verifyOfficeProviders({
+        image: process.argv[2],
+        commit: process.argv[3],
+        key,
+      }))
+    )
       process.exitCode = 1;
   } catch {
     error(
-      'Office provider smoke could not verify the key format, readiness, or signed build identity.',
+      'Office provider smoke could not verify the immutable image reference, key format, readiness, or build identity.',
     );
     process.exitCode = 1;
   } finally {

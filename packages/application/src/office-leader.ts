@@ -8,7 +8,10 @@ export interface OfficeLeaderReply {
 
 /** Both channels address the same workspace. Only synthetic fixture intent is retained. */
 export class OfficeLeader {
-  public constructor(private readonly pilot: OfficePilot) {}
+  public constructor(
+    private readonly pilot: OfficePilot,
+    private readonly waitForDraftMs?: number,
+  ) {}
 
   public async message(
     operationId: string,
@@ -57,7 +60,10 @@ export class OfficeLeader {
         taskId,
       );
       if (result.ok)
-        return describe(await this.pilot.settled(result.run.id), true);
+        return describe(
+          await this.pilot.settled(result.run.id, this.waitForDraftMs),
+          true,
+        );
       return failure(result.reason);
     }
     if (statusRequest) return describe(latest);
@@ -67,7 +73,10 @@ export class OfficeLeader {
         operationId,
         delivery ? 'ja-delivery' : 'zh-quote',
       );
-      if (result.ok) return describe(await this.pilot.settled(result.run.id));
+      if (result.ok)
+        return describe(
+          await this.pilot.settled(result.run.id, this.waitForDraftMs),
+        );
       return failure(result.reason);
     }
 
@@ -130,7 +139,11 @@ export class OfficeLeader {
         return { ...lead, text: `${lead.text}\n\n${run.draft}` };
       }
       if (run.status === 'drafting' || run.status === 'reviewing') {
-        return reply('担当者が作業中です。', '团队正在处理这项任务。', run);
+        return reply(
+          '担当者が作業中です。「下書きを見せて」と送るか、Console で進捗を確認できます。',
+          '团队正在处理这项任务。可以发「看草稿」或在 Console 查看进度。',
+          run,
+        );
       }
       return reply(
         '下書きの処理は完了しませんでした。',

@@ -9,8 +9,12 @@ volumes. Never build images on the shared XServer.
 
 1. Obtain the completed protected Release run. Check the signature and
    provenance of the exact digest from protected main. Use the same
-   `ghcr.io/radium0090/compute-gateway:v0.4.0@sha256:…` reference for this
-   rehearsal and promotion. Do not substitute a PR image or a mutable tag.
+   `ghcr.io/radium0090/compute-gateway:<tag>@sha256:…` reference for this
+   rehearsal and promotion. Set `release_tag`, `digest` (including `sha256:`),
+   and `tagged_commit` from the protected release output, then set
+   `image_ref="ghcr.io/radium0090/compute-gateway:${release_tag}@${digest}"`.
+   Do not substitute a PR image, a mutable tag, or evidence from an older
+   digest. If code changes, use a new signed release; never move an old tag.
    Scope the provenance verification to the release workflow, signed tag
    reference, and tagged commit, not just the repository name:
 
@@ -18,7 +22,7 @@ volumes. Never build images on the shared XServer.
    gh attestation verify "oci://ghcr.io/radium0090/compute-gateway@${digest}" \
      --repo radium0090/Compute-Gateway \
      --signer-workflow radium0090/Compute-Gateway/.github/workflows/release.yml \
-     --source-ref refs/tags/v0.4.0 --source-digest "$tagged_commit" \
+     --source-ref "refs/tags/${release_tag}" --source-digest "$tagged_commit" \
      --deny-self-hosted-runners
    ```
 2. Record service health, available memory, swap activity and disk capacity
@@ -60,6 +64,10 @@ volumes. Never build images on the shared XServer.
   the private Console, approve the test tenant, and start the trial. Verify
   actual Japanese and Chinese draft generation, Telegram assignment and
   revision, identical draft IDs across surfaces, and approval without a send.
+  The hosted leader can acknowledge an in-progress job before the draft is
+  ready. Follow the run in the Console, or ask the linked bot for the draft;
+  an acknowledgement alone does not pass. Verify a delayed job can finish,
+  is bounded, and does not get admitted again when the same request is retried.
   Exercise quotas, rejected stale approvals and unlinking. Verify OpenAI,
   Claude and Gemini normal, text-stream and tool-stream requests with
   short synthetic prompts using authorized acceptance keys on the same digest.
@@ -76,12 +84,13 @@ volumes. Never build images on the shared XServer.
   read -rsp 'Isolated acceptance Gateway key: ' office_smoke_key
   printf '\n'
   printf '%s\n' "$office_smoke_key" |
-    node scripts/verify-xserver-office-providers.mjs "$tagged_commit"
+    node scripts/verify-xserver-office-providers.mjs "$image_ref" "$tagged_commit"
   unset office_smoke_key
   ```
 
-  Revoke the acceptance key when done. This command rejects a mismatched
-  build before sending any completions. It requires all nine probes to pass
+  Revoke the acceptance key when done. This command checks the Gateway's
+  reported tag and commit before sending any completions; it does not replace
+  the signature and running digest verification above. All nine probes must pass
   without fallback, validates stream termination and tool arguments, and
   reports only status and upstream identity. Its offline parser tests run
   with `node --test scripts/verify-xserver-office-providers.test.mjs`.
