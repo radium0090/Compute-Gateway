@@ -28,6 +28,10 @@ class CanaryTests(unittest.TestCase):
             with patch.object(tool, 'ROOT', safe_root), patch.object(tool, 'command') as device:
                 device.return_value = '\n'.join(map(json.dumps, fields))
                 self.assertEqual(tool.canary_release(IMAGE), release.resolve())
+                self.assertIn(
+                    '{{json (index .Config.Labels "com.docker.compose.project.working_dir")}}',
+                    device.call_args.args[3],
+                )
                 for index, value in ((0, 'old-image'), (1, 'starting'), (2, {}), (3, root)):
                     with self.subTest(index=index):
                         changed = fields.copy()
