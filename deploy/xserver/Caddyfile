@@ -1,7 +1,7 @@
 {
 	admin off
 	servers {
-		protocols h1 h2 h3
+		protocols h1 h2
 	}
 	# Verification and recovery links carry one-time tokens in the query.
 	# Webhook headers and redirect locations can carry credentials as well.
@@ -20,6 +20,7 @@
 	encode zstd gzip
 	header {
 		-Server
+		X-RAX-Release-Source "{$RCG_XSERVER_RELEASE_SOURCE_SHA:unknown}"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
@@ -50,6 +51,7 @@
 	encode zstd gzip
 	header {
 		-Server
+		X-RAX-Release-Source "{$RCG_XSERVER_RELEASE_SOURCE_SHA:unknown}"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"

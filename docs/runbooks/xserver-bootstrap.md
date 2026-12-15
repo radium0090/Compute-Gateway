@@ -10,15 +10,13 @@ non-root deployment user named `raxdeploy` and the default deployment root
 - Choose Ubuntu 24.04 LTS with at least 4 GiB memory.
 - Attach a stable public IPv4 address.
 - Permit inbound TCP 22 temporarily from the administrator's fixed IP.
-- Permit inbound TCP 80 and TCP/UDP 443 from the Internet.
+- Permit only TCP 80 and TCP 443 for public application traffic.
 - Do not expose PostgreSQL 5432, Redis 6379, gateway 8080, or metrics.
-- On a shared VPS, identify the IPv4 actually assigned to its public-ingress
-  NIC (behind NAT this is not the advertised public IP). If another service
-  uses TCP 443 on a different interface, set `RCG_XSERVER_INGRESS_IPV4` to the
-  ingress NIC address before enabling the edge. Caddy then publishes only on
-  that address. Verify the other service before and after promotion.
-- Create DNS `A` records for the API and product-site hostnames after the public
-  address is stable.
+- Set `RCG_XSERVER_INGRESS_IPV4` to the guest uplink IPv4 before public
+  deployment. Caddy will publish only on that address. Confirm other services
+  still work before and after promotion.
+- Change the API and product-site DNS only during an approved cutover after
+  same-image production acceptance, not during provisioning or private testing.
 
 If Cloudflare proxies the records, start with DNS-only mode until Caddy has
 obtained certificates and both hostnames pass the acceptance checks.
@@ -107,7 +105,7 @@ Create a protected environment named `xserver-production`, restrict it to
 
 Environment secrets:
 
-- `XSERVER_HOST`: public IP or deployment hostname;
+- `XSERVER_HOST`: original verified host key alias, not a runner connection address;
 - `XSERVER_SSH_USER`: `raxdeploy`;
 - `XSERVER_SSH_PRIVATE_KEY`: the dedicated private key.
 
@@ -123,6 +121,42 @@ Verify the SSH host-key fingerprint through the XServer console before saving
 it. Do not trust an unverified network scan by itself. The workflow enforces
 strict host-key checking, uses only the dedicated deployment identity, and
 rejects non-normalized paths below `/opt`.
+
+### Explicitly approved private SSH transport
+
+GitHub-hosted production runners use a private SSH endpoint only; keep the
+public firewall restricted. Use a short-lived federated identity on Tailscale,
+not a long-lived Tailnet auth key. Before enabling it, have the Tailnet
+operator verify the effective policy (including existing wildcard grants).
+The dedicated `tag:rcg-xserver-ci` must be permitted only to this VPS's
+Tailnet IPv4 address on TCP port 22. Do not re-tag the existing VPS, broaden
+other access rules, or change AI Office access to make the workflow pass.
+
+The reviewed XServer Compose profiles use separate 1400-MTU egress bridges
+for Gateway provider requests and Caddy certificate traffic. The two services
+still communicate on the original production network, where Caddy keeps its
+pinned trusted-proxy address. PostgreSQL, Redis, and telemetry keep only that
+original network. The private canary adds the Gateway route without restarting
+Caddy; Caddy joins its own egress route only when staged for public ingress.
+Do not change daemon-wide MTU settings, recreate the original network, or
+reconfigure AI Office to address container TLS timeouts.
+
+Scope the federated identity to `https://token.actions.githubusercontent.com`,
+subject `repo:radium0090/Compute-Gateway:environment:xserver-production`,
+Auth Keys Write, and only `tag:rcg-xserver-ci`. Match the workflow claim
+`radium0090/Compute-Gateway/.github/workflows/xserver-production-deploy.yml@refs/heads/main`
+as well. It must not match a different repository, environment, workflow,
+or wildcard. In the protected GitHub environment,
+configure `XSERVER_TAILNET_IP`, `XSERVER_TAILSCALE_CLIENT_ID`, and
+`XSERVER_TAILSCALE_AUDIENCE`, then set `XSERVER_SSH_TRANSPORT=tailnet` as the
+final opt-in. Leave the independently verified public host identity and
+`XSERVER_SSH_HOST_KEY` unchanged: SSH uses the original pin even when the
+connection uses a private address. The runner does not accept Tailnet DNS
+or advertised subnet routes and refuses to prepare SSH unless the selected
+endpoint routes over `tailscale0`. Missing opt-in or routing fails closed
+instead of falling back to the public IP. Start with `operation=preflight`.
+The `first-public-verify` runner only uses public HTTPS and does not join
+Tailscale, obtain an OIDC token, or read SSH credentials.
 
 ## 6. First deployment
 
@@ -192,6 +226,39 @@ its own ingress. Keep existing AI Office listeners unchanged. Use the
 same ordinary-customer path, verified email, and operator approval for the
 test tenant. Do not put the BotFather token in Console or in Actions.
 
+For a real Telegram delivery test, use a reviewed release directory after the
+signed **production** canary is healthy. The standalone Compose project below
+adds only a Caddy edge on `127.0.0.1:18195`; it does not start, stop, or change
+the Gateway, production Caddy, PostgreSQL, Redis, or any AI Office container.
+It joins the existing Gateway network and forwards only `POST /hooks/office/telegram`.
+Confirm port `18195` and Funnel HTTPS port `8443` are unused, and leave the
+private Console's Serve port `10000` untouched. Do not proceed if any existing
+listener would have to move. If Funnel is not already permitted for this node,
+stop and ask the tailnet owner; do not change tailnet policy here.
+
+```bash
+docker compose --env-file /dev/null -f deploy/xserver/telegram-canary.compose.yaml up -d --no-deps webhook-edge
+# Confirm that GET / returns 404 locally before enabling the dedicated Funnel.
+curl --silent --show-error --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:18195/
+sudo tailscale funnel --bg --https=8443 http://127.0.0.1:18195
+# Use the exact digest-form image reference verified by the protected deployment.
+python3 -B scripts/configure-xserver-telegram-webhook.py --image "$IMAGE" --check
+python3 -B scripts/configure-xserver-telegram-webhook.py --image "$IMAGE"
+```
+
+The helper checks the running image, HTTPS mapping, closed private routes,
+and a harmless unsigned/signed webhook probe before asking for the BotFather
+token in the SSH terminal. It confirms `@rs_demo_helper_bot`, refuses to
+replace a different callback, does not discard queued messages, and does not
+store the token. A Telegram API success is only callback registration: pair the
+approved trial account from the Console, then verify a private Telegram chat
+can submit a task, request a revision, and approve its draft. Review Telegram
+delivery before publishing. When you no longer need this temporary endpoint,
+confirm that `8443` still maps only to this edge, then disable just that
+Funnel (`sudo tailscale funnel --bg --https=8443 off`) and stop just the edge project.
+Plan and verify the permanent callback under the production host before
+retiring the temporary URL; the private canary helper does not change it.
+
 If the canary fails after replacement, it attempts to restore only the old
 Gateway from the observed private predecessor. To request the same check or
 explicit restore from the reviewed release directory, use
@@ -200,6 +267,28 @@ or replace `check` with `restore` during an approved window. Restore refuses
 an unrelated running image, a public Gateway, or changed legacy artifacts.
 The signed additive migration is not reversed by restarting the older
 Gateway. Database recovery remains a separate, explicit operator action.
+
+### Public binding check on the shared VPS
+
+Before an approved public rollout, use `ip -4 route show default` and
+`ip -4 address show` on the VPS to identify its uplink address. XServer may
+NAT the public IP to a different address on the guest. Set
+`RCG_XSERVER_INGRESS_IPV4` in the protected runtime file to the **guest uplink
+IPv4**. Do not use the external NAT address, the Tailscale address, or a
+wildcard. An explicit bind lets the existing Tailscale HTTPS listener keep
+its own address and does not move AI Office. Do not edit the runtime file
+before the private-canary preflight: it is part of the verified rollback baseline.
+
+Run `python3 -B scripts/verify-xserver-public-ingress.py --address <guest-ipv4>`
+on the VPS for a read-only check. The public deploy additionally validates the
+resolved TCP 80/443 Compose mapping, live sockets, and Docker port
+publications before pulling or starting any containers. This does not prove
+external reachability, DNS, or TLS. Record the prior DNS values and TTLs before
+any approved change; restore them if the newly selected address fails the
+public HTTPS checks. Leave signup off until those checks and acceptance pass.
+This check does not bypass the required approved first transition or create
+a managed `current` release; retain the legacy rollback record and signed
+private canary digest.
 
 ## 7. Bootstrap the operator
 

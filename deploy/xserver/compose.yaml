@@ -14,6 +14,13 @@ services:
 
   gateway:
     ports: !reset []
+    networks:
+      default: {}
+      gateway-egress:
+        gw_priority: 1
+    environment:
+      # Public signup has a release-local gate. The private canary overrides it.
+      RCG_CONSOLE_REGISTRATION_ENABLED: ${RCG_XSERVER_PUBLIC_SIGNUP:-false}
     restart: unless-stopped
     deploy:
       resources:
@@ -25,19 +32,18 @@ services:
     networks:
       default:
         ipv4_address: 10.249.254.2
+      edge-egress:
+        gw_priority: 1
     environment:
       RCG_API_HOST: ${RCG_API_HOST:?RCG_API_HOST is required}
       RCG_SITE_HOST: ${RCG_SITE_HOST:?RCG_SITE_HOST is required}
+      RCG_XSERVER_RELEASE_SOURCE_SHA: ${RCG_IMAGE_SOURCE_SHA:-unknown}
     ports:
       - target: 80
         published: '80'
         host_ip: ${RCG_XSERVER_INGRESS_IPV4:-}
       - target: 443
         published: '443'
-        host_ip: ${RCG_XSERVER_INGRESS_IPV4:-}
-      - target: 443
-        published: '443'
-        protocol: udp
         host_ip: ${RCG_XSERVER_INGRESS_IPV4:-}
     volumes:
       - ./deploy/xserver/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -70,3 +76,13 @@ networks:
     ipam:
       config:
         - subnet: 10.249.254.0/28
+  # Keep the existing service network and Caddy's pinned proxy address. Use
+  # separate 1400-MTU default routes for TLS on the XServer uplink.
+  gateway-egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: '1400'
+  edge-egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: '1400'

@@ -40,7 +40,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   fi
 done
 
-for command in curl docker jq; do
+for command in curl docker jq python3 ip ss; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "Required XServer command is unavailable: ${command}" >&2
     exit 1
@@ -79,6 +79,12 @@ if [[ -n "$running_gateway" ]]; then
     echo 'An existing XServer deployment has no managed rollback record. Preserve its actual Compose profiles and establish a rollback baseline before promotion.' >&2
     exit 1
   fi
+  running_signup="$(docker inspect --format '{{range .Config.Env}}{{if eq (index (split . "=") 0) "RCG_CONSOLE_REGISTRATION_ENABLED"}}{{println .}}{{end}}{{end}}' "$running_gateway")"
+  if grep -qxF 'RCG_XSERVER_PUBLIC_SIGNUP=true' "${previous_release}/.deployment.env" ||
+     [[ -n "$running_signup" && "$running_signup" != RCG_CONSOLE_REGISTRATION_ENABLED=false ]]; then
+    echo 'This staging operation refuses to close registration on an already launched release.' >&2
+    exit 1
+  fi
 fi
 
 if [[ "$previous_release" == "$release_root" ]] &&
@@ -90,9 +96,10 @@ fi
 ln -sfn "$runtime_environment" "${release_root}/.env"
 selected_image="$RCG_IMAGE_REF"
 umask 077
-printf 'RCG_IMAGE=%s\n' "$selected_image" >"$release_environment"
+printf 'RCG_IMAGE=%s\nRCG_IMAGE_SOURCE_SHA=%s\nRCG_XSERVER_PUBLIC_SIGNUP=false\n' \
+  "$selected_image" "$RCG_IMAGE_SOURCE_SHA" >"$release_environment"
 
-compose_at() {
+compose_at() (
   local dir="$1"
   local release_env="$2"
   shift 2
@@ -100,13 +107,22 @@ compose_at() {
   if [[ -f "$shared_host_override" ]]; then
     profiles+=(--file "$shared_host_override")
   fi
-  docker compose \
+  unset RCG_XSERVER_OFFICE_WEBHOOK_SECRET
+  if grep -qxF 'RCG_XSERVER_PUBLIC_OFFICE=true' "$release_env"; then
+    local webhook_file="${dir}/.private-canary-webhook-secret"
+    [[ -f "$webhook_file" && ! -L "$webhook_file" && "$(stat -c '%a:%u' "$webhook_file")" == "600:$(id -u)" ]] || return 1
+    read -r RCG_XSERVER_OFFICE_WEBHOOK_SECRET < "$webhook_file"
+    [[ "$RCG_XSERVER_OFFICE_WEBHOOK_SECRET" =~ ^[a-f0-9]{64}$ ]] || return 1
+    export RCG_XSERVER_OFFICE_WEBHOOK_SECRET
+    profiles+=(--file "${dir}/deploy/xserver/public-office.compose.yaml")
+  fi
+  env -u RCG_IMAGE_SOURCE_SHA -u RCG_XSERVER_PUBLIC_SIGNUP -u RCG_XSERVER_INGRESS_IPV4 docker compose \
     --project-directory "$dir" \
     --env-file "$runtime_environment" \
     --env-file "$release_env" \
     "${profiles[@]}" \
     "$@"
-}
+)
 
 compose() {
   compose_at "$release_root" "$release_environment" "$@"
@@ -126,13 +142,22 @@ rollback_on_error() {
   compose logs --tail 120 gateway caddy >&2 || true
   exit "$status"
 }
-if ! compose config --no-env-resolution --format json | jq -e --arg image "$selected_image" '
+if ! compose config --no-env-resolution --format json | jq -e --arg image "$selected_image" --arg source "$RCG_IMAGE_SOURCE_SHA" '
   .name == "rax-compute-gateway-production" and
-  .services.gateway.image == $image and .services.migrate.image == $image
+  .services.gateway.image == $image and .services.migrate.image == $image and
+  .services.gateway.environment.RCG_CONSOLE_REGISTRATION_ENABLED == "false" and
+  .services.caddy.environment.RCG_XSERVER_RELEASE_SOURCE_SHA == $source
 ' >/dev/null; then
-  echo 'Production Gateway and migrations must both use the verified release image.' >&2
+  echo 'Public staging requires the verified image and source with registration still closed.' >&2
   exit 1
 fi
+
+# Resolve publication exactly as Compose will apply it. Never let a wildcard
+# listener win a race against an existing Tailscale or co-hosted service.
+ingress_ip="$(compose config --no-env-resolution --format json |
+  jq -ce '.services.caddy.ports' |
+  python3 -B "${release_root}/scripts/verify-xserver-public-ingress.py")"
+
 compose pull gateway
 if [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$selected_image")" != "$RCG_IMAGE_SOURCE_SHA" ]] ||
    [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$selected_image")" != "$release_version" ]]; then
@@ -146,15 +171,15 @@ compose run --rm --no-deps -T --pull never gateway --check-config </dev/null
 # rollback only once the production project may actually be changed.
 trap rollback_on_error EXIT
 compose up --detach --no-build --wait --wait-timeout 300
+expected_image_id="$(docker image inspect --format '{{.Id}}' "$selected_image")"
+if [[ "$(docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Health.Status}}' rax-compute-gateway-production-gateway-1)" != "${selected_image} ${expected_image_id} healthy" ]]; then
+  echo 'The public Gateway is not healthy on the verified immutable image.' >&2
+  exit 1
+fi
 
-https_bind="$(compose port --protocol tcp caddy 443)"
-case "$https_bind" in
-  '0.0.0.0:443'|'[::]:443'|':::443') probe_ipv4=127.0.0.1 ;;
-  *:443) probe_ipv4="${https_bind%:443}" ;;
-  *) echo 'No TCP HTTPS binding found for XServer Caddy.' >&2; exit 1 ;;
-esac
-if [[ ! "$probe_ipv4" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
-  echo 'The XServer HTTPS binding must have an IPv4 address.' >&2
+if [[ "$(compose port --protocol tcp caddy 80)" != "${ingress_ip}:80" ||
+      "$(compose port --protocol tcp caddy 443)" != "${ingress_ip}:443" ]]; then
+  echo 'Caddy did not publish HTTP and HTTPS on the verified XServer interface.' >&2
   exit 1
 fi
 
@@ -162,7 +187,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   ready=false
   for _ in $(seq 1 60); do
     if curl --fail --silent --show-error --max-time 10 \
-      --resolve "${host}:443:${probe_ipv4}" "https://${host}/" >/dev/null; then
+      --resolve "${host}:443:${ingress_ip}" "https://${host}/" >/dev/null; then
       ready=true
       break
     fi
@@ -174,7 +199,7 @@ for host in "$RCG_API_HOST" "$RCG_SITE_HOST"; do
   fi
 done
 curl --fail --silent --show-error --max-time 10 \
-  --resolve "${RCG_API_HOST}:443:${probe_ipv4}" \
+  --resolve "${RCG_API_HOST}:443:${ingress_ip}" \
   "https://${RCG_API_HOST}/health/ready" >/dev/null
 
 ln -sfn "$release_root" "${RCG_DEPLOY_PATH}/current"

@@ -12,8 +12,12 @@ interface Workflow {
       {
         readonly ['timeout-minutes']?: unknown;
         readonly environment?: unknown;
+        readonly if?: unknown;
         readonly permissions?: Readonly<Record<string, unknown>>;
-        readonly steps?: readonly { readonly uses?: unknown }[];
+        readonly steps?: readonly {
+          readonly uses?: unknown;
+          readonly run?: unknown;
+        }[];
       }
     >
   >;
@@ -225,21 +229,67 @@ async function validateWorkflows(): Promise<void> {
     '.github/workflows/xserver-production-deploy.yml',
   );
   const xserver = parse(xserverSource) as Workflow | null;
+  const deployJob = xserver?.jobs?.deploy;
+  const publicVerifier = xserver?.jobs?.public_verify;
   assert(
-    xserver?.jobs?.deploy?.environment === 'xserver-production',
-    'XServer deploy must use the protected xserver-production environment',
+    deployJob?.environment === 'xserver-production' &&
+      publicVerifier?.environment === 'xserver-production' &&
+      deployJob.if === "inputs.operation != 'first-public-verify'" &&
+      publicVerifier.if === "inputs.operation == 'first-public-verify'" &&
+      publicVerifier.permissions?.['id-token'] === undefined &&
+      !/secrets\.|tailscale\/|ssh -|scp -/u.test(
+        JSON.stringify(publicVerifier),
+      ),
+    'XServer deploy and public verification must use separate protected jobs, with no private access in the public verifier',
+  );
+  const remoteCommands = (deployJob.steps ?? [])
+    .flatMap((step) =>
+      typeof step.run === 'string'
+        ? step.run.replace(/\\\n\s*/gu, ' ').split('\n')
+        : [],
+    )
+    .map((line) => line.trim())
+    .filter((line) => /^(?:ssh|scp) /u.test(line));
+  assert(
+    remoteCommands.length >= 7 &&
+      remoteCommands.every((line) =>
+        /^(?:ssh|scp) -F "\$HOME\/\.ssh\/xserver_config" .*rax-xserver-target/u.test(
+          line,
+        ),
+      ),
+    'Every production remote command, including rollback, must use the pinned Tailnet SSH configuration',
   );
   const xserverRelease = await read('scripts/verify-xserver-release.sh');
   const xserverHost = await read('scripts/verify-xserver-host-preflight.sh');
+  const xserverSsh = await read('scripts/configure-xserver-ssh-target.sh');
   assert(
     xserverSource.includes('scripts/deploy-xserver.sh') &&
       xserverSource.includes('secrets.XSERVER_SSH_PRIVATE_KEY') &&
       xserverSource.includes('vars.XSERVER_SSH_HOST_KEY') &&
       xserverSource.includes('scripts/verify-xserver-release.sh') &&
       xserverRelease.includes('git merge-base --is-ancestor') &&
-      xserverSource.includes('-o StrictHostKeyChecking=yes') &&
-      xserverSource.includes('-o IdentitiesOnly=yes'),
+      xserverSource.includes('scripts/configure-xserver-ssh-target.sh') &&
+      xserverSsh.includes('HostKeyAlias %s') &&
+      xserverSsh.includes('StrictHostKeyChecking yes') &&
+      xserverSsh.includes('IdentitiesOnly yes') &&
+      xserverSsh.includes('BindInterface tailscale0'),
     'XServer deploy must pin the host key and deploy an approved main commit',
+  );
+  assert(
+    xserverSource.includes("if: vars.XSERVER_SSH_TRANSPORT == 'tailnet'") &&
+      xserverSource.includes('tags: tag:rcg-xserver-ci') &&
+      xserverSource.includes(
+        'args: --accept-routes=false --accept-dns=false --ssh=false',
+      ) &&
+      xserverSource.includes(
+        'audience: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}',
+      ) &&
+      xserverSsh.includes('tailnet transport requires both OIDC settings') &&
+      xserverSsh.includes('public SSH is not a fallback') &&
+      xserverSsh.includes(
+        'the selected VPS address does not route via tailscale0',
+      ),
+    'XServer deployment Tailnet access must be opt-in, short-lived, and not accept shared routes or DNS',
   );
   assert(
     xserverRelease.includes('.verification.verified == true') &&
@@ -278,6 +328,7 @@ async function validateWorkflows(): Promise<void> {
         'compose up --detach --no-deps --no-build --pull never --wait --wait-timeout 120 gateway',
       ) &&
       xserverCanary.includes('xserver-legacy-gateway-rollback.sh restore') &&
+      xserverCanary.includes('scripts/xserver-canary-checkpoint.py record') &&
       legacyRollback.includes('not bound to the operator-only port'),
     'XServer private canary must leave data and routing services in place and support private Gateway rollback',
   );
@@ -311,8 +362,21 @@ async function validateWorkflows(): Promise<void> {
     'XServer production must deploy and migrate with the verified release image without rebuilding',
   );
   const xserverVerify = await read('scripts/verify-xserver-production.sh');
+  const firstPublic = await read('scripts/xserver-first-public.py');
   assert(
     xserverSource.includes('scripts/verify-xserver-production.sh') &&
+      xserverSource.includes('verify-xserver-production.sh staged') &&
+      xserverSource.includes('vars.XSERVER_PUBLIC_IPV4') &&
+      xserverDeploy.includes('RCG_XSERVER_PUBLIC_SIGNUP=false') &&
+      xserverVerify.includes('registration_closed') &&
+      xserverSource.includes('scripts/xserver-first-public.py') &&
+      xserverSource.includes('verify-xserver-production.sh launched') &&
+      xserverSource.includes('first_public confirm-launch') &&
+      xserverSource.includes('first_public cancel-launch') &&
+      firstPublic.includes('first-public-approval.json') &&
+      firstPublic.includes('.public-telegram-confirmed.json') &&
+      firstPublic.includes("public_compose('stop', 'caddy'") &&
+      xserverVerify.includes('%{remote_ip}') &&
       xserverVerify.includes('/health/ready') &&
       xserverVerify.includes('/ai-office') &&
       xserverVerify.includes('/console/login') &&
@@ -334,7 +398,12 @@ async function validateWorkflows(): Promise<void> {
   );
   assert(
     xserverCompose.match(/host_ip: \$\{RCG_XSERVER_INGRESS_IPV4:-\}/g)
-      ?.length === 3 &&
+      ?.length === 2 &&
+      !xserverCompose.includes('protocol: udp') &&
+      xserverCaddy.includes('protocols h1 h2\n') &&
+      xserverDeploy.includes('scripts/verify-xserver-public-ingress.py') &&
+      xserverDeploy.indexOf('scripts/verify-xserver-public-ingress.py') <
+        xserverDeploy.indexOf('compose up --detach --no-build --wait') &&
       xserverDeploy.includes('compose port --protocol tcp caddy 443') &&
       xserverDeploy.includes('no managed rollback record'),
     'XServer promotion must preserve other host listeners and require a rollback baseline for an existing installation',
