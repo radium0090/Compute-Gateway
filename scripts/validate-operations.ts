@@ -237,7 +237,7 @@ async function validateWorkflows(): Promise<void> {
       deployJob.if === "inputs.operation != 'first-public-verify'" &&
       publicVerifier.if === "inputs.operation == 'first-public-verify'" &&
       publicVerifier.permissions?.['id-token'] === undefined &&
-      !/secrets\.|tailscale\/|ssh -|scp -/u.test(
+      !/secrets\.|tailscale\/|join-xserver-tailnet|ssh -|scp -/u.test(
         JSON.stringify(publicVerifier),
       ),
     'XServer deploy and public verification must use separate protected jobs, with no private access in the public verifier',
@@ -262,6 +262,7 @@ async function validateWorkflows(): Promise<void> {
   const xserverRelease = await read('scripts/verify-xserver-release.sh');
   const xserverHost = await read('scripts/verify-xserver-host-preflight.sh');
   const xserverSsh = await read('scripts/configure-xserver-ssh-target.sh');
+  const xserverTailnet = await read('scripts/join-xserver-tailnet.sh');
   assert(
     xserverSource.includes('scripts/deploy-xserver.sh') &&
       xserverSource.includes('secrets.XSERVER_SSH_PRIVATE_KEY') &&
@@ -277,13 +278,24 @@ async function validateWorkflows(): Promise<void> {
   );
   assert(
     xserverSource.includes("if: vars.XSERVER_SSH_TRANSPORT == 'tailnet'") &&
-      xserverSource.includes('tags: tag:rcg-xserver-ci') &&
+      !xserverSource.includes('uses: tailscale/github-action') &&
       xserverSource.includes(
-        'args: --accept-routes=false --accept-dns=false --ssh=false',
+        '"$GITHUB_SHA:scripts/join-xserver-tailnet.sh" | bash -s -- join',
       ) &&
       xserverSource.includes(
-        'audience: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}',
+        '"$GITHUB_SHA:scripts/join-xserver-tailnet.sh" | bash -s -- leave',
       ) &&
+      xserverSource.includes(
+        'XSERVER_TAILSCALE_AUDIENCE: ${{ vars.XSERVER_TAILSCALE_AUDIENCE }}',
+      ) &&
+      xserverTailnet.includes('sha256sum --check --status') &&
+      xserverTailnet.includes(
+        '--accept-routes=false --accept-dns=false --ssh=false --shields-up',
+      ) &&
+      xserverTailnet.includes('--advertise-tags=tag:rcg-xserver-ci') &&
+      xserverTailnet.includes('?preauthorized=true&ephemeral=true') &&
+      xserverTailnet.includes('--id-token="file:$oidc_file"') &&
+      xserverTailnet.includes('.RouteAll == false and .CorpDNS == false') &&
       xserverSsh.includes('tailnet transport requires both OIDC settings') &&
       xserverSsh.includes('public SSH is not a fallback') &&
       xserverSsh.includes(
