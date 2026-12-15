@@ -33,6 +33,11 @@ Semantic Versioning and keeps release dates in UTC.
   OpenSSL security updates.
 - Route the Compose OpenAI aliases to GPT-5.6 Terra and use its required
   no-reasoning setting only for Chat Completions requests that use tools.
+- Preserve room for visible output on bounded Gemini Flash requests without
+  changing the requested model, output cap, or fallback policy.
+- Acknowledge hosted Office jobs quickly while drafting and review run under a
+  separate bounded deadline. Allow enough model output for a review verdict,
+  and do not offer a draft for approval when the reviewer gives no verdict.
 
 ## 0.3.1 - 2026-10-26
 
