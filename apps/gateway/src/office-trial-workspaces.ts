@@ -15,6 +15,7 @@ interface TrialWorkspace {
 
 const workspaceLimit = 32;
 const idleMs = 60 * 60 * 1_000;
+const hostedChatWaitMs = 1_000;
 
 /** Ephemeral workspace contents are isolated; the trial allowance is durable. */
 export class OfficeTrialWorkspaces {
@@ -53,16 +54,22 @@ export class OfficeTrialWorkspaces {
       return cached;
     }
     if (this.workspaces.size >= workspaceLimit) return undefined;
+    const worker = this.worker?.(tenant);
     const pilot = new OfficePilot(
       tenant,
       async () => (await this.status(tenant)).status === 'active',
       this.clock,
-      this.worker?.(tenant),
+      worker,
       (operationId) => this.trials.claim(tenant, operationId),
     );
     const workspace = {
       pilot,
-      leader: new OfficeLeader(pilot),
+      // The web and Telegram use this same leader. Give fast responses a brief
+      // chance to finish while keeping slow model calls out of the request path.
+      leader: new OfficeLeader(
+        pilot,
+        worker?.mode === 'gateway_model' ? hostedChatWaitMs : undefined,
+      ),
       touchedAt: now,
     };
     this.workspaces.set(tenant, workspace);

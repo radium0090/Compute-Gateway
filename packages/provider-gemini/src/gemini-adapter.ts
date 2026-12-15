@@ -77,6 +77,7 @@ const apiKeyFailureMessages = new Set([
 ]);
 
 const maxErrorResponseBytes = 16_384;
+const smallFlashOutputBudget = 256;
 
 export interface GeminiAdapterOptions {
   readonly id: string;
@@ -342,6 +343,26 @@ function normalizedUsage(usage: typeof UsageSchema.static) {
   };
 }
 
+function thinkingConfig(maxTokens: number | undefined, providerModel: string) {
+  if (maxTokens === undefined) return undefined;
+  // Gemini 2.5 Flash uses a numerical budget and supports disabling thinking.
+  if (/^gemini-2\.5-flash(?:$|-)/.test(providerModel)) {
+    return { thinkingBudget: 0 };
+  }
+  // Gemini 3.5 Flash is served by 3.6 Flash upstream. With a small explicit
+  // cap, default thinking can consume the budget before any visible text or
+  // tool call. Keep the cap; leave larger and uncapped requests at Google's
+  // default so the fast path does not change their reasoning depth.
+  if (
+    maxTokens <= smallFlashOutputBudget &&
+    (providerModel === 'gemini-3.5-flash' ||
+      providerModel === 'gemini-3.6-flash')
+  ) {
+    return { thinkingLevel: 'MINIMAL' };
+  }
+  return undefined;
+}
+
 function buildRequestBody(
   request: CanonicalChatRequest,
   providerModel: string,
@@ -414,12 +435,7 @@ function buildRequestBody(
     }
   }
   if (contents.length === 0) return { ok: false };
-  // Gemini 2.5 Flash counts its default dynamic thinking against
-  // maxOutputTokens. Disable thinking when the caller supplies a strict cap so
-  // the canonical completion budget remains available for visible output.
-  const disableThinkingForBoundedFlash =
-    request.maxTokens !== undefined &&
-    /^gemini-2\.5-flash(?:$|-)/.test(providerModel);
+  const thinking = thinkingConfig(request.maxTokens, providerModel);
   const generationConfig = {
     candidateCount: 1,
     ...(request.temperature === undefined
@@ -429,9 +445,7 @@ function buildRequestBody(
     ...(request.maxTokens === undefined
       ? {}
       : { maxOutputTokens: request.maxTokens }),
-    ...(disableThinkingForBoundedFlash
-      ? { thinkingConfig: { thinkingBudget: 0 } }
-      : {}),
+    ...(thinking === undefined ? {} : { thinkingConfig: thinking }),
     ...(request.stop === undefined
       ? {}
       : {

@@ -110,6 +110,12 @@ error handling.
   rejected rather than reordered.
 - Anthropic maps `user` to `metadata.user_id`; Gemini treats `user` as gateway
   metadata and does not send it upstream.
+- When a caller caps `gemini-3.5-flash` or `gemini-3.6-flash` at 256 output
+  tokens or fewer, the Gemini adapter requests minimal thinking. This helps
+  reserve the small budget for visible text or tool calls. The original model
+  ID and token cap are preserved; larger and uncapped requests keep Google's
+  default thinking behavior. This does not change timeout, retry, or fallback
+  policy.
 - Anthropic temperatures above `1` are rejected because the native API cannot
   represent them without changing their meaning.
 - Function tools are translated for OpenAI, Anthropic, and Gemini. Tool
