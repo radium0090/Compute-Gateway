@@ -112,6 +112,90 @@ defineProviderAdapterConformance({
 });
 
 describe('GeminiAdapter provider-specific rules', () => {
+  it.each([
+    { actualModel: 'gemini-3.5-flash', cap: 32, minimal: true },
+    { actualModel: 'gemini-3.5-flash', cap: 256, minimal: true },
+    { actualModel: 'gemini-3.6-flash', cap: 256, minimal: true },
+    { actualModel: 'gemini-3.5-flash', cap: 257, minimal: false },
+    { actualModel: 'gemini-3.6-flash', cap: undefined, minimal: false },
+    { actualModel: 'gemini-3.8-flash', cap: 32, minimal: false },
+  ])(
+    'preserves the requested $actualModel and output cap $cap for JSON and SSE',
+    async ({ actualModel, cap, minimal }) => {
+      const request = {
+        model: 'rax/gemini',
+        messages: [{ role: 'user' as const, content: 'Reply with OK.' }],
+        ...(cap === undefined ? {} : { maxTokens: cap }),
+      };
+      const sent: { url: string; generation: unknown }[] = [];
+      const adapter = new GeminiAdapter({
+        id: 'gemini-primary',
+        baseUrl: 'https://provider.example/v1beta',
+        apiKey: 'fake-gemini-secret',
+        models: { [actualModel]: capabilities },
+        fetchImplementation: (input, init) => {
+          if (typeof input !== 'string' || typeof init?.body !== 'string') {
+            throw new Error('expected Gemini request');
+          }
+          const generation = (
+            JSON.parse(init.body) as { generationConfig: unknown }
+          ).generationConfig;
+          sent.push({ url: input, generation });
+          const body = JSON.stringify({
+            candidates: [
+              { content: { parts: [{ text: 'OK' }] }, finishReason: 'STOP' },
+            ],
+            usageMetadata: {
+              promptTokenCount: 3,
+              candidatesTokenCount: 1,
+              totalTokenCount: 4,
+            },
+          });
+          return Promise.resolve(
+            input.includes('streamGenerateContent')
+              ? new Response(`data: ${body}\n\n`, {
+                  headers: { 'content-type': 'text/event-stream' },
+                })
+              : new Response(body),
+          );
+        },
+      });
+      const context = {
+        requestId: 'req_small_flash',
+        providerModel: actualModel,
+        signal: new AbortController().signal,
+      };
+
+      await expect(
+        adapter.createChatCompletion(request, context),
+      ).resolves.toMatchObject({
+        ok: true,
+        response: { content: 'OK' },
+      });
+      const result = await adapter.streamChatCompletion(request, context);
+      if (!result.ok) throw new Error('expected Gemini stream');
+      const chunks = [];
+      for await (const chunk of result.stream) chunks.push(chunk);
+      expect(chunks[0]?.choice?.delta.content).toBe('OK');
+
+      const generation = {
+        candidateCount: 1,
+        ...(cap === undefined ? {} : { maxOutputTokens: cap }),
+        ...(minimal ? { thinkingConfig: { thinkingLevel: 'MINIMAL' } } : {}),
+      };
+      expect(sent).toEqual([
+        {
+          url: `https://provider.example/v1beta/models/${actualModel}:generateContent`,
+          generation,
+        },
+        {
+          url: `https://provider.example/v1beta/models/${actualModel}:streamGenerateContent?alt=sse`,
+          generation,
+        },
+      ]);
+    },
+  );
+
   it('translates tools and JSON Schema and normalizes function calls', async () => {
     let sentBody: Record<string, unknown> | undefined;
     const adapter = new GeminiAdapter({

@@ -26,7 +26,9 @@ interface KeyPolicyDependencies {
 }
 
 const draftTokens = 256;
-const reviewTokens = 24;
+// This cap includes the provider's reasoning, not just the one-word verdict.
+// At 24 the live Terra route sometimes reached length without a verdict.
+const reviewTokens = 64;
 const inputCeiling = 6_144;
 
 /**

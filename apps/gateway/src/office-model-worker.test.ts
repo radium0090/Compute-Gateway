@@ -175,7 +175,7 @@ describe('Office Gateway model worker', () => {
       expect(pilot.workspace().execution_mode).toBe('gateway_model');
       expect(execute).toHaveBeenCalledTimes(2);
       const requests = execute.mock.calls.map(([request]) => request);
-      expect(requests.map((request) => request.maxTokens)).toEqual([256, 24]);
+      expect(requests.map((request) => request.maxTokens)).toEqual([256, 64]);
       expect(requests.every((request) => request.tools === undefined)).toBe(
         true,
       );
@@ -212,6 +212,26 @@ describe('Office Gateway model worker', () => {
       expect(result.run).toMatchObject({ status: 'failed' });
       expect(result.run).not.toHaveProperty('draft');
       expect(result.text).not.toContain(approved);
+    } finally {
+      await pilot.close();
+    }
+  });
+
+  it('does not publish a draft when the reviewer exhausts its output budget', async () => {
+    const { leader, pilot, execute } = fixture();
+    try {
+      execute.mockResolvedValueOnce({
+        ok: true,
+        response: {
+          content: '',
+          finishReason: 'length',
+          usage: { promptTokens: 20, completionTokens: 64, totalTokens: 84 },
+        },
+      });
+      const result = await leader.message('no-verdict', '納期の返信案を作って');
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(result.run).toMatchObject({ status: 'failed' });
+      expect(result.run).not.toHaveProperty('draft');
     } finally {
       await pilot.close();
     }

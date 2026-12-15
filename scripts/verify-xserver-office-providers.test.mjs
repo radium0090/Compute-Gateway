@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { verifyOfficeProviders } from './verify-xserver-office-providers.mjs';
 
 const commit = 'a'.repeat(40);
+const image = `ghcr.io/radium0090/compute-gateway:v0.4.1@sha256:${'c'.repeat(64)}`;
 const key = 'rcg_prod_synthetic_key_not_for_external_use';
 const mappings = {
   'rax/fast': ['openai', 'gpt-5.6-terra'],
@@ -11,14 +12,16 @@ const mappings = {
   'rax/gemini': ['gemini', 'gemini-3.5-flash'],
 };
 
-function createFixture({ wrongBuild, fallback, partialTool } = {}) {
+function createFixture({ wrongBuild, wrongTag, fallback, partialTool } = {}) {
   const probes = [];
   const output = [];
+  const requests = [];
   const http = async (url, options) => {
+    requests.push(url);
     if (url.endsWith('/health/ready')) return new Response('ready');
     if (url.endsWith('/metrics')) {
       return new Response(
-        `rcg_build_info{commit="${wrongBuild ? 'b'.repeat(40) : commit}",version="v0.4.0"} 1\n`,
+        `rcg_build_info{commit="${wrongBuild ? 'b'.repeat(40) : commit}",version="${wrongTag ? 'v0.4.0' : 'v0.4.1'}"} 1\n`,
       );
     }
     assert.equal(url, 'http://127.0.0.1:18192/v1/chat/completions');
@@ -78,8 +81,10 @@ function createFixture({ wrongBuild, fallback, partialTool } = {}) {
   return {
     probes,
     output,
-    run: () =>
+    requests,
+    run: (expectedImage = image) =>
       verifyOfficeProviders({
+        image: expectedImage,
         commit,
         key,
         http,
@@ -116,6 +121,32 @@ test('a successful fallback or incomplete tool stream does not pass', async () =
 
 test('a mismatched build stops before sending any provider request', async () => {
   const fixture = createFixture({ wrongBuild: true });
-  await assert.rejects(() => fixture.run(), /does not match signed v0.4.0/u);
+  await assert.rejects(
+    () => fixture.run(),
+    /does not match the expected release tag and commit/u,
+  );
   assert.equal(fixture.probes.length, 0);
+});
+
+test('rejects the wrong tag even when the commit matches', async () => {
+  const fixture = createFixture({ wrongTag: true });
+  await assert.rejects(
+    () => fixture.run(),
+    /does not match the expected release tag and commit/u,
+  );
+  assert.equal(fixture.probes.length, 0);
+});
+
+test('rejects a mutable or foreign image ref before sending any request', async () => {
+  const fixture = createFixture();
+  for (const invalid of [
+    image.split('@')[0],
+    image.replace('radium0090', 'another-owner'),
+  ]) {
+    await assert.rejects(
+      () => fixture.run(invalid),
+      /expected an immutable XServer release image/u,
+    );
+  }
+  assert.deepEqual(fixture.requests, []);
 });
