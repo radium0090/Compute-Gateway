@@ -29,6 +29,7 @@ def profile(private):
     services = {name: {} for name in tool.DEPENDENCIES}
     services['gateway'] = {
         'image': ARGS.image,
+        'networks': {'default': None, 'gateway-egress': {'gw_priority': 1}},
         'ports': [{'target': 8080, 'published': '18194', 'host_ip': '127.0.0.1'}] if private else [],
         'environment': {
             'RCG_CONSOLE_REGISTRATION_ENABLED': 'true' if private else 'false',
@@ -42,12 +43,15 @@ def profile(private):
     }
     services['caddy'] = {
         'image': CADDY_IMAGE,
+        'networks': {'default': {'ipv4_address': '10.249.254.2'}, 'edge-egress': {'gw_priority': 1}},
         'ports': [] if private else [{'target': port, 'published': str(port), 'host_ip': ARGS.guest_ip}
                                      for port in (80, 443)],
         'environment': {'RCG_XSERVER_RELEASE_SOURCE_SHA': ARGS.source,
                         'RCG_API_HOST': ARGS.api, 'RCG_SITE_HOST': ARGS.site},
     }
-    return {'name': tool.PROJECT, 'services': services}
+    egress = {name: {'driver': 'bridge', 'driver_opts': {'com.docker.network.driver.mtu': '1400'}}
+              for name in ('gateway-egress', 'edge-egress')}
+    return {'name': tool.PROJECT, 'services': services, 'networks': {'default': {}, **egress}}
 
 
 def receipt():
@@ -86,6 +90,20 @@ class FirstPublicProfileTests(unittest.TestCase):
                 public['services']['gateway']['environment']['RCG_OFFICE_TRIAL_MODEL'] = 'wrong-model'
             with self.subTest(kind=kind), self.assertRaises(tool.Refused):
                 tool.validate_profiles(ARGS, private, public)
+
+    def test_refuses_an_egress_change_or_shared_edge_route(self):
+        private, public = profile(True), profile(False)
+        public['networks']['gateway-egress']['driver_opts']['com.docker.network.driver.mtu'] = '1500'
+        with self.assertRaisesRegex(tool.Refused, 'egress network or MTU'):
+            tool.validate_profiles(ARGS, private, public)
+        public = profile(False)
+        public['services']['caddy']['networks']['gateway-egress'] = {'gw_priority': 1}
+        with self.assertRaisesRegex(tool.Refused, 'egress network or MTU'):
+            tool.validate_profiles(ARGS, private, public)
+        public = profile(False)
+        public['services']['postgres']['networks'] = {'default': None, 'gateway-egress': None}
+        with self.assertRaisesRegex(tool.Refused, 'retained service'):
+            tool.validate_profiles(ARGS, private, public)
 
     def test_rollback_refuses_unrelated_container_before_stopping_anything(self):
         saved = {'old_caddy': 'old-caddy'}

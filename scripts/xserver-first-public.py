@@ -132,6 +132,21 @@ def compose_runner(args, release, private, signup=False):
 
 
 def validate_profiles(args, private, public):
+    def egress(profile):
+        services = profile['services']
+        for service, network in (('gateway', 'gateway-egress'), ('caddy', 'edge-egress')):
+            attachments = services[service].get('networks', {})
+            spec = profile.get('networks', {}).get(network, {})
+            if (set(attachments) != {'default', network}
+                    or attachments[network].get('gw_priority') != 1
+                    or spec.get('driver') != 'bridge'
+                    or spec.get('internal') is True
+                    or spec.get('driver_opts', {}).get('com.docker.network.driver.mtu') != '1400'):
+                raise Refused('the accepted XServer egress network or MTU changed')
+        for service in DEPENDENCIES:
+            if set(services[service].get('networks', {'default': None})) != {'default'}:
+                raise Refused('a retained service must stay on the original network')
+
     def gateway(profile, private_mode):
         services = profile['services']
         app = services['gateway']
@@ -149,6 +164,8 @@ def validate_profiles(args, private, public):
 
     gateway(private, True)
     gateway(public, False)
+    egress(private)
+    egress(public)
     if private.get('networks') != public.get('networks'):
         raise Refused('a first public stage must not change the production Compose networks')
     private_env = private['services']['gateway']['environment']

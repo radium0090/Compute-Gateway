@@ -54,6 +54,10 @@ services:
 
   gateway:
     image: ${RCG_ACCEPT_IMAGE:?set the verified immutable acceptance image}
+    networks:
+      default: {}
+      gateway-egress:
+        gw_priority: 1
     env_file: ${RCG_ACCEPT_RUNTIME_ENV:?set the private acceptance environment path}
     volumes:
       - ${RCG_ACCEPT_POLICY:?set the signed commit policy path}:/etc/rax-compute-gateway/config.yaml:ro
@@ -102,3 +106,11 @@ services:
 
 volumes:
   office-acceptance-postgres:
+
+networks:
+  # The acceptance Gateway uses the same outgoing MTU as production without
+  # recreating its database or webhook edge network.
+  gateway-egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: '1400'

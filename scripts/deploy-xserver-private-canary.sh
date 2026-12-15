@@ -60,6 +60,9 @@ compose config --no-env-resolution --format json | jq -e --arg image "$image" --
   ((.services.caddy.ports//[])|length)==0 and
   ((.services.postgres.ports//[])|length)==0 and
   ((.services.redis.ports//[])|length)==0 and
+  (.services.gateway.networks|keys)==["default","gateway-egress"] and
+  .services.gateway.networks["gateway-egress"].gw_priority==1 and
+  .networks["gateway-egress"].driver_opts["com.docker.network.driver.mtu"]=="1400" and
   .services.gateway.environment.RCG_CONSOLE_ORIGIN==$origin and
   .services.gateway.environment.RCG_CONSOLE_REGISTRATION_ENABLED=="true"
 ' >/dev/null || fail 'resolved canary configuration is not the approved private topology'

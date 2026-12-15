@@ -55,6 +55,12 @@ volumes. Never build images on the shared XServer.
   Office and production Gateway. Verify the public callback edge returns
   no Office pages, admin pages, or API responses; unsigned webhook requests
   must fail. Publish only that edge through temporary Funnel.
+- Confirm the acceptance Gateway uses the declared 1400-MTU egress bridge
+  for upstream TLS. Leave PostgreSQL, Redis, and the webhook edge on their
+  original project network. On an existing rehearsal, recreate only the
+  isolated Gateway if it predates the egress bridge; do not recreate the
+  default network or take down any other project. A successful HTTPS request
+  from the host does not verify container egress.
 - Once the callback URL is reachable, let the bot owner locally register it
   using [Telegram setWebhook](https://core.telegram.org/bots/api#setwebhook).
   Restrict updates to messages. Do not log or paste the Bot Token or the

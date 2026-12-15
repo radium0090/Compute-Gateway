@@ -132,6 +132,15 @@ The dedicated `tag:rcg-xserver-ci` must be permitted only to this VPS's
 Tailnet IPv4 address on TCP port 22. Do not re-tag the existing VPS, broaden
 other access rules, or change AI Office access to make the workflow pass.
 
+The reviewed XServer Compose profiles use separate 1400-MTU egress bridges
+for Gateway provider requests and Caddy certificate traffic. The two services
+still communicate on the original production network, where Caddy keeps its
+pinned trusted-proxy address. PostgreSQL, Redis, and telemetry keep only that
+original network. The private canary adds the Gateway route without restarting
+Caddy; Caddy joins its own egress route only when staged for public ingress.
+Do not change daemon-wide MTU settings, recreate the original network, or
+reconfigure AI Office to address container TLS timeouts.
+
 Scope the federated identity to `https://token.actions.githubusercontent.com`,
 subject `repo:radium0090/Compute-Gateway:environment:xserver-production`,
 Auth Keys Write, and only `tag:rcg-xserver-ci`. Match the workflow claim
