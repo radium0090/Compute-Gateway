@@ -40,6 +40,8 @@ function fixture(output = answer) {
       status: 'active',
       expiresAt: new Date('2099-01-01'),
       remaining: 2,
+      operationLimit: 5,
+      usedOperations: 3,
     }),
   );
   const complete = vi.fn<
@@ -131,6 +133,8 @@ describe('Office answers grounded in authorized excerpts', () => {
       status: 'active',
       expiresAt: new Date('2099-01-01'),
       remaining: 0,
+      operationLimit: 5,
+      usedOperations: 5,
     });
     expect(await service.answer(tenant, operation, question)).toEqual({
       status: 'exhausted',

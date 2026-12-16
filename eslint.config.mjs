@@ -75,6 +75,12 @@ export default tseslint.config(
     },
   },
   {
+    // The standalone importer runs directly with Node and build-only packages.
+    files: ['scripts/vendor-pixel-agents.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: { process: 'readonly', URL: 'readonly' } },
+  },
+  {
     // This operator check runs with Node alone on a restricted workstation.
     files: ['scripts/verify-xserver-office-providers{,.test}.mjs'],
     extends: [tseslint.configs.disableTypeChecked],

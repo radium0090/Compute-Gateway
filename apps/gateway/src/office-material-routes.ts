@@ -50,6 +50,7 @@ export function registerOfficeMaterialRoutes(
   ) => Promise<CustomerPrincipal | null>,
   semantic?: OfficeSemanticService,
   answers?: OfficeGroundedAnswers,
+  hostedTenant?: TenantId,
 ): void {
   app.register((scope, _options, done) => {
     // PostgreSQL errors can contain a failing row. Never log those details
@@ -121,6 +122,10 @@ export function registerOfficeMaterialRoutes(
     ) {
       const actor = await authorize(request, reply, mutation);
       if (actor === null) return undefined;
+      if (hostedTenant !== undefined && actor.tenantId !== hostedTenant) {
+        errorReply(reply, 'not_found');
+        return undefined;
+      }
       const trial = await trials.status(actor.tenantId);
       if (trial.status !== 'active' && (active || trial.status !== 'expired')) {
         errorReply(reply, 'unavailable');
@@ -154,6 +159,8 @@ export function registerOfficeMaterialRoutes(
       async (request, reply) => {
         const id = await tenant(request, reply, true, true);
         if (id === undefined) return reply;
+        if (hostedTenant !== undefined && request.body.allow_storage !== true)
+          return errorReply(reply, 'invalid');
         const result = await materials.upload(id, request.body);
         return result.status === 'saved'
           ? reply.code(201).send(result.file)

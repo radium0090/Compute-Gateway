@@ -5,6 +5,21 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-16
+
+- Separate the Office workroom and Leader chat from the Settings, Usage,
+  and Materials views. Display the actual Office allowance and expiry.
+- Render the Office with the original Pixel Agents canvas, renderer and
+  bundled art, synchronized to the RAX workspace without terminal access.
+- Add bounded, opt-in solo Leader conversation in the Console and a
+  one-room custom chat connector. Keep the existing Telegram workflow
+  unchanged. The hosted rollout enables Console conversation for one
+  explicitly approved tenant; the group connector remains disabled.
+- Support explicitly sent, single-turn text attachments in Leader
+  conversations and browser downloads of attachments, replies and drafts.
+- Add an explicit single-tenant activation path for hosted text materials
+  and semantic retrieval. Hosted materials remain off by default.
+
 ## 0.4.2 - 2026-12-16
 
 ### Changed

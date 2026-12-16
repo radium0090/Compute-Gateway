@@ -1,10 +1,14 @@
 import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { createGunzip } from 'node:zlib';
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   officeTrialPlanCode,
   type OfficeTrialBindingRepository,
+  type TenantId,
 } from '@rax-digital/domain';
 
 import {
@@ -128,7 +132,11 @@ export interface CustomerRouteDependencies {
   readonly registrationEnabled: boolean;
   readonly office?: OfficePilot;
   readonly officeTrial?: OfficeTrialWorkspaces;
+  readonly officeConversation?: import('@rax-digital/application').OfficeConversation;
+  readonly officeConversationTenant?: TenantId;
+  readonly officeGroupConnector?: import('./office-conversation-routes.js').OfficeGroupConnector;
   readonly officeMaterials?: OfficeMaterialsService;
+  readonly officeHostedMaterialsTenant?: TenantId;
   readonly officeSemantic?: OfficeSemanticService;
   readonly officeAnswers?: OfficeGroundedAnswers;
   readonly officeTrialBindings?: OfficeTrialBindingRepository;
@@ -405,6 +413,49 @@ export async function registerCustomerRoutes(
     app.get('/console/office.js', async (_request, reply) =>
       reply.type('text/javascript; charset=utf-8').send(officeJs),
     );
+    const officeFilesJs = await readFile(
+      new URL('../public/console/office-files.js', import.meta.url),
+      'utf8',
+    );
+    app.get('/console/office-files.js', async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(officeFilesJs),
+    );
+    const officePixelJs = await readFile(
+      new URL('../public/console/office-pixel.js', import.meta.url),
+      'utf8',
+    );
+    app.get('/console/office-pixel.js', async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(officePixelJs),
+    );
+    const pixelRoot = new URL(
+      '../public/console/pixel-agents/',
+      import.meta.url,
+    );
+    app.get('/console/pixel-agents/engine.js', async (_request, reply) =>
+      reply
+        .type('text/javascript; charset=utf-8')
+        .send(createReadStream(new URL('engine.js', pixelRoot))),
+    );
+    app.get('/console/pixel-agents/assets.json', async (request, reply) => {
+      const packed = await readFile(new URL('assets.json.gz', pixelRoot));
+      reply.type('application/json').header('vary', 'Accept-Encoding');
+      if (
+        request.headers['accept-encoding']?.split(',').some((coding) => {
+          const [name, quality] = coding.trim().split(';');
+          return (
+            name?.trim().toLowerCase() === 'gzip' &&
+            (quality === undefined || Number(quality.trim().slice(2)) > 0)
+          );
+        })
+      )
+        return reply.header('content-encoding', 'gzip').send(packed);
+      return reply.send(Readable.from([packed]).pipe(createGunzip()));
+    });
+    app.get('/console/pixel-agents/license', async (_request, reply) =>
+      reply
+        .type('text/plain; charset=utf-8')
+        .send(createReadStream(new URL('LICENSE', pixelRoot))),
+    );
     if (dependencies.officeMaterials !== undefined) {
       const materialsJs = await readFile(
         new URL('../public/console/office-materials.js', import.meta.url),
@@ -422,12 +473,24 @@ export async function registerCustomerRoutes(
       ...(dependencies.officeMaterials === undefined
         ? {}
         : { materials: dependencies.officeMaterials }),
+      ...(dependencies.officeHostedMaterialsTenant === undefined
+        ? {}
+        : { hostedMaterialsTenant: dependencies.officeHostedMaterialsTenant }),
       ...(dependencies.officeSemantic === undefined
         ? {}
         : { semantic: dependencies.officeSemantic }),
       ...(dependencies.officeAnswers === undefined
         ? {}
         : { answers: dependencies.officeAnswers }),
+      ...(dependencies.officeConversation === undefined
+        ? {}
+        : { conversation: dependencies.officeConversation }),
+      ...(dependencies.officeConversationTenant === undefined
+        ? {}
+        : { conversationTenant: dependencies.officeConversationTenant }),
+      ...(dependencies.officeGroupConnector === undefined
+        ? {}
+        : { connector: dependencies.officeGroupConnector }),
       ...(dependencies.officeTrialBindings === undefined
         ? {}
         : { bindings: dependencies.officeTrialBindings }),

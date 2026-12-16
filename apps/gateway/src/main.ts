@@ -9,6 +9,7 @@ import {
   CustomerConsoleService,
   DemoClaimService,
   ListModelsService,
+  OfficeConversation,
   OfficeMaterialsService,
   OfficePilot,
   OfficeGroundedAnswers,
@@ -504,6 +505,18 @@ export async function runGateway(
           trialModel === undefined
             ? undefined
             : (tenant: TenantId) => createOfficeModelWorker(trialModel(tenant));
+        const officeConversation =
+          config.officeConversationEnabled &&
+          trialService !== undefined &&
+          trialModel !== undefined
+            ? new OfficeConversation(trialService, (tenant, messages, signal) =>
+                createOfficeBoundedCompletion(trialModel(tenant))(
+                  messages,
+                  256,
+                  signal,
+                ),
+              )
+            : undefined;
         const officeAnswers =
           config.officeGroundedAnswersEnabled &&
           officeSemantic !== undefined &&
@@ -563,8 +576,31 @@ export async function runGateway(
                 ),
               }
             : {}),
+          ...(config.officeHostedMaterialsTenantId === undefined
+            ? {}
+            : {
+                officeHostedMaterialsTenant: tenantId(
+                  config.officeHostedMaterialsTenantId,
+                ),
+              }),
           ...(officeSemantic === undefined ? {} : { officeSemantic }),
           ...(officeAnswers === undefined ? {} : { officeAnswers }),
+          ...(officeConversation === undefined ? {} : { officeConversation }),
+          ...(config.officeConversationTenantId === undefined
+            ? {}
+            : {
+                officeConversationTenant: tenantId(
+                  config.officeConversationTenantId,
+                ),
+              }),
+          ...(config.officeGroupConnector === undefined
+            ? {}
+            : {
+                officeGroupConnector: {
+                  ...config.officeGroupConnector,
+                  tenantId: tenantId(config.officeGroupConnector.tenantId),
+                },
+              }),
           ...(trialStore !== undefined && trialService !== undefined
             ? {
                 officeTrial: new OfficeTrialWorkspaces(

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import {
   officeActions,
+  officeChatAttachmentLimits,
   officeFixtureIds,
   OfficeLeader,
   type CustomerPrincipal,
@@ -9,12 +10,20 @@ import {
   type OfficeFixtureId,
   type OfficeMaterialsService,
   type OfficeGroundedAnswers,
+  type OfficeConversation,
   type OfficeSemanticService,
   type OfficePilot,
 } from '@rax-digital/application';
-import type { OfficeTrialBindingRepository } from '@rax-digital/domain';
+import type {
+  OfficeTrialBindingRepository,
+  TenantId,
+} from '@rax-digital/domain';
 
 import { OfficeTelegram } from './office-telegram.js';
+import {
+  registerOfficeConversationRoutes,
+  type OfficeGroupConnector,
+} from './office-conversation-routes.js';
 import { registerOfficeMaterialRoutes } from './office-material-routes.js';
 import { OfficeTrialTelegram } from './office-trial-telegram.js';
 import type { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
@@ -99,8 +108,12 @@ export function registerOfficeRoutes(
     readonly pilot?: OfficePilot;
     readonly trials?: OfficeTrialWorkspaces;
     readonly materials?: OfficeMaterialsService;
+    readonly hostedMaterialsTenant?: TenantId;
     readonly semantic?: OfficeSemanticService;
     readonly answers?: OfficeGroundedAnswers;
+    readonly conversation?: OfficeConversation;
+    readonly conversationTenant?: TenantId;
+    readonly connector?: OfficeGroupConnector;
     readonly bindings?: OfficeTrialBindingRepository;
     readonly origin: string;
     readonly telegram?: {
@@ -115,6 +128,9 @@ export function registerOfficeRoutes(
   },
 ): void {
   const { pilot, trials, authorize } = dependencies;
+  const conversationAvailable = (tenant: TenantId) =>
+    dependencies.conversationTenant === undefined ||
+    dependencies.conversationTenant === tenant;
   const legacy =
     pilot === undefined
       ? undefined
@@ -181,6 +197,19 @@ export function registerOfficeRoutes(
   }
 
   if (trials !== undefined) {
+    if (dependencies.conversation !== undefined)
+      registerOfficeConversationRoutes(
+        app,
+        dependencies.conversation,
+        async (request, reply, mutation) => {
+          const actor = await authorize(request, reply, mutation);
+          if (actor === null || conversationAvailable(actor.tenantId))
+            return actor;
+          reply.code(404).send({ error: { code: 'unavailable' } });
+          return null;
+        },
+        dependencies.connector,
+      );
     if (dependencies.materials !== undefined)
       registerOfficeMaterialRoutes(
         app,
@@ -189,6 +218,7 @@ export function registerOfficeRoutes(
         authorize,
         dependencies.semantic,
         dependencies.answers,
+        dependencies.hostedMaterialsTenant,
       );
     app.get(`${base}/trial`, { config }, async (request, reply) => {
       const actor = await authorize(request, reply, false);
@@ -196,9 +226,16 @@ export function registerOfficeRoutes(
       return {
         ...(await trials.status(actor.tenantId)),
         telegram: (await trialTelegram?.status(actor.tenantId)) ?? 'disabled',
-        ...(dependencies.materials === undefined
+        ...(dependencies.materials === undefined ||
+        (dependencies.hostedMaterialsTenant !== undefined &&
+          actor.tenantId !== dependencies.hostedMaterialsTenant)
           ? {}
-          : { materials_enabled: true }),
+          : {
+              materials_enabled: true,
+              ...(dependencies.hostedMaterialsTenant === undefined
+                ? {}
+                : { materials_hosted: true }),
+            }),
       };
     });
     app.post(`${base}/trial`, { config }, async (request, reply) => {
@@ -225,6 +262,18 @@ export function registerOfficeRoutes(
       ...snapshot,
       remaining:
         'trial' in workspace ? workspace.trial.remaining : snapshot.remaining,
+      ...('trial' in workspace ? { usage: workspace.trial } : {}),
+      ...(dependencies.conversation === undefined ||
+      !('tenant' in workspace) ||
+      !conversationAvailable(workspace.tenant)
+        ? {}
+        : {
+            conversation_enabled: true,
+            conversation_attachment: officeChatAttachmentLimits,
+            conversation_active: dependencies.conversation.isActive(
+              workspace.tenant,
+            ),
+          }),
       telegram:
         trialTelegram !== undefined && 'tenant' in workspace
           ? await trialTelegram.status(workspace.tenant)

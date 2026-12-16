@@ -116,6 +116,8 @@ describe('Office Gateway model worker', () => {
                   status: 'active',
                   expiresAt: new Date('2027-01-01'),
                   remaining: 0,
+                  operationLimit: 5,
+                  usedOperations: 5,
                 }
               : { status: 'eligible' },
           ),

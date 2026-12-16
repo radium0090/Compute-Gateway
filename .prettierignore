@@ -7,3 +7,4 @@ README.md
 docs
 openapi/compute-gateway.openapi.yaml
 deploy/helm/rax-compute-gateway/templates
+apps/gateway/public/console/pixel-agents/engine.js

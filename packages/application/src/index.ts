@@ -62,3 +62,8 @@ export {
   OfficeSemanticService,
 } from './office-semantic.js';
 export { OfficeGroundedAnswers } from './office-grounded-answer.js';
+export {
+  OfficeConversation,
+  officeChatAttachmentLimits,
+  type OfficeChatAttachment,
+} from './office-conversation.js';

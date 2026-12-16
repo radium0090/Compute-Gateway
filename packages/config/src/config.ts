@@ -17,6 +17,18 @@ const LogLevelSchema = Type.Union([
   Type.Literal('error'),
 ]);
 
+const OfficeGroupConnectorSchema = Type.Object(
+  {
+    tenantId: Type.String({
+      pattern:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    }),
+    roomId: Type.String({ pattern: '^[A-Za-z0-9:_-]{1,128}$' }),
+    keyHash: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+  },
+  { additionalProperties: false },
+);
+
 export const RuntimeConfigSchema = Type.Object(
   {
     environment: EnvironmentSchema,
@@ -59,7 +71,15 @@ export const RuntimeConfigSchema = Type.Object(
     ),
     consoleResendApiKey: Type.Optional(Type.String({ minLength: 1 })),
     officeTrialEnabled: Type.Boolean(),
+    officeConversationEnabled: Type.Boolean(),
+    officeConversationTenantId: Type.Optional(
+      OfficeGroupConnectorSchema.properties.tenantId,
+    ),
+    officeGroupConnector: Type.Optional(OfficeGroupConnectorSchema),
     officeMaterialsEnabled: Type.Boolean(),
+    officeHostedMaterialsTenantId: Type.Optional(
+      OfficeGroupConnectorSchema.properties.tenantId,
+    ),
     officeSemanticEnabled: Type.Boolean(),
     officeGroundedAnswersEnabled: Type.Boolean(),
     officeEmbeddingUrl: Type.Optional(
@@ -164,7 +184,12 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   consoleResendApiKey: 'RCG_CONSOLE_RESEND_API_KEY',
   officePilotTenantId: 'RCG_OFFICE_PILOT_TENANT_ID',
   officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
+  officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
+  officeConversationTenantId: 'RCG_OFFICE_CONVERSATION_TENANT_ID',
+  officeGroupConnector:
+    'RCG_OFFICE_GROUP_TENANT_ID / RCG_OFFICE_GROUP_ROOM_ID / RCG_OFFICE_GROUP_KEY_SHA256',
   officeMaterialsEnabled: 'RCG_OFFICE_MATERIALS_ENABLED',
+  officeHostedMaterialsTenantId: 'RCG_OFFICE_HOSTED_MATERIALS_TENANT_ID',
   officeSemanticEnabled: 'RCG_OFFICE_SEMANTIC_ENABLED',
   officeGroundedAnswersEnabled: 'RCG_OFFICE_GROUNDED_ANSWERS_ENABLED',
   officeEmbeddingUrl: 'RCG_OFFICE_EMBEDDING_URL',
@@ -362,10 +387,36 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       ? {}
       : { consoleResendApiKey: source.RCG_CONSOLE_RESEND_API_KEY }),
     officeTrialEnabled: parseBoolean(source.RCG_OFFICE_TRIAL_ENABLED, false),
+    officeConversationEnabled: parseBoolean(
+      source.RCG_OFFICE_CONVERSATION_ENABLED,
+      false,
+    ),
+    ...(source.RCG_OFFICE_CONVERSATION_TENANT_ID === undefined
+      ? {}
+      : {
+          officeConversationTenantId: source.RCG_OFFICE_CONVERSATION_TENANT_ID,
+        }),
+    ...(source.RCG_OFFICE_GROUP_TENANT_ID === undefined &&
+    source.RCG_OFFICE_GROUP_ROOM_ID === undefined &&
+    source.RCG_OFFICE_GROUP_KEY_SHA256 === undefined
+      ? {}
+      : {
+          officeGroupConnector: {
+            tenantId: source.RCG_OFFICE_GROUP_TENANT_ID,
+            roomId: source.RCG_OFFICE_GROUP_ROOM_ID,
+            keyHash: source.RCG_OFFICE_GROUP_KEY_SHA256,
+          },
+        }),
     officeMaterialsEnabled: parseBoolean(
       source.RCG_OFFICE_MATERIALS_ENABLED,
       false,
     ),
+    ...(source.RCG_OFFICE_HOSTED_MATERIALS_TENANT_ID === undefined
+      ? {}
+      : {
+          officeHostedMaterialsTenantId:
+            source.RCG_OFFICE_HOSTED_MATERIALS_TENANT_ID,
+        }),
     officeSemanticEnabled,
     officeGroundedAnswersEnabled: parseBoolean(
       source.RCG_OFFICE_GROUNDED_ANSWERS_ENABLED,
@@ -598,13 +649,60 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     issues.push('RCG_OFFICE_TRIAL_MODEL requires RCG_OFFICE_TRIAL_ENABLED');
   }
   if (
-    candidate.officeMaterialsEnabled &&
-    (!candidate.officeTrialEnabled ||
-      (candidate.environment !== 'development' &&
-        candidate.environment !== 'test'))
+    candidate.officeConversationEnabled &&
+    (!candidate.officeTrialEnabled || candidate.officeTrialModel === undefined)
   ) {
     issues.push(
-      'RCG_OFFICE_MATERIALS_ENABLED requires the Office trial in development or test',
+      'RCG_OFFICE_CONVERSATION_ENABLED requires an Office trial model',
+    );
+  }
+  if (
+    candidate.officeGroupConnector !== undefined &&
+    (!candidate.officeConversationEnabled ||
+      !candidate.consoleOrigin?.startsWith('https://'))
+  ) {
+    issues.push(
+      'Office group chat requires an enabled Office conversation and HTTPS Console origin',
+    );
+  }
+  if (
+    (candidate.environment === 'staging' ||
+      candidate.environment === 'production') &&
+    candidate.officeConversationEnabled &&
+    candidate.officeConversationTenantId === undefined
+  ) {
+    issues.push(
+      'Hosted Office conversation requires RCG_OFFICE_CONVERSATION_TENANT_ID',
+    );
+  }
+  if (
+    candidate.officeConversationTenantId !== undefined &&
+    candidate.officeGroupConnector !== undefined &&
+    candidate.officeGroupConnector.tenantId !==
+      candidate.officeConversationTenantId
+  ) {
+    issues.push(
+      'Office group chat tenant must match the enabled conversation tenant',
+    );
+  }
+  const hostedOffice =
+    candidate.environment === 'staging' ||
+    candidate.environment === 'production';
+  if (
+    candidate.officeMaterialsEnabled &&
+    (!candidate.officeTrialEnabled ||
+      (hostedOffice && candidate.officeHostedMaterialsTenantId === undefined))
+  ) {
+    issues.push(
+      'RCG_OFFICE_MATERIALS_ENABLED requires the Office trial and an explicit single tenant scope on hosted environments',
+    );
+  }
+  if (
+    candidate.officeHostedMaterialsTenantId !== undefined &&
+    (!hostedOffice || !candidate.officeMaterialsEnabled)
+  ) {
+    issues.push(
+      'RCG_OFFICE_HOSTED_MATERIALS_TENANT_ID requires hosted Office materials',
     );
   }
   if (candidate.officeSemanticEnabled) {
@@ -625,13 +723,25 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       candidate.officeEmbeddingDimensions === undefined
     ) {
       issues.push(
-        'RCG_OFFICE_SEMANTIC_ENABLED requires development/test materials and a credential-free HTTPS embeddings URL, API key, model, and dimensions',
+        'RCG_OFFICE_SEMANTIC_ENABLED requires Office materials and a credential-free HTTPS embeddings URL, API key, model, and dimensions',
+      );
+    }
+    if (
+      hostedOffice &&
+      (url?.href !== defaultOfficeEmbeddings.url ||
+        candidate.officeEmbeddingModel !== defaultOfficeEmbeddings.model ||
+        candidate.officeEmbeddingDimensions !==
+          defaultOfficeEmbeddings.dimensions)
+    ) {
+      issues.push(
+        'Hosted RCG_OFFICE_SEMANTIC_ENABLED requires the pinned OpenAI embeddings profile',
       );
     }
   }
   if (
     candidate.officeGroundedAnswersEnabled &&
-    (!candidate.officeSemanticEnabled ||
+    (hostedOffice ||
+      !candidate.officeSemanticEnabled ||
       candidate.officeTrialModel === undefined)
   ) {
     issues.push(

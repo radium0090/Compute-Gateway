@@ -275,6 +275,54 @@ describe('loadConfig', () => {
       loadConfig({ ...hostedTrial, RCG_OFFICE_MATERIALS_ENABLED: 'true' }),
     ).toThrow(/RCG_OFFICE_MATERIALS_ENABLED/);
     expect(hosted.consoleRegistrationEnabled).toBe(false);
+    const hostedMaterials = {
+      ...hostedTrial,
+      RCG_OFFICE_MATERIALS_ENABLED: 'true',
+      RCG_OFFICE_HOSTED_MATERIALS_TENANT_ID: invitation,
+      RCG_OFFICE_SEMANTIC_ENABLED: 'true',
+      RCG_OFFICE_EMBEDDING_API_KEY: 'fixture',
+    };
+    expect(loadConfig(hostedMaterials)).toMatchObject({
+      officeHostedMaterialsTenantId: invitation,
+      officeSemanticEnabled: true,
+      officeEmbeddingModel: 'text-embedding-3-small',
+    });
+    expect(() =>
+      loadConfig({
+        ...hostedMaterials,
+        RCG_OFFICE_EMBEDDING_DIMENSIONS: '256',
+      }),
+    ).toThrow(/pinned OpenAI embeddings profile/);
+    expect(() =>
+      loadConfig({
+        ...hostedMaterials,
+        RCG_OFFICE_GROUNDED_ANSWERS_ENABLED: 'true',
+      }),
+    ).toThrow(/RCG_OFFICE_GROUNDED_ANSWERS_ENABLED/);
+    const connector = {
+      ...hostedTrial,
+      RCG_OFFICE_CONVERSATION_ENABLED: 'true',
+      RCG_OFFICE_CONVERSATION_TENANT_ID: invitation,
+      RCG_OFFICE_GROUP_TENANT_ID: invitation,
+      RCG_OFFICE_GROUP_ROOM_ID: 'acceptance-room',
+      RCG_OFFICE_GROUP_KEY_SHA256: 'a'.repeat(64),
+    };
+    expect(loadConfig(connector).officeGroupConnector).toMatchObject({
+      tenantId: invitation,
+      roomId: 'acceptance-room',
+    });
+    expect(() =>
+      loadConfig({
+        ...connector,
+        RCG_OFFICE_CONVERSATION_TENANT_ID: undefined,
+      }),
+    ).toThrow(/RCG_OFFICE_CONVERSATION_TENANT_ID/);
+    expect(() =>
+      loadConfig({ ...connector, RCG_OFFICE_CONVERSATION_ENABLED: 'false' }),
+    ).toThrow(/Office group chat requires/);
+    expect(() =>
+      loadConfig({ ...connector, RCG_OFFICE_GROUP_KEY_SHA256: undefined }),
+    ).toThrow(/RCG_OFFICE_GROUP/);
     const semantic = {
       ...trial,
       RCG_OFFICE_MATERIALS_ENABLED: 'true',

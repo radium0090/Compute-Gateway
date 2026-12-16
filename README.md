@@ -23,19 +23,17 @@ signed multi-architecture image, Helm chart, OpenAPI contract, checksums, SBOM,
 and provenance. The documents in this repository remain normative unless an
 accepted Architecture Decision Record (ADR) supersedes them.
 
-> **Hosted-service status:** the public RAX deployment is currently paused
-> between scheduled evaluation windows to control operating costs. The hosted
-> API, operator console, and five-minute demo may therefore be unavailable.
-> To request a temporary evaluation window, [open a GitHub Issue](https://github.com/radium0090/Compute-Gateway/issues/new)
-> and wait for confirmation before trying the hosted URLs. Never include API
-> keys, provider credentials, or other secrets in an issue.
+> **Hosted-service status:** the [product site](https://gateway.rax-digital.com/)
+> and [AI Office trial registration](https://gateway.rax-digital.com/console/register?product=office)
+> are online. Office access requires email verification and operator approval;
+> Gateway API access requires a customer key. The public five-minute developer
+> demo and paid subscriptions are not open.
 
-The [hosted release plan](docs/releases/0.4.1.md) includes a product site, business
-inquiry intake, separate verified customer accounts, operator-approved private-
-beta access, self-service tenant API keys, and a low-cost XServer deployment
-profile. The planned Office trial covers predefined Japanese and Chinese
-inquiry scenarios. This candidate does not imply that public registration
-or the hosted trial is open, and automated subscription billing is not available.
+The hosted Office trial covers predefined Japanese and Chinese inquiry
+scenarios. The next Office patch introduces the original Pixel Agents workroom;
+free-form conversation and text attachments can be enrolled for a designated
+trial tenant. See the [customer Console](docs/customer-console.md) for what is
+available and what still requires activation.
 
 ## MVP capabilities
 
@@ -102,14 +100,12 @@ Hermes configuration, multi-turn examples, and framework compatibility notes.
 
 ## Choose your first run
 
-### 60-second hosted trial (available by request)
+### Developer demo (disabled by default)
 
-The hosted deployment is currently stopped between scheduled evaluation
-windows, so [api.rax-digital.com/demo](https://api.rax-digital.com/demo/) will
-not respond while the service is paused. To try it, [open a GitHub Issue](https://github.com/radium0090/Compute-Gateway/issues/new)
-requesting a temporary evaluation window. After the operator confirms that the
-service is online, open the demo, verify with GitHub, and copy the generated
-`curl`. Do not post credentials or claimed API keys in the issue.
+The five-minute API key demo is not active on the hosted deployment. For an
+evaluation, [contact RAX Digital through the product site](https://gateway.rax-digital.com/)
+or [open a GitHub Issue](https://github.com/radium0090/Compute-Gateway/issues/new).
+Never post provider credentials or customer API keys.
 
 When active, the complete public path is: claim a key, run the generated
 command, and receive a normalized model response in about 60 seconds.
@@ -220,7 +216,7 @@ first login. The console manages tenants and one-time-display API keys and
 shows bounded service/activity metadata. It never exposes provider credentials,
 password/session hashes, API-key hashes, prompts, or completions.
 
-## Hosted customer Console (next release)
+## Hosted customer Console
 
 The customer Console is separate from `/admin`. Registration creates a pending
 account and disabled tenant; it does not grant provider access. After email
@@ -229,10 +225,11 @@ tool, expiry, and key-count entitlements. An approved customer can then create,
 list, and revoke only their tenant's API keys.
 
 See [customer Console](docs/customer-console.md) and the
-[XServer bootstrap runbook](docs/runbooks/xserver-bootstrap.md). Public signup
-must remain disabled until transactional email, operator approval, password
-recovery, key revocation, provider calls, and restart persistence have passed
-on the deployed host.
+[XServer bootstrap runbook](docs/runbooks/xserver-bootstrap.md). Public
+registration is open on the RAX product site; enrolment in the bounded trial
+still requires operator approval. Self-hosted deployments should validate email
+delivery, recovery, key revocation, provider calls, and restart persistence
+before switching on their own registration.
 
 ## Documentation
 

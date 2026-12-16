@@ -18,6 +18,7 @@ import {
   apiKeyPublicId,
   customerUserId,
   tenantId,
+  type TenantId,
 } from '@rax-digital/domain';
 import { createLogger } from '@rax-digital/observability';
 
@@ -85,6 +86,7 @@ function gateway(
   materials?: OfficeMaterialsService,
   semantic?: OfficeSemanticService,
   answers?: OfficeGroundedAnswers,
+  hostedMaterialsTenant?: TenantId,
 ) {
   return buildGateway({
     config,
@@ -104,6 +106,9 @@ function gateway(
       ...(materials === undefined ? {} : { officeMaterials: materials }),
       ...(semantic === undefined ? {} : { officeSemantic: semantic }),
       ...(answers === undefined ? {} : { officeAnswers: answers }),
+      ...(hostedMaterialsTenant === undefined
+        ? {}
+        : { officeHostedMaterialsTenant: hostedMaterialsTenant }),
     },
   });
 }
@@ -466,6 +471,159 @@ describe('customer and product routes', () => {
       }
     },
   );
+
+  it('serves the licensed Pixel Agents engine and original assets without terminal endpoints', async () => {
+    const workspaces = new OfficeTrialWorkspaces(
+      new OfficeTrialService({
+        canOpen: () => Promise.resolve(false),
+        find: () => Promise.resolve(null),
+        open: () => Promise.resolve(null),
+        claim: () => Promise.resolve('unavailable'),
+      }),
+    );
+    const app = await gateway(service(), true, workspaces);
+    try {
+      const entry = await app.inject('/console/office.js');
+      expect(entry.body).toContain('id="office-pixel-map"');
+      const engine = await app.inject('/console/pixel-agents/engine.js');
+      expect(engine.statusCode).toBe(200);
+      expect(engine.headers['content-type']).toMatch(/javascript/u);
+      expect(engine.body).toContain('Copyright (c) 2026 Pablo De Lucca');
+      expect(engine.body).not.toContain('new WebSocket');
+      const assets = await app.inject({
+        url: '/console/pixel-agents/assets.json',
+        headers: { 'accept-encoding': 'identity' },
+      });
+      expect(assets.statusCode).toBe(200);
+      expect(assets.headers['content-encoding']).toBeUndefined();
+      const pack = assets.json<{
+        revision: string;
+        layout: { cols: number; rows: number; furniture: unknown[] };
+        characters: { down: unknown[] }[];
+      }>();
+      expect(pack.revision).toBe('746663cbc0a35ac7a9ed27b2e5f26f1ad5fe38bc');
+      expect(pack.layout).toMatchObject({ cols: 21, rows: 22 });
+      expect(pack.layout.furniture).toHaveLength(36);
+      expect(pack.characters[0]?.down).toHaveLength(8);
+      const compressed = await app.inject({
+        url: '/console/pixel-agents/assets.json',
+        headers: { 'accept-encoding': 'gzip, br' },
+      });
+      expect(compressed.headers['content-encoding']).toBe('gzip');
+      expect(compressed.rawPayload.byteLength).toBeLessThan(65_536);
+      expect(
+        (await app.inject('/console/pixel-agents/terminal')).statusCode,
+      ).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('scopes hosted materials before reading the repository and requires upload consent', async () => {
+    const file = '00000000-0000-4000-8000-000000000123';
+    const add = vi.fn(() => Promise.resolve('saved' as const));
+    const list = vi.fn(() => Promise.resolve([]));
+    const materials = new OfficeMaterialsService(
+      {
+        list,
+        add,
+        find: () => Promise.resolve(null),
+        match: () => Promise.resolve([]),
+        remove: () => Promise.resolve(false),
+      },
+      () => file,
+    );
+    const headers = {
+      origin,
+      cookie: `__Host-rcg_customer_session=${sessionToken}`,
+      'x-rcg-csrf-token': csrfToken,
+    };
+    const url = '/console/api/office/materials';
+    const data = { title: '案内.txt', content: '案内' };
+    const activeTrial = () =>
+      new OfficeTrialWorkspaces(
+        new OfficeTrialService({
+          canOpen: () => Promise.resolve(true),
+          find: () =>
+            Promise.resolve({
+              openedAt: new Date(0),
+              expiresAt: new Date('2099-01-01'),
+              operationLimit: 20,
+              usedOperations: 5,
+            }),
+          open: () => Promise.resolve(null),
+          claim: () => Promise.resolve('unavailable'),
+        }),
+      );
+    const allowed = await gateway(
+      service(),
+      true,
+      activeTrial(),
+      undefined,
+      materials,
+      undefined,
+      undefined,
+      actor.tenantId,
+    );
+    const denied = await gateway(
+      service(),
+      true,
+      activeTrial(),
+      undefined,
+      materials,
+      undefined,
+      undefined,
+      tenantId(file),
+    );
+    try {
+      const ownTrial = await allowed.inject({
+        url: '/console/api/office/trial',
+        headers,
+      });
+      expect(ownTrial.json()).toMatchObject({
+        materials_enabled: true,
+        materials_hosted: true,
+        operationLimit: 20,
+        usedOperations: 5,
+        remaining: 15,
+      });
+      const otherTrial = await denied.inject({
+        url: '/console/api/office/trial',
+        headers,
+      });
+      expect(otherTrial.json()).not.toHaveProperty('materials_enabled');
+      expect((await denied.inject({ url, headers })).statusCode).toBe(404);
+      expect(
+        (
+          await denied.inject({
+            url,
+            method: 'POST',
+            headers,
+            payload: { ...data, allow_storage: true },
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (await allowed.inject({ url, method: 'POST', headers, payload: data }))
+          .statusCode,
+      ).toBe(400);
+      expect(list).not.toHaveBeenCalled();
+      expect(add).not.toHaveBeenCalled();
+      expect(
+        (
+          await allowed.inject({
+            url,
+            method: 'POST',
+            headers,
+            payload: { ...data, allow_storage: true },
+          })
+        ).statusCode,
+      ).toBe(201);
+      expect(add).toHaveBeenCalledTimes(1);
+    } finally {
+      await Promise.all([allowed.close(), denied.close()]);
+    }
+  });
 
   it('requires customer authentication and CSRF, and never returns stored content in lists', async () => {
     const id = '00000000-0000-4000-8000-000000000123';
