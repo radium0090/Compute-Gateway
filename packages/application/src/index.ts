@@ -67,3 +67,8 @@ export {
   officeChatAttachmentLimits,
   type OfficeChatAttachment,
 } from './office-conversation.js';
+export {
+  type OfficePublicInformation,
+  type OfficePublicRequest,
+  type ScopedOfficePublicInformation,
+} from './office-public-information.js';

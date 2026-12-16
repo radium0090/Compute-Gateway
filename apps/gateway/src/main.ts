@@ -70,6 +70,7 @@ import {
 import { buildGateway } from './app.js';
 import { ResendCustomerMailer } from './customer-mailer.js';
 import type { ReadinessProbe } from './health.js';
+import { createOfficeInformationWorker } from './office-information-worker.js';
 import {
   createOfficeBoundedCompletion,
   createOfficeModelWorker,
@@ -509,12 +510,26 @@ export async function runGateway(
           config.officeConversationEnabled &&
           trialService !== undefined &&
           trialModel !== undefined
-            ? new OfficeConversation(trialService, (tenant, messages, signal) =>
-                createOfficeBoundedCompletion(trialModel(tenant))(
-                  messages,
-                  256,
-                  signal,
-                ),
+            ? new OfficeConversation(
+                trialService,
+                (tenant, messages, signal) =>
+                  createOfficeBoundedCompletion(trialModel(tenant))(
+                    messages,
+                    256,
+                    signal,
+                  ),
+                config.officePublicLookupEnabled
+                  ? {
+                      ...createOfficeInformationWorker(
+                        config.officePublicSearchKey,
+                      ),
+                      ...(config.officeConversationTenantId === undefined
+                        ? {}
+                        : {
+                            tenant: tenantId(config.officeConversationTenantId),
+                          }),
+                    }
+                  : undefined,
               )
             : undefined;
         const officeAnswers =

@@ -269,6 +269,10 @@ export function registerOfficeRoutes(
         ? {}
         : {
             conversation_enabled: true,
+            conversation_information:
+              dependencies.conversation.informationCapabilities(
+                workspace.tenant,
+              ),
             conversation_attachment: officeChatAttachmentLimits,
             conversation_active: dependencies.conversation.isActive(
               workspace.tenant,

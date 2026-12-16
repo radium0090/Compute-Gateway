@@ -72,6 +72,10 @@ export const RuntimeConfigSchema = Type.Object(
     consoleResendApiKey: Type.Optional(Type.String({ minLength: 1 })),
     officeTrialEnabled: Type.Boolean(),
     officeConversationEnabled: Type.Boolean(),
+    officePublicLookupEnabled: Type.Boolean(),
+    officePublicSearchKey: Type.Optional(
+      Type.String({ pattern: '^[A-Za-z0-9_-]{16,200}$' }),
+    ),
     officeConversationTenantId: Type.Optional(
       OfficeGroupConnectorSchema.properties.tenantId,
     ),
@@ -185,6 +189,8 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   officePilotTenantId: 'RCG_OFFICE_PILOT_TENANT_ID',
   officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
   officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
+  officePublicLookupEnabled: 'RCG_OFFICE_PUBLIC_LOOKUP_ENABLED',
+  officePublicSearchKey: 'RCG_OFFICE_PUBLIC_SEARCH_KEY',
   officeConversationTenantId: 'RCG_OFFICE_CONVERSATION_TENANT_ID',
   officeGroupConnector:
     'RCG_OFFICE_GROUP_TENANT_ID / RCG_OFFICE_GROUP_ROOM_ID / RCG_OFFICE_GROUP_KEY_SHA256',
@@ -391,6 +397,13 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       source.RCG_OFFICE_CONVERSATION_ENABLED,
       false,
     ),
+    officePublicLookupEnabled: parseBoolean(
+      source.RCG_OFFICE_PUBLIC_LOOKUP_ENABLED,
+      false,
+    ),
+    ...(source.RCG_OFFICE_PUBLIC_SEARCH_KEY === undefined
+      ? {}
+      : { officePublicSearchKey: source.RCG_OFFICE_PUBLIC_SEARCH_KEY }),
     ...(source.RCG_OFFICE_CONVERSATION_TENANT_ID === undefined
       ? {}
       : {

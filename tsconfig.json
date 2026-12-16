@@ -32,6 +32,7 @@
     { "path": "packages/persistence-postgres" },
     { "path": "packages/observability" },
     { "path": "sdk/typescript" },
-    { "path": "apps/gateway" }
+    { "path": "apps/gateway" },
+    { "path": "apps/office-information" }
   ]
 }

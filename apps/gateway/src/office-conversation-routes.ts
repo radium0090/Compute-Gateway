@@ -103,6 +103,7 @@ export function registerOfficeConversationRoutes(
         message: string;
         history?: ContextTurn[];
         attachment?: OfficeChatAttachment;
+        consoleLookup?: boolean;
       },
       thread?: { thread_id: string; reply_to: string },
     ) {
@@ -124,6 +125,9 @@ export function registerOfficeConversationRoutes(
             ...thread,
             text: result.text,
             operation_id: input.operationId,
+            ...(result.sources === undefined
+              ? {}
+              : { sources: result.sources }),
           });
         const status = {
           duplicate: 409,
@@ -187,6 +191,7 @@ export function registerOfficeConversationRoutes(
         if (actor === null) return reply;
         return answer(request, reply, {
           tenant: actor.tenantId,
+          consoleLookup: true,
           operationId: request.body.operation_id,
           message: request.body.message,
           ...(request.body.history === undefined
