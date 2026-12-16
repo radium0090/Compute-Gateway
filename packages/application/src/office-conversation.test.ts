@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { tenantId } from '@rax-digital/domain';
 
 import { OfficeConversation } from './office-conversation.js';
+import { planOfficePublicLookup } from './office-public-information.js';
 import type { OfficeTrialService } from './office-trial.js';
 
 const tenant = tenantId('eed40f9a-5108-421f-83f3-b2895e198de8');
@@ -45,6 +46,29 @@ function setup(
 }
 
 describe('OfficeConversation', () => {
+  it('handles repeated whitespace or punctuation without allowing accidental public search', () => {
+    expect(planOfficePublicLookup('!'.repeat(2_000), [], true)).toBeUndefined();
+    expect(
+      planOfficePublicLookup('大阪的天气预报' + '!'.repeat(1_000), [], false),
+    ).toMatchObject({
+      type: 'lookup',
+      request: { name: 'weather_forecast' },
+    });
+    expect(
+      planOfficePublicLookup(
+        '联网搜索' + '\t'.repeat(1_000) + '日本气象厅',
+        [],
+        true,
+      ),
+    ).toMatchObject({
+      type: 'lookup',
+      request: { name: 'web_search', args: { query: '日本气象厅' } },
+    });
+    expect(
+      planOfficePublicLookup('翻译一下“联网搜索 大阪”', [], true),
+    ).toBeUndefined();
+  });
+
   it('claims once and resolves a weather follow-up from a user turn, not assistant text', async () => {
     const lookup = vi.fn(() =>
       Promise.resolve({

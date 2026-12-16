@@ -40,11 +40,27 @@ interface Turn {
 }
 
 function simplified(text: string) {
-  return text
-    .normalize('NFKC')
-    .trim()
-    .replace(/[?!。！？]+$/u, '')
-    .trim();
+  const normalized = text.normalize('NFKC').trim();
+  let end = normalized.length;
+  while (end > 0 && '?!。'.includes(normalized.charAt(end - 1))) end--;
+  return normalized.slice(0, end).trimEnd();
+}
+
+function explicitPublicQuery(text: string) {
+  for (const cue of [
+    '联网搜索',
+    '搜索公开资料',
+    'ウェブで検索',
+    'search the web for',
+  ]) {
+    if (!text.toLowerCase().startsWith(cue)) continue;
+    const rest = text.slice(cue.length);
+    const first = rest.charAt(0);
+    if (first !== ':' && first !== ' ' && first !== '\t') continue;
+    const words = rest.trimStart();
+    return (words.startsWith(':') ? words.slice(1) : words).trim();
+  }
+  return undefined;
 }
 
 function findLocation(text: string): Location | undefined {
@@ -140,10 +156,7 @@ export function planOfficePublicLookup(
 
   // Search is a separate external disclosure. Require an explicit public
   // search request, exclude attachments upstream, and never include history.
-  const query =
-    /^(?:联网搜索|搜索公开资料|ウェブで検索|search the web for)[\s:：]+(.+)$/isu
-      .exec(current)?.[1]
-      ?.trim();
+  const query = explicitPublicQuery(current);
   if (!query) return undefined;
   const language = inputLanguage(query);
   if (!allowSearch)
