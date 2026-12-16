@@ -378,8 +378,20 @@ async function validateWorkflows(): Promise<void> {
   assert(
     xserverSource.includes('scripts/verify-xserver-production.sh') &&
       xserverSource.includes('verify-xserver-production.sh staged') &&
+      xserverSource.includes(
+        'verify-xserver-production.sh "$VERIFICATION_PHASE"',
+      ) &&
+      xserverSource.includes('steps.managed_deploy.outputs.phase') &&
       xserverSource.includes('vars.XSERVER_PUBLIC_IPV4') &&
-      xserverDeploy.includes('RCG_XSERVER_PUBLIC_SIGNUP=false') &&
+      xserverDeploy.includes('public_signup=false') &&
+      xserverDeploy.includes('verification_phase=launched') &&
+      xserverDeploy.includes('RCG_XSERVER_PUBLIC_OFFICE=true') &&
+      xserverDeploy.includes(
+        'compose run --rm --no-deps -T --pull never migrate',
+      ) &&
+      xserverDeploy.includes(
+        'up --detach --no-deps --no-build --pull never --wait --wait-timeout 300 gateway caddy',
+      ) &&
       xserverVerify.includes('registration_closed') &&
       xserverSource.includes('scripts/xserver-first-public.py') &&
       xserverSource.includes('verify-xserver-production.sh launched') &&

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   CustomerConsoleService,
+  OfficeMaterialsService,
   OfficeTrialService,
 } from '@rax-digital/application';
 import { NodeCustomerSecurity } from '@rax-digital/auth';
@@ -15,6 +16,7 @@ import {
   PostgresCustomerAuditRepository,
   PostgresCustomerControlRepository,
   PostgresCustomerIdentityRepository,
+  PostgresOfficeMaterialRepository,
   PostgresOfficeTrialRepository,
   runMigrations,
 } from '@rax-digital/persistence-postgres';
@@ -82,6 +84,10 @@ describeIntegration('standard Office trial with PostgreSQL', () => {
         registrationEnabled,
         officeTrial: new OfficeTrialWorkspaces(trials),
         officeTrialBindings: storage,
+        officeMaterials: new OfficeMaterialsService(
+          new PostgresOfficeMaterialRepository(pool),
+          randomUUID,
+        ),
         officeTelegram: { username: 'RaxIntegrationBot', webhookSecret },
       },
     });
@@ -217,6 +223,79 @@ describeIntegration('standard Office trial with PostgreSQL', () => {
           ).statusCode,
         ).toBe(403);
       }
+
+      const library = `${route}/materials`;
+      const upload = (
+        headers: Record<string, string>,
+        n: number,
+        content: string,
+      ) =>
+        post(library, headers, { title: `サンプル${String(n)}.txt`, content });
+      const files = await Promise.all(
+        Array.from({ length: 26 }, (_, n) =>
+          upload(first.headers, n, '資料\n納期を確認します。'),
+        ),
+      );
+      expect(files.filter((file) => file.statusCode === 201)).toHaveLength(25);
+      expect(files.filter((file) => file.statusCode === 409)).toHaveLength(1);
+      const lookup = await post(`${library}/search`, first.headers, {
+        phrase: '納期',
+      });
+      expect(lookup.statusCode).toBe(200);
+      const { results } = lookup.json<{
+        results: { line: number; excerpt: string }[];
+      }>();
+      expect(
+        results.some(
+          ({ line, excerpt }) => line === 2 && excerpt === '納期を確認します。',
+        ),
+      ).toBe(true);
+      // The Leader's materials mode reuses this endpoint, not the run/claim path.
+      expect((await snapshot(first.headers)).json()).toMatchObject({
+        runs: [],
+        remaining: 5,
+      });
+      const item = files
+        .find((file) => file.statusCode === 201)
+        ?.json<{ id: string }>();
+      expect(item).toBeDefined();
+      const materialUrl = `${library}/${item?.id ?? ''}`;
+      expect(
+        (await app.inject({ url: materialUrl, headers: second.headers }))
+          .statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await post(`${library}/search`, second.headers, { phrase: '納期' })
+        ).json(),
+      ).toMatchObject({ results: [] });
+      expect(
+        (
+          await app.inject({
+            method: 'DELETE',
+            url: materialUrl,
+            headers: second.headers,
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await app.inject({
+            method: 'DELETE',
+            url: materialUrl,
+            headers: first.headers,
+          })
+        ).statusCode,
+      ).toBe(204);
+      expect((await upload(first.headers, 26, '新しい資料')).statusCode).toBe(
+        201,
+      );
+      const large = 'x'.repeat(2 * 1024 * 1024);
+      const bytes = await Promise.all(
+        Array.from({ length: 6 }, (_, n) => upload(second.headers, n, large)),
+      );
+      expect(bytes.filter((file) => file.statusCode === 201)).toHaveLength(5);
+      expect(bytes.filter((file) => file.statusCode === 409)).toHaveLength(1);
 
       const firstRun = randomUUID();
       const assigned = await post(`${route}/chat`, first.headers, {

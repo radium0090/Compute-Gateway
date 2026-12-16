@@ -326,7 +326,8 @@ Confirm:
   exercised in an isolated environment rather than on the public service;
 - container restart preserves PostgreSQL state and invalidates no valid keys.
 
-Only then change `RCG_CONSOLE_REGISTRATION_ENABLED=true` and redeploy.
+Open signup through the protected first-public launch transaction, not by
+editing the shared runtime file.
 
 Do not treat the VPS region, IP address, or working credentials as permission
 to offer an upstream model to a customer. Check each provider's current
@@ -336,6 +337,16 @@ being offered. For Claude, review Anthropic's
 and [Commercial Terms](https://www.anthropic.com/legal/commercial-terms)
 before enabling it for a managed customer. A provider that is not approved
 for a pilot must not appear in that pilot's fallback routes.
+
+### Update an already launched Office
+
+Use `operation=deploy` with the reviewed main commit and a new signed image
+digest. The managed rollout preserves open registration, the active Telegram
+webhook secret, and the existing HTTPS binding. It runs backward-compatible
+migrations and updates only the production Gateway and Caddy. The public
+verification uses the launched contract; an unsuccessful host rollout
+restores the previous Gateway and Caddy without reverting the database.
+Changes to Compose topology or model policy require a separate rollout plan.
 
 ## 9. Recovery baseline
 

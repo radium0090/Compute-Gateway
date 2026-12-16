@@ -7,11 +7,15 @@ import {
   type CustomerPrincipal,
   type OfficeAction,
   type OfficeFixtureId,
+  type OfficeMaterialsService,
+  type OfficeGroundedAnswers,
+  type OfficeSemanticService,
   type OfficePilot,
 } from '@rax-digital/application';
 import type { OfficeTrialBindingRepository } from '@rax-digital/domain';
 
 import { OfficeTelegram } from './office-telegram.js';
+import { registerOfficeMaterialRoutes } from './office-material-routes.js';
 import { OfficeTrialTelegram } from './office-trial-telegram.js';
 import type { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
@@ -94,6 +98,9 @@ export function registerOfficeRoutes(
   dependencies: {
     readonly pilot?: OfficePilot;
     readonly trials?: OfficeTrialWorkspaces;
+    readonly materials?: OfficeMaterialsService;
+    readonly semantic?: OfficeSemanticService;
+    readonly answers?: OfficeGroundedAnswers;
     readonly bindings?: OfficeTrialBindingRepository;
     readonly origin: string;
     readonly telegram?: {
@@ -174,12 +181,24 @@ export function registerOfficeRoutes(
   }
 
   if (trials !== undefined) {
+    if (dependencies.materials !== undefined)
+      registerOfficeMaterialRoutes(
+        app,
+        dependencies.materials,
+        trials,
+        authorize,
+        dependencies.semantic,
+        dependencies.answers,
+      );
     app.get(`${base}/trial`, { config }, async (request, reply) => {
       const actor = await authorize(request, reply, false);
       if (actor === null) return reply;
       return {
         ...(await trials.status(actor.tenantId)),
         telegram: (await trialTelegram?.status(actor.tenantId)) ?? 'disabled',
+        ...(dependencies.materials === undefined
+          ? {}
+          : { materials_enabled: true }),
       };
     });
     app.post(`${base}/trial`, { config }, async (request, reply) => {

@@ -29,6 +29,9 @@ import {
   CustomerInputError,
   type CustomerConsoleService,
   type CustomerPrincipal,
+  type OfficeMaterialsService,
+  type OfficeGroundedAnswers,
+  type OfficeSemanticService,
   type OfficePilot,
 } from '@rax-digital/application';
 
@@ -125,6 +128,9 @@ export interface CustomerRouteDependencies {
   readonly registrationEnabled: boolean;
   readonly office?: OfficePilot;
   readonly officeTrial?: OfficeTrialWorkspaces;
+  readonly officeMaterials?: OfficeMaterialsService;
+  readonly officeSemantic?: OfficeSemanticService;
+  readonly officeAnswers?: OfficeGroundedAnswers;
   readonly officeTrialBindings?: OfficeTrialBindingRepository;
   readonly officeTelegram?: {
     readonly username: string;
@@ -303,24 +309,32 @@ export async function registerCustomerRoutes(
   app.get('/', async (_request, reply) =>
     reply.type('text/html; charset=utf-8').send(siteHtml),
   );
-  app.get('/ai-office', async (_request, reply) =>
-    reply
-      .type('text/html; charset=utf-8')
-      .send(
-        dependencies.officeTrial !== undefined &&
-          dependencies.registrationEnabled
-          ? officeHtml
-              .replace(
-                '<a class="button" href="#office-preview">デモを試す</a>',
-                '<a class="button" href="/console/register?product=office">トライアルに申し込む</a><a class="button button-quiet" href="#office-preview">デモを見る</a>',
-              )
-              .replace(
-                '先行公開準備中 · このデモに登録や API キーは不要です',
-                'メール確認と承認後、7日間・合計5回までお試しいただけます。API キーは不要です。',
-              )
-          : officeHtml,
-      ),
-  );
+  app.get('/ai-office', async (_request, reply) => {
+    let page = officeHtml;
+    if (dependencies.officeTrial !== undefined) {
+      page = page.replace(
+        '<!-- office-login -->',
+        '<a class="button button-small button-quiet office-login" href="/console/login?product=office">ログイン</a>',
+      );
+      if (dependencies.registrationEnabled) {
+        page = page
+          .replace(
+            '<a class="button" href="#office-preview">デモを試す</a>',
+            '<a class="button" href="/console/register?product=office">トライアルに申し込む</a><a class="button button-quiet" href="#office-preview">デモを見る</a>',
+          )
+          .replace(
+            '先行公開準備中 · このデモに登録や API キーは不要です',
+            'メール確認と承認後、7日間・合計5回までお試しいただけます。API キーは不要です。',
+          );
+      } else {
+        page = page.replace(
+          '先行公開準備中 · このデモに登録や API キーは不要です',
+          '現在、新規申込みは停止中です。このデモは登録なしでお試しいただけます。',
+        );
+      }
+    }
+    return reply.type('text/html; charset=utf-8').send(page);
+  });
   app.get('/site/app.css', async (_request, reply) =>
     reply.type('text/css; charset=utf-8').send(siteCss),
   );
@@ -391,11 +405,29 @@ export async function registerCustomerRoutes(
     app.get('/console/office.js', async (_request, reply) =>
       reply.type('text/javascript; charset=utf-8').send(officeJs),
     );
+    if (dependencies.officeMaterials !== undefined) {
+      const materialsJs = await readFile(
+        new URL('../public/console/office-materials.js', import.meta.url),
+        'utf8',
+      );
+      app.get('/console/office-materials.js', async (_request, reply) =>
+        reply.type('text/javascript; charset=utf-8').send(materialsJs),
+      );
+    }
     registerOfficeRoutes(app, {
       ...(office === undefined ? {} : { pilot: office }),
       ...(dependencies.officeTrial === undefined
         ? {}
         : { trials: dependencies.officeTrial }),
+      ...(dependencies.officeMaterials === undefined
+        ? {}
+        : { materials: dependencies.officeMaterials }),
+      ...(dependencies.officeSemantic === undefined
+        ? {}
+        : { semantic: dependencies.officeSemantic }),
+      ...(dependencies.officeAnswers === undefined
+        ? {}
+        : { answers: dependencies.officeAnswers }),
       ...(dependencies.officeTrialBindings === undefined
         ? {}
         : { bindings: dependencies.officeTrialBindings }),

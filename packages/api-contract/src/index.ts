@@ -56,6 +56,10 @@ export {
   CustomerPasswordResetRequestSchema,
   CustomerRegistrationRequestSchema,
   CustomerTokenRequestSchema,
+  OfficeMaterialSearchSchema,
+  OfficeIndexConsentSchema,
+  OfficeGroundedAnswerSchema,
+  OfficeMaterialUploadSchema,
   type BusinessInquiryRequest,
   type CustomerApiKeyCreateRequest,
   type CustomerApiKeyPath,
@@ -64,4 +68,7 @@ export {
   type CustomerPasswordResetRequest,
   type CustomerRegistrationRequest,
   type CustomerTokenRequest,
+  type OfficeMaterialSearch,
+  type OfficeMaterialUpload,
+  type OfficeGroundedAnswerRequest,
 } from './customer.js';

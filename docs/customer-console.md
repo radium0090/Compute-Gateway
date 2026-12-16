@@ -38,6 +38,9 @@ the website preview and the hosted workflow. The development pilot supports
 basic Leader chat and optional Telegram binding with fixed Japanese and
 Chinese samples. Neither is enabled for production.
 
+See [AI Office product UX acceptance](ai-office-product-ux.md) for the next
+customer experience. It describes release criteria, not current features.
+
 ## Runtime configuration
 
 Enable the Console only when all of these values are available:

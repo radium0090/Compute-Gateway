@@ -3,6 +3,7 @@ export {
   RuntimeConfigSchema,
   describeSecretPresence,
   loadConfig,
+  readOfficeEmbeddingTarget,
   type EnvironmentSource,
   type RuntimeConfig,
 } from './config.js';

@@ -191,6 +191,7 @@ jobs:
           ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target "$remote_command"
 
       - name: Deploy and verify
+        id: managed_deploy
         if: inputs.operation == 'deploy'
         env:
           COMMIT_SHA: ${{ inputs.commit_sha }}
@@ -205,7 +206,12 @@ jobs:
             "RCG_COMMIT_SHA=%q RCG_DEPLOY_PATH=%q RCG_API_HOST=%q RCG_SITE_HOST=%q RCG_IMAGE_REF=%q RCG_IMAGE_SOURCE_SHA=%q bash %q" \
             "$COMMIT_SHA" "$XSERVER_DEPLOY_PATH" "$RCG_API_HOST" "$RCG_SITE_HOST" "$IMAGE_REF" "$SOURCE_COMMIT" \
             "${XSERVER_DEPLOY_PATH}/releases/${COMMIT_SHA}/scripts/deploy-xserver.sh"
-          ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target "$remote_command"
+          receipt="$(mktemp)"
+          trap 'rm -f -- "$receipt"' EXIT
+          ssh -F "$HOME/.ssh/xserver_config" rax-xserver-target "$remote_command" | tee "$receipt"
+          phase="$(sed -n 's/^public_verification_phase=//p' "$receipt")"
+          [[ "$phase" == staged || "$phase" == launched ]]
+          printf 'phase=%s\n' "$phase" >> "$GITHUB_OUTPUT"
 
       - name: Stage, launch, or roll back the verified production release
         if: inputs.operation == 'first-public-stage' || inputs.operation == 'first-public-rollback' || inputs.operation == 'first-public-launch' || inputs.operation == 'first-public-cancel-launch'
@@ -255,11 +261,12 @@ jobs:
       - name: Verify public product surface
         if: inputs.operation == 'deploy'
         env:
+          VERIFICATION_PHASE: ${{ steps.managed_deploy.outputs.phase }}
           RCG_API_HOST: ${{ vars.RCG_API_HOST }}
           RCG_SITE_HOST: ${{ vars.RCG_SITE_HOST }}
           RCG_XSERVER_PUBLIC_IPV4: ${{ vars.XSERVER_PUBLIC_IPV4 }}
           RCG_IMAGE_SOURCE_SHA: ${{ steps.release_provenance.outputs.source_commit }}
-        run: bash scripts/verify-xserver-production.sh staged
+        run: bash scripts/verify-xserver-production.sh "$VERIFICATION_PHASE"
 
       - name: Disconnect the ephemeral deployment node
         if: always() && contains(fromJSON('["success","failure","cancelled"]'), steps.tailnet_join.outcome)

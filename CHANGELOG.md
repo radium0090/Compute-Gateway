@@ -5,6 +5,18 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.2 - 2026-12-16
+
+### Changed
+
+- Refresh the AI Office product page and help users find their office, Leader chat,
+  and Telegram settings in the Console.
+- Include the development/test knowledge-base preview and additive database
+  migrations. Customer uploads, semantic search, and generated answers with
+  citations are not enabled on the hosted service.
+
+## 0.4.1 - 2026-12-15
+
 ### Added
 
 - Add a Japanese RAX AI Office product preview at `/ai-office`, with a

@@ -243,6 +243,14 @@ describe('loadConfig', () => {
       RCG_OFFICE_TRIAL_MODEL: 'rax/fast',
     };
     expect(loadConfig(trial).officeTrialEnabled).toBe(true);
+    expect(loadConfig(trial).officeMaterialsEnabled).toBe(false);
+    expect(
+      loadConfig({ ...trial, RCG_OFFICE_MATERIALS_ENABLED: 'true' })
+        .officeMaterialsEnabled,
+    ).toBe(true);
+    expect(() =>
+      loadConfig({ ...local, RCG_OFFICE_MATERIALS_ENABLED: 'true' }),
+    ).toThrow(/RCG_OFFICE_MATERIALS_ENABLED/);
     expect(() =>
       loadConfig({ ...trial, RCG_OFFICE_TRIAL_ENABLED: 'false' }),
     ).toThrow(/RCG_OFFICE_TRIAL_MODEL/);
@@ -263,7 +271,65 @@ describe('loadConfig', () => {
     };
     const hosted = loadConfig(hostedTrial);
     expect(hosted.officeTrialEnabled).toBe(true);
+    expect(() =>
+      loadConfig({ ...hostedTrial, RCG_OFFICE_MATERIALS_ENABLED: 'true' }),
+    ).toThrow(/RCG_OFFICE_MATERIALS_ENABLED/);
     expect(hosted.consoleRegistrationEnabled).toBe(false);
+    const semantic = {
+      ...trial,
+      RCG_OFFICE_MATERIALS_ENABLED: 'true',
+      RCG_OFFICE_SEMANTIC_ENABLED: 'true',
+      RCG_OFFICE_EMBEDDING_URL: 'https://embed.example.test/v1/embeddings',
+      RCG_OFFICE_EMBEDDING_API_KEY: 'fixture',
+      RCG_OFFICE_EMBEDDING_MODEL: 'fixture-v1',
+      RCG_OFFICE_EMBEDDING_DIMENSIONS: '2',
+    };
+    expect(loadConfig(semantic)).toMatchObject({
+      officeSemanticEnabled: true,
+      officeEmbeddingDimensions: 2,
+    });
+    const defaults = {
+      ...semantic,
+      RCG_OFFICE_EMBEDDING_URL: undefined,
+      RCG_OFFICE_EMBEDDING_MODEL: undefined,
+      RCG_OFFICE_EMBEDDING_DIMENSIONS: undefined,
+    };
+    expect(loadConfig(defaults)).toMatchObject({
+      officeEmbeddingUrl: 'https://api.openai.com/v1/embeddings',
+      officeEmbeddingModel: 'text-embedding-3-small',
+      officeEmbeddingDimensions: 1_536,
+    });
+    expect(() =>
+      loadConfig({ ...defaults, RCG_OFFICE_EMBEDDING_MODEL: 'fixture-v1' }),
+    ).toThrow(/RCG_OFFICE_SEMANTIC_ENABLED/);
+    expect(() =>
+      loadConfig({
+        ...defaults,
+        RCG_OFFICE_EMBEDDING_URL: semantic.RCG_OFFICE_EMBEDDING_URL,
+      }),
+    ).toThrow(/RCG_OFFICE_SEMANTIC_ENABLED/);
+    expect(loadConfig(semantic).officeGroundedAnswersEnabled).toBe(false);
+    expect(
+      loadConfig({ ...semantic, RCG_OFFICE_GROUNDED_ANSWERS_ENABLED: 'true' })
+        .officeGroundedAnswersEnabled,
+    ).toBe(true);
+    expect(() =>
+      loadConfig({
+        ...semantic,
+        RCG_OFFICE_SEMANTIC_ENABLED: 'false',
+        RCG_OFFICE_GROUNDED_ANSWERS_ENABLED: 'true',
+      }),
+    ).toThrow(/RCG_OFFICE_GROUNDED_ANSWERS_ENABLED/);
+    expect(() =>
+      loadConfig({
+        ...semantic,
+        RCG_OFFICE_EMBEDDING_URL:
+          'https://embed.example.test/v1/embeddings?secret=fixture',
+      }),
+    ).toThrow(/RCG_OFFICE_SEMANTIC_ENABLED/);
+    expect(() =>
+      loadConfig({ ...semantic, RCG_OFFICE_MATERIALS_ENABLED: 'false' }),
+    ).toThrow(/RCG_OFFICE_SEMANTIC_ENABLED/);
     expect(() =>
       loadConfig({
         ...hostedTrial,
