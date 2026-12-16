@@ -56,54 +56,59 @@ export async function showOffice(app, request, options = {}) {
         <button class="button secondary" id="office-trial-unlink" type="button" hidden>Telegram 連携を解除</button>
       </section>
       <div data-office-page="room" hidden>
-        <div class="office-job-summary">
-          <span id="office-job-summary-state">依頼を待っています</span>
-          <a href="#office-progress" id="office-job-jump" hidden>進捗を見る</a>
-        </div>
         <div class="office-hub">
           <section class="panel office-panel office-chat-panel" aria-labelledby="office-chat-title">
             <div class="office-chat-header">
               <span class="office-avatar" aria-hidden="true">L</span>
-              <div><h2 id="office-chat-title" tabindex="-1">リーダー</h2><p class="office-assist">あなたのオフィスの窓口</p></div>
+              <div><h2 id="office-chat-title" tabindex="-1">リーダー</h2><p class="office-assist">あなたの AI アシスタント</p></div>
+              <a class="office-room-shortcut" href="#office-room-title">オフィスを見る ↓</a>
             </div>
-            <div id="office-chat-modes" class="office-controls office-chat-modes" aria-label="リーダーに頼む内容" role="group" hidden>
-              <button class="button secondary" type="button" aria-pressed="false" data-chat-mode="conversation" hidden>会話する</button>
-              <button class="button secondary" type="button" aria-pressed="true" data-chat-mode="task">仕事を頼む</button>
-              <button class="button secondary" type="button" aria-pressed="false" data-chat-mode="material">資料について聞く</button>
-            </div>
-            <p class="office-assist" id="office-task-hint">まずは返信案を頼んでみましょう。あとから「もう少し丁寧に」と修正できます。</p>
-            <div class="office-controls office-examples" id="office-chat-examples" aria-label="メッセージの例" role="group">
-              <button class="button secondary" type="button" data-office-example="納期の返信案を作って">納期の返信例を使う</button>
-              <button class="button secondary" type="button" data-office-example="请帮我起草报价回复">見積もり返信例（中国語）</button>
-            </div>
-            <div class="office-chat-log" id="office-chat-log" role="log" aria-label="リーダーとの会話"></div>
-            <form id="office-chat" class="form">
-              <div class="office-material-mode" id="office-material-mode" hidden>
-                <label id="office-material-method" hidden>探し方
-                  <select name="lookup"><option value="keyword">キーワードで探す</option><option value="semantic">意味で探す（試験）</option><option value="answer" hidden disabled>出典付きの回答を作る（試験）</option></select>
-                </label>
-                <p class="office-assist" id="office-material-hint"></p>
-                <a href="/console/office?view=library" data-office-view="library" id="office-add-material" hidden>資料庫を開く</a>
+            <div class="office-thread" id="office-thread">
+              <div class="office-chat-empty" id="office-chat-empty">
+                <h3>今日は何をしましょうか？</h3>
+                <p class="office-assist" id="office-task-hint"></p>
+                <div class="office-controls office-examples" aria-label="メッセージの例" role="group">
+                  <button class="button secondary" type="button" data-office-example="納期の返信案を作って">納期の返信案を作る</button>
+                  <button class="button secondary" type="button" data-office-example="请帮我起草报价回复">起草中文报价回复</button>
+                </div>
               </div>
-              <label><span id="office-message-label">メッセージ</span><textarea name="message" placeholder="リーダーにメッセージを送る…" rows="2" maxlength="2000" required></textarea></label>
+              <div class="office-chat-log" id="office-chat-log" role="log" aria-label="リーダーとの会話"></div>
+              <p class="office-reply-status" id="office-reply-status" role="status" hidden>リーダーが回答を作成中…</p>
+              <section class="office-run-card" id="office-progress" tabindex="-1" aria-labelledby="progress-title" hidden>
+                <h3 id="progress-title">依頼の進捗と確認</h3>
+                <p id="office-pinned" hidden><a href="${options.onLogout ? '/console/office?product=office' : '/console/office'}">最新の依頼に戻る</a></p>
+                <p id="office-state" role="status"></p>
+                <p class="office-draft" id="office-draft" hidden></p>
+                <div class="office-controls">
+                  <button class="button secondary" id="office-draft-download" type="button" hidden>下書きをダウンロード</button>
+                  <button class="button" type="button" data-action="approve" hidden>承認する（送信なし）</button>
+                  <button class="button secondary" type="button" data-action="return" hidden>差し戻し</button>
+                  <button class="button secondary" type="button" data-action="cancel" hidden>中止</button>
+                </div>
+              </section>
+            </div>
+            <form id="office-chat" class="form office-composer">
+              <textarea name="message" aria-label="リーダーへのメッセージ" aria-describedby="office-composer-note" placeholder="リーダーにメッセージを送る…" rows="2" maxlength="2000" required></textarea>
+              <div class="office-composer-actions">
+                <button class="button secondary" id="office-attach" type="button" aria-describedby="office-attachment-info" hidden>＋ 添付</button>
+                <button class="button" type="submit">送る ↑</button>
+              </div>
               <div id="office-attachment" class="office-attachment" hidden>
                 <input id="office-attachment-file" type="file" hidden>
                 <div class="office-controls">
-                  <button class="button secondary" id="office-attach" type="button" aria-describedby="office-attachment-info">ファイルを添付</button>
                   <span id="office-attachment-name" class="office-attachment-name"></span>
                   <button class="button secondary" id="office-attachment-remove" type="button" hidden>添付を外す</button>
                 </div>
                 <p class="office-assist" id="office-attachment-info"></p>
                 <p class="office-assist" id="office-attachment-status" role="status"></p>
               </div>
-              <button class="button" type="submit">送る</button>
+              <p class="office-assist" id="office-composer-note"></p>
               <p id="office-compose-feedback" class="office-assist" role="status"></p>
             </form>
-            <a class="button secondary" id="office-review-link" href="#office-progress" hidden>下書きと承認を見る</a>
           </section>
           <div class="office-results-column">
             <section class="panel office-panel office-live-room" aria-labelledby="office-room-title">
-              <h2 id="office-room-title">あなたのオフィス</h2>
+              <h2 id="office-room-title" tabindex="-1">あなたのオフィス</h2>
               <p id="office-room-state">依頼を待っています</p>
               <div class="office-pixel-room">
                 <canvas id="office-pixel-map" aria-hidden="true" hidden></canvas>
@@ -118,18 +123,6 @@ export async function showOffice(app, request, options = {}) {
                 <li data-stage="draft"><span>下書き担当</span><small>待機中</small></li>
                 <li data-stage="review"><span>レビュー担当</span><small>待機中</small></li>
               </ol>
-            </section>
-            <section class="panel office-panel" id="office-progress" tabindex="-1" aria-labelledby="progress-title" hidden>
-              <h2 id="progress-title">依頼の結果</h2>
-              <p id="office-pinned" hidden><a href="${options.onLogout ? '/console/office?product=office' : '/console/office'}">最新の依頼に戻る</a></p>
-              <p id="office-state" role="status"></p>
-              <p class="office-draft" id="office-draft" hidden></p>
-              <div class="office-controls">
-                <button class="button secondary" id="office-draft-download" type="button" hidden>下書きをダウンロード</button>
-                <button class="button" type="button" data-action="approve" hidden>承認する（送信なし）</button>
-                <button class="button secondary" type="button" data-action="return" hidden>差し戻し</button>
-                <button class="button secondary" type="button" data-action="cancel" hidden>中止</button>
-              </div>
             </section>
           </div>
         </div>
@@ -194,17 +187,11 @@ export async function showOffice(app, request, options = {}) {
   const attachmentInfo = chat.querySelector('#office-attachment-info');
   const attachmentStatus = chat.querySelector('#office-attachment-status');
   const composeFeedback = root.querySelector('#office-compose-feedback');
-  const chatModes = root.querySelector('#office-chat-modes');
-  const modeButtons = chatModes.querySelectorAll('[data-chat-mode]');
-  const materialMode = root.querySelector('#office-material-mode');
-  const method = root.querySelector('#office-material-method');
-  const lookup = chat.elements.namedItem('lookup');
-  const generationOption = lookup.querySelector('option[value="answer"]');
-  const materialHint = root.querySelector('#office-material-hint');
-  const materialShortcut = root.querySelector('#office-add-material');
-  const messageLabel = root.querySelector('#office-message-label');
   const taskHint = root.querySelector('#office-task-hint');
-  const chatExamples = root.querySelector('#office-chat-examples');
+  const composerNote = root.querySelector('#office-composer-note');
+  const chatEmpty = root.querySelector('#office-chat-empty');
+  const thread = root.querySelector('#office-thread');
+  const replyStatus = root.querySelector('#office-reply-status');
   const examples = [...root.querySelectorAll('[data-office-example]')];
   for (const example of examples) {
     example.addEventListener('click', () => {
@@ -215,6 +202,7 @@ export async function showOffice(app, request, options = {}) {
         examples.some((entry) => entry.dataset.officeExample === current)
       )
         message.value = example.dataset.officeExample;
+      renderComposer();
       message.focus();
     });
   }
@@ -228,9 +216,6 @@ export async function showOffice(app, request, options = {}) {
   const select = form.elements.namedItem('fixture');
   const submit = form.querySelector('button');
   const progress = root.querySelector('#office-progress');
-  const reviewLink = root.querySelector('#office-review-link');
-  const jobJump = root.querySelector('#office-job-jump');
-  const jobState = root.querySelector('#office-job-summary-state');
   const feedback = root.querySelector('#office-feedback');
   const trialPanel = root.querySelector('#office-trial');
   const trialStart = root.querySelector('#office-trial-start');
@@ -247,11 +232,6 @@ export async function showOffice(app, request, options = {}) {
   let pixelScene;
   let pixelRequested = false;
   let libraryReady = false;
-  let libraryController;
-  let materialAvailability;
-  let materialRevision = 0;
-  let compose = 'task';
-  const draftMessages = { task: '', material: '', conversation: '' };
   const conversationHistory = [];
   let conversationEnabled = false;
   let attachmentLimits;
@@ -271,7 +251,7 @@ export async function showOffice(app, request, options = {}) {
   let remaining = 0;
   let pending;
   let pendingChat;
-  let pendingAnswer;
+  let lastDisplayedOperation;
   let telegramState = 'disabled';
   let mutating = false;
   let chatBusy = false;
@@ -280,7 +260,7 @@ export async function showOffice(app, request, options = {}) {
 
   function updatePixelScene() {
     pixelScene?.update({
-      solo: compose === 'conversation',
+      solo: !run,
       runState: run?.status,
       responding: chatBusy || conversationActive,
     });
@@ -322,7 +302,6 @@ export async function showOffice(app, request, options = {}) {
       else link.removeAttribute('aria-current');
       link.href = workspaceUrl(view);
     }
-    materialShortcut.href = workspaceUrl('library');
     for (const page of pages) {
       const view = page.dataset.officePage;
       page.hidden = view !== visible;
@@ -338,7 +317,7 @@ export async function showOffice(app, request, options = {}) {
     activeView = view;
     syncNavigation(true);
   }
-  for (const link of [...navLinks, materialShortcut]) {
+  for (const link of navLinks) {
     link.addEventListener('click', (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
         return;
@@ -353,72 +332,21 @@ export async function showOffice(app, request, options = {}) {
   });
 
   function renderComposer() {
-    const useMaterials = compose === 'material';
-    const useConversation = compose === 'conversation';
-    const hasFiles = Boolean(materialAvailability?.hasFiles);
-    const semanticHost = materialAvailability?.semanticHost;
-    const materialsEnabled = Boolean(materialAvailability) && !library.hidden;
-    chatModes.hidden = !materialsEnabled && !conversationEnabled;
-    for (const button of modeButtons) {
-      button.hidden =
-        (button.dataset.chatMode === 'material' && !materialsEnabled) ||
-        (button.dataset.chatMode === 'conversation' && !conversationEnabled);
-      button.disabled = mutating;
-      button.setAttribute(
-        'aria-pressed',
-        String(button.dataset.chatMode === compose),
-      );
-    }
-    taskHint.hidden = useMaterials;
-    taskHint.textContent = useConversation
-      ? '直近の会話とメッセージを回答モデルに送信し、利用枠を1回使います。'
-      : '返信案を頼んだあと、「もう少し丁寧に」などの修正を依頼できます。';
-    chatExamples.hidden = compose !== 'task';
-    materialMode.hidden = !useMaterials;
-    method.hidden = !semanticHost;
-    const canGenerate = Boolean(
-      semanticHost && materialAvailability?.generation,
-    );
-    generationOption.disabled = !canGenerate;
-    generationOption.hidden = !canGenerate;
-    materialShortcut.hidden = hasFiles;
-    lookup.disabled = mutating;
-    if (!semanticHost) lookup.value = 'keyword';
-    if (!canGenerate && lookup.value === 'answer')
-      lookup.value = semanticHost ? 'semantic' : 'keyword';
-    const generate = useMaterials && lookup.value === 'answer';
-    const byMeaning = useMaterials && lookup.value !== 'keyword';
-    materialHint.textContent = !hasFiles
-      ? 'まずは資料庫にテキスト資料を追加してください。'
-      : generate
-        ? `質問は ${semanticHost}、質問と該当する一部の資料は回答モデルにも送信されます。回答の生成は試用枠を1回使用します。`
-        : byMeaning
-          ? `質問は ${semanticHost} に送信されます。回答には資料の該当箇所を表示します。`
-          : '資料のタイトルや本文に含まれるキーワードを入力してください。外部サービスには送信しません。';
-    messageLabel.textContent = !useMaterials
-      ? 'メッセージ'
-      : byMeaning
-        ? '資料への質問'
-        : '検索キーワード';
-    if (useMaterials)
-      message.setAttribute('aria-describedby', 'office-material-hint');
-    else message.removeAttribute('aria-describedby');
-    message.maxLength = useMaterials ? 120 : 2_000;
-    message.disabled = useMaterials && !hasFiles;
+    taskHint.textContent = conversationEnabled
+      ? '質問、下書き、修正のお願いまで、そのまま話しかけてください。'
+      : 'この試用枠では下の例で下書きと修正を試せます。';
+    composerNote.textContent = conversationEnabled
+      ? '送信すると利用枠を1回使います。会話は保存されず、メールも送信されません。'
+      : 'サンプル試用 · 外部への送信はありません。';
     chatSubmit.disabled =
-      mutating ||
-      (useConversation && readingAttachment) ||
-      (useMaterials && !hasFiles);
-    chatSubmit.textContent = mutating
-      ? '処理中…'
-      : useMaterials
-        ? generate
-          ? '回答を作る'
-          : '資料から探す'
-        : useConversation && attached
-          ? '添付して送る'
-          : '送る';
-    attachmentBox.hidden = !useConversation || !attachmentLimits;
+      mutating || readingAttachment || !message.value.trim();
+    chatSubmit.textContent = chatBusy ? '回答待ち…' : '送る ↑';
+    chatEmpty.hidden = log.childElementCount > 0 || Boolean(run);
+    replyStatus.hidden = !chatBusy;
+    attachmentPick.hidden = !conversationEnabled || !attachmentLimits;
+    attachmentBox.hidden =
+      attachmentPick.hidden ||
+      (!readingAttachment && !attached && !attachmentStatus.textContent);
     attachmentPick.disabled = mutating || readingAttachment;
     attachmentRemove.disabled = mutating || readingAttachment;
     attachmentRemove.hidden = !attached;
@@ -428,6 +356,20 @@ export async function showOffice(app, request, options = {}) {
       attachmentInfo.textContent = `UTF-8 テキスト 1 件（最大 ${attachmentLimits.max_bytes / 1024} KiB）。送信すると回答モデルに渡され、資料庫には保存されません。`;
     }
   }
+
+  message.addEventListener('input', renderComposer);
+  message.addEventListener('keydown', (event) => {
+    if (
+      event.key !== 'Enter' ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      !matchMedia('(pointer: fine)').matches
+    )
+      return;
+    event.preventDefault();
+    if (!chatSubmit.disabled) chat.requestSubmit(chatSubmit);
+  });
 
   attachmentPick.addEventListener('click', () => attachmentInput.click());
   attachmentRemove.addEventListener('click', () => {
@@ -464,21 +406,6 @@ export async function showOffice(app, request, options = {}) {
   draftDownload.addEventListener('click', () => {
     if (run?.draft) downloadOfficeFile(run.draft, 'rax-office-draft.txt');
   });
-
-  for (const button of modeButtons) {
-    button.addEventListener('click', () => {
-      if (mutating || compose === button.dataset.chatMode) return;
-      draftMessages[compose] = message.value;
-      compose = button.dataset.chatMode;
-      composeFeedback.textContent = '';
-      // Never carry a draft between task and document search.
-      if (compose === 'material') lookup.value = 'keyword';
-      render();
-      message.value = draftMessages[compose];
-      if (!message.disabled) message.focus();
-    });
-  }
-  lookup.addEventListener('change', renderComposer);
 
   function showInquiry() {
     root.querySelector('#office-inquiry').textContent =
@@ -522,42 +449,30 @@ export async function showOffice(app, request, options = {}) {
         }).format(new Date(trialUsage.expiresAt))
       : '—';
     progress.hidden = !run;
-    jobJump.hidden = !run;
-    jobJump.textContent =
-      run?.status === 'awaiting_approval' ? '確認する' : '進捗を見る';
-    reviewLink.hidden = !run;
-    reviewLink.textContent = run?.draft
-      ? '下書きと承認を見る'
-      : '依頼の進捗を見る';
+    progress.dataset.state = run?.status ?? 'idle';
     root.querySelector('#office-pinned').hidden = pinnedId === null;
     const nextState = states[run?.status] ?? '依頼を待っています';
     const roomLabel =
-      (chatBusy || conversationActive) && compose === 'conversation'
-        ? 'リーダーが回答を作成中'
-        : compose === 'conversation'
-          ? '依頼を待っています'
-          : nextState;
-    root.toggleAttribute('data-solo', compose === 'conversation' || !run);
-    if (jobState.textContent !== roomLabel) jobState.textContent = roomLabel;
-    jobState.parentElement.dataset.state = run?.status ?? 'idle';
+      chatBusy || conversationActive ? 'リーダーが回答を作成中' : nextState;
+    root.toggleAttribute('data-solo', !run);
     if (roomState.textContent !== roomLabel) roomState.textContent = roomLabel;
     if (state.textContent !== nextState) state.textContent = nextState;
     draft.hidden = !run?.draft;
-    draft.textContent = run?.draft || '';
+    const draftText = run?.draft || '';
+    if (draft.textContent !== draftText) draft.textContent = draftText;
     draftDownload.hidden = !run?.draft;
     for (const stage of stages) {
       const complete = run?.stages.includes(stage.dataset.stage) ?? false;
       stage.dataset.complete = String(complete);
       const active =
         ((chatBusy || conversationActive) &&
-          compose === 'conversation' &&
           stage.dataset.stage === 'leader') ||
         (run?.status === 'drafting' && stage.dataset.stage === 'draft') ||
         (run?.status === 'reviewing' && stage.dataset.stage === 'review');
       stage.toggleAttribute('data-active', active);
       stage.querySelector('small').textContent = active
         ? '作業中'
-        : complete && compose !== 'conversation'
+        : complete
           ? '完了'
           : '待機中';
     }
@@ -593,14 +508,10 @@ export async function showOffice(app, request, options = {}) {
       telegramState = data.telegram ?? 'disabled';
       conversationActive = data.conversation_active === true;
       attachmentLimits = data.conversation_attachment;
-      if (data.conversation_enabled && !conversationEnabled) {
-        conversationEnabled = true;
-        if (pinnedId === null && !message.value.trim())
-          compose = 'conversation';
-      }
+      conversationEnabled = data.conversation_enabled === true;
       if (conversationEnabled) {
         root.querySelector('#office-mode').textContent =
-          '「会話する」の入力と直近のやり取りは回答モデルへ送信されます。会話はサーバーに保存されず、外部ツールやメール送信は実行されません。';
+          'メッセージと直近のやり取りは回答モデルへ送信されます。会話はサーバーに保存されず、外部ツールやメール送信は実行されません。';
       } else if (data.execution_mode === 'gateway_model') {
         root.querySelector('#office-mode').textContent =
           '固定サンプルのみをモデルに送信します。入力したチャット本文、外部ツール、メール送信は使用しません。';
@@ -635,13 +546,11 @@ export async function showOffice(app, request, options = {}) {
   async function mutate(path, body, options = {}) {
     if (mutating) return;
     mutating = true;
-    chatBusy =
-      path === '/chat' ||
-      path === '/conversation' ||
-      path === '/materials/semantic/answer';
+    chatBusy = path === '/chat' || path === '/conversation';
     ++version;
     clearTimeout(poll);
     render();
+    if (chatBusy) thread.scrollTop = thread.scrollHeight;
     feedback.textContent = '';
     try {
       const response = await request(`${endpoint}${path}`, {
@@ -684,78 +593,29 @@ export async function showOffice(app, request, options = {}) {
     }
     log.append(line);
     while (log.childElementCount > 16) log.firstElementChild.remove();
-    log.scrollTop = log.scrollHeight;
+    thread.scrollTop = thread.scrollHeight;
     return line;
   }
 
-  function addMaterialReply(results, semantic, generated = false) {
-    const first = results.slice(0, 3);
-    if (!first.length) {
-      addMessage(
-        'リーダー · 資料',
-        '一致する箇所が見つかりませんでした。別の言葉で探してみてください。',
-      );
-      return;
-    }
-    const reply = addMessage(
-      'リーダー · 資料',
-      generated
-        ? '資料に基づく回答（試験）です。根拠の引用と出典を確認できます。'
-        : '資料の該当箇所です。出典を開くと前後の文も確認できます。',
-    );
-    reply.dataset.lookup = semantic ? 'semantic' : 'keyword';
-    // Use text nodes for untrusted material, including link labels and excerpts.
-    const cards = document.createElement('span');
-    cards.className = 'office-citations';
-    for (const match of first) {
-      const card = document.createElement('span');
-      card.className = 'office-citation';
-      card.dataset.source = match.id;
-      const excerpt = document.createElement('span');
-      const characters = Array.from(match.excerpt);
-      excerpt.textContent =
-        characters.length <= 180
-          ? match.excerpt
-          : `${characters.slice(0, 180).join('')}…`;
-      const source = document.createElement('button');
-      source.className = 'button secondary';
-      source.type = 'button';
-      source.textContent = `${match.title} · ${match.line} 行目`;
-      source.addEventListener('click', () => {
-        goTo('library');
-        libraryController?.openCitation(match);
-      });
-      if (generated) {
-        const answer = document.createElement('strong');
-        answer.textContent = match.answer;
-        card.append(answer);
-      }
-      card.append(excerpt, source);
-      cards.append(card);
-    }
-    reply.append(cards);
-    log.scrollTop = log.scrollHeight;
+  function showOutgoing(operation, text, attachment) {
+    if (lastDisplayedOperation !== operation)
+      addMessage('あなた', text, { attachment });
+    lastDisplayedOperation = operation;
+    composeFeedback.textContent = '';
+    message.value = '';
+    // Don't summon a mobile keyboard if the user tapped Send to dismiss it.
+    if (matchMedia('(pointer: fine)').matches) message.focus();
   }
 
-  function onSourceRemoved(id, onlySemantic) {
-    materialRevision++;
-    for (const reply of log.querySelectorAll('[data-lookup]')) {
-      if (onlySemantic && reply.dataset.lookup !== 'semantic') continue;
-      const sources = reply.querySelectorAll('[data-source]');
-      for (const citation of sources) {
-        if (citation.dataset.source === id) citation.remove();
-      }
-      if (!reply.querySelector('[data-source]')) {
-        reply.remove();
-      }
-    }
+  function restoreUnanswered(text) {
+    if (!message.value) message.value = text;
   }
 
   chat.addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = message.value.trim();
     if (mutating || text === '') return;
-    if (compose === 'conversation' && conversationEnabled) {
+    if (conversationEnabled) {
       if (readingAttachment) return;
       const selection = attachmentLimits ? attached : undefined;
       if (pendingConversation?.message !== text) {
@@ -769,9 +629,9 @@ export async function showOffice(app, request, options = {}) {
           ...(selection === undefined ? {} : { attachment: selection.request }),
         };
       }
+      showOutgoing(pendingConversation.operation_id, text, selection?.file);
       await mutate('/conversation', pendingConversation, {
         onResult: (response) => {
-          addMessage('あなた', text, { attachment: selection?.file });
           addMessage('リーダー', response.text, { download: true });
           // The reply may quote the attachment. Do not add either side of
           // that turn to the context automatically sent on later messages.
@@ -782,12 +642,12 @@ export async function showOffice(app, request, options = {}) {
             );
           }
           while (conversationHistory.length > 6) conversationHistory.shift();
-          if (message.value.trim() === text) message.value = '';
           attached = undefined;
           attachmentStatus.textContent = '';
           pendingConversation = undefined;
         },
         onError: (error) => {
+          restoreUnanswered(text);
           composeFeedback.textContent =
             error.code === 'exhausted'
               ? '利用枠を使い切りました。「利用状況」で確認できます。'
@@ -801,89 +661,6 @@ export async function showOffice(app, request, options = {}) {
       });
       return;
     }
-    composeFeedback.textContent = '';
-    if (compose === 'material') {
-      if (!materialAvailability?.hasFiles || text.length > 120) return;
-      const generated = lookup.value === 'answer';
-      const semantic = lookup.value !== 'keyword';
-      if (semantic && !materialAvailability.semanticHost) return;
-      if (
-        generated &&
-        (!materialAvailability.generation ||
-          !window.confirm(
-            '質問と関連箇所を回答モデルに送信します。回答の生成を試すと試用枠を1回使用します。続けますか？',
-          ))
-      )
-        return;
-      const revision = materialRevision;
-      if (generated && pendingAnswer?.phrase !== text) {
-        pendingAnswer = {
-          phrase: text,
-          operation_id: crypto.randomUUID(),
-          allow_generation: true,
-        };
-      }
-      await mutate(
-        generated
-          ? '/materials/semantic/answer'
-          : semantic
-            ? '/materials/semantic/ask'
-            : '/materials/search',
-        generated ? pendingAnswer : { phrase: text },
-        {
-          onError: (error) => {
-            composeFeedback.textContent =
-              error.status === 403
-                ? '現在、この探し方は利用できません。資料庫で利用状況を確認してください。'
-                : '資料を検索できませんでした。時間をおいてお試しください。';
-          },
-          onResult: (response) => {
-            if (generated) pendingAnswer = undefined;
-            if (revision !== materialRevision) {
-              composeFeedback.textContent =
-                '資料が更新されました。もう一度検索してください。';
-              return;
-            }
-            addMessage('あなた · 資料', text);
-            if (response.status === 'keyword_fallback') {
-              composeFeedback.textContent = `意味検索を利用できないため、キーワードで検索しました。${generated ? '回答の生成は行わず、試用枠も使用していません。' : ''}${response.results.length ? '' : '短いキーワードでお試しください。'}`;
-              addMaterialReply(response.results, false);
-              if (!response.results.length) return;
-            } else if (!generated) addMaterialReply(response.results, semantic);
-            else if (response.status === 'answered')
-              addMaterialReply(
-                response.statements.map(({ text: answer, source }) => ({
-                  ...source,
-                  answer,
-                })),
-                true,
-                true,
-              );
-            else {
-              const status = {
-                insufficient:
-                  'この資料だけでは答えられません。別の聞き方か、資料を追加してお試しください。',
-                unsupported:
-                  '出典を確認できる回答を作れませんでした。「意味で探す」に切り替えると原文を確認できます。',
-                exhausted:
-                  '回答を作るための試用枠が残っていません。資料の検索は引き続き使えます。',
-                duplicate:
-                  'この回答の生成はすでに処理されました。重複するリクエストは実行しません。',
-                revoked: '資料の状態が変わったため、回答を表示しませんでした。',
-              };
-              addMessage(
-                'リーダー · 資料',
-                Object.hasOwn(status, response.status)
-                  ? status[response.status]
-                  : '現在は回答を作れません。',
-              );
-            }
-            if (message.value.trim() === text) message.value = '';
-          },
-        },
-      );
-      return;
-    }
     if (
       !pendingChat ||
       pendingChat.message !== text ||
@@ -895,14 +672,18 @@ export async function showOffice(app, request, options = {}) {
         ...(pinnedId === null ? {} : { run_id: pinnedId }),
       };
     }
+    showOutgoing(pendingChat.operation_id, text);
     await mutate('/chat', pendingChat, {
       onResult: (response) => {
-        addMessage('あなた', text);
         addMessage('リーダー', response.text, { download: true });
-        if (message.value.trim() === text) message.value = '';
         if (response.run && pinnedId !== null && response.run.id !== pinnedId)
           showLatest();
         pendingChat = undefined;
+      },
+      onError: () => {
+        restoreUnanswered(text);
+        composeFeedback.textContent =
+          '回答を受け取れませんでした。時間をおいてお試しください。';
       },
     });
   });
@@ -963,16 +744,8 @@ export async function showOffice(app, request, options = {}) {
           .then(({ showMaterials }) =>
             showMaterials(library, request, trial.status === 'active', {
               hosted: trial.materials_hosted === true,
-              onAvailability: (availability) => {
-                materialAvailability = availability;
-                renderComposer();
-              },
-              onSourceRemoved,
             }),
           )
-          .then((controller) => {
-            libraryController = controller;
-          })
           .catch(() => {
             library.querySelector('[role="status"]').textContent =
               '資料庫を開けませんでした。ページを再読み込みしてください。';
@@ -1014,12 +787,6 @@ export async function showOffice(app, request, options = {}) {
     await mutate('/telegram/link', undefined, { method: 'DELETE' });
     await openWorkspace();
   });
-  for (const link of [reviewLink, jobJump]) {
-    link.addEventListener('click', () =>
-      progress.focus({ preventScroll: true }),
-    );
-  }
-
   select.addEventListener('change', showInquiry);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();

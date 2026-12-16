@@ -587,6 +587,7 @@ html[data-product='office'] .logo {
 .office-workspace
   :is(
     #office-chat-title,
+    #office-room-title,
     #office-progress,
     #office-telegram,
     #office-materials,
@@ -607,41 +608,9 @@ html[data-product='office'] .logo {
   font-size: 0.85rem;
 }
 
-.office-job-summary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  padding: 10px 14px;
-  margin-bottom: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #111729;
-  font-size: 0.85rem;
-}
-
-.office-job-summary[data-state='awaiting_approval'] {
-  border-color: #9c86d7;
-  background: #261e41;
-}
-
-.office-job-summary a {
-  color: var(--cyan);
-  text-underline-offset: 3px;
-}
-
-.office-budget {
-  margin: 0 0 0 auto;
-  color: var(--muted);
-}
-
 .office-assist {
   color: var(--muted);
   font-size: 0.9rem;
-}
-
-#office-review-link {
-  margin-top: 12px;
 }
 
 .office-panel {
@@ -655,7 +624,7 @@ html[data-product='office'] .logo {
 
 .office-hub {
   display: grid;
-  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   align-items: start;
   gap: 16px;
 }
@@ -666,7 +635,6 @@ html[data-product='office'] .logo {
 }
 
 .office-results-column {
-  grid-area: 1 / 1;
   min-width: 0;
 }
 
@@ -723,7 +691,8 @@ html[data-product='office'] .logo {
   color: var(--muted);
 }
 
-.office-chat-shortcut {
+.office-chat-shortcut,
+.office-room-shortcut {
   display: none;
 }
 
@@ -739,9 +708,7 @@ html[data-product='office'] .logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 14px;
-  margin-bottom: 14px;
+  padding-bottom: 12px;
 }
 
 .office-chat-header h2,
@@ -843,42 +810,90 @@ html[data-product='office'] .logo {
   font-size: 0.82rem;
 }
 
-.office-chat-modes {
-  margin: 0 0 14px;
-}
-
-.office-chat-modes > button {
-  min-height: 44px;
-}
-
-.office-chat-modes > button[aria-pressed='true'] {
-  border-color: var(--cyan);
-  background: #28345c;
-  color: var(--text);
-}
-
-.office-chat-modes[hidden],
-.office-examples[hidden],
-.office-material-mode [hidden],
 #office-compose-feedback:empty {
   display: none;
 }
 
-.office-material-mode {
+.office-thread {
+  min-height: 13rem;
+  max-height: max(16rem, 50vh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 4px 4px 12px;
+}
+
+.office-chat-empty {
+  margin: 0 auto;
+  padding: clamp(22px, 6vh, 56px) 4px 12px;
+  text-align: center;
+}
+
+.office-chat-empty h3 {
+  margin: 0;
+}
+.office-chat-empty .office-examples {
+  justify-content: center;
+}
+
+.office-workspace .office-chat-panel .office-composer {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #73669c;
+  border-radius: 16px;
+  background: #191f34;
+  gap: 6px;
+}
+
+.office-workspace .office-composer textarea {
+  min-height: 3.25rem;
+  max-height: 12rem;
+  padding: 8px;
+  border-color: transparent;
+  background: transparent;
+  resize: vertical;
+}
+
+.office-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.office-composer-actions > button {
+  min-height: 44px;
+}
+.office-composer-actions > #office-attach {
+  margin-right: auto;
+}
+.office-composer p {
+  margin: 0 4px;
+}
+#office-composer-note {
+  font-size: 0.76rem;
+}
+
+.office-run-card {
+  margin-top: 16px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #171f35;
+  border: 1px solid #73669c;
+  border-radius: 12px;
+  background: #1b2138;
 }
 
-.office-material-mode p {
-  margin-block: 6px;
-  overflow-wrap: anywhere;
+.office-run-card :is(h3, p) {
+  margin-block: 0 8px;
+}
+.office-reply-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+#office-compose-feedback {
+  color: #f6c7ff;
 }
 
-.office-material-mode a {
-  color: var(--cyan);
-  text-underline-offset: 3px;
+.office-run-card[data-state='awaiting_approval'] {
+  border-color: #bba9fb;
 }
 
 .office-attachment {
@@ -916,17 +931,14 @@ html[data-product='office'] .logo {
 
 .office-chat-log:not(:empty) {
   display: grid;
-  gap: 8px;
-  max-height: min(28rem, 46vh);
-  margin-block: 12px;
-  overflow-y: auto;
+  gap: 18px;
+  padding-block: 8px;
 }
 
 .office-chat-log p {
   margin: 0;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 14px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -938,39 +950,14 @@ html[data-product='office'] .logo {
 }
 
 .office-chat-log [data-author='leader'] {
-  justify-self: start;
-  max-width: min(96%, 64ch);
-  background: #18243e;
+  width: 100%;
+  padding-inline: 3px;
 }
 
 .office-chat-log strong {
   display: block;
   margin-bottom: 6px;
   color: var(--cyan);
-}
-
-.office-citations {
-  display: grid;
-  margin-top: 10px;
-  gap: 8px;
-}
-
-.office-citation {
-  display: grid;
-  gap: 6px;
-  padding: 8px;
-  border-left: 2px solid #8b98e3;
-  border-radius: 4px;
-  background: var(--panel2);
-}
-
-.office-citation button {
-  min-height: 44px;
-  justify-self: start;
-  max-width: 100%;
-  color: var(--cyan);
-  text-align: left;
-  overflow-wrap: anywhere;
 }
 
 .office-panel textarea {
@@ -1104,14 +1091,16 @@ html[data-product='office'] .logo {
     grid-template-columns: 1fr;
   }
 
-  .office-results-column {
-    grid-area: 1 / 1;
-  }
-
-  .office-chat-shortcut {
+  .office-chat-shortcut,
+  .office-room-shortcut {
     display: inline-flex;
     align-items: center;
     min-height: 32px;
     color: var(--cyan);
+  }
+
+  .office-room-shortcut {
+    margin-left: auto;
+    font-size: 0.8rem;
   }
 }

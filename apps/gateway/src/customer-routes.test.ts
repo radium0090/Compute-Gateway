@@ -472,7 +472,7 @@ describe('customer and product routes', () => {
     },
   );
 
-  it('serves the licensed Pixel Agents engine and original assets without terminal endpoints', async () => {
+  it('serves a single Leader composer alongside licensed Pixel Agents assets, without terminal endpoints', async () => {
     const workspaces = new OfficeTrialWorkspaces(
       new OfficeTrialService({
         canOpen: () => Promise.resolve(false),
@@ -485,6 +485,9 @@ describe('customer and product routes', () => {
     try {
       const entry = await app.inject('/console/office.js');
       expect(entry.body).toContain('id="office-pixel-map"');
+      expect(entry.body.match(/<textarea name="message"/gu)).toHaveLength(1);
+      expect(entry.body).not.toContain('data-chat-mode');
+      expect(entry.body).toContain('data-action="approve"');
       const engine = await app.inject('/console/pixel-agents/engine.js');
       expect(engine.statusCode).toBe(200);
       expect(engine.headers['content-type']).toMatch(/javascript/u);
