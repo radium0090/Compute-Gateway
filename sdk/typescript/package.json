@@ -1,6 +1,6 @@
 {
   "name": "@rax-digital/compute-gateway-sdk",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Thin TypeScript client for the RAX Compute Gateway API",
   "license": "Apache-2.0",
   "type": "module",
