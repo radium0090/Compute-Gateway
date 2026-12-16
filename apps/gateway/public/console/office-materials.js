@@ -57,7 +57,7 @@ export async function showMaterials(root, request, canUpload, options = {}) {
     <form class="form" id="materials-search">
       <div class="materials-search-actions">
         <label id="materials-mode-label" hidden>探し方
-          <select name="mode"><option value="keyword">キーワードで探す</option><option value="semantic" disabled>意味で探す（試験）</option></select>
+          <select name="mode"><option value="keyword">キーワードで探す</option><option value="semantic" disabled>意味で探す（試験）</option><option value="answer" hidden disabled>出典付きの回答を作る（試験）</option></select>
         </label>
         <label><span id="materials-phrase-label">検索キーワード</span><input name="phrase" maxlength="120" aria-describedby="materials-search-note" required></label>
         <button class="button" type="submit">検索する</button>
@@ -84,6 +84,7 @@ export async function showMaterials(root, request, canUpload, options = {}) {
   const modeLabel = root.querySelector('#materials-mode-label');
   const mode = search.elements.namedItem('mode');
   const semanticOption = mode.querySelector('option[value="semantic"]');
+  const answerOption = mode.querySelector('option[value="answer"]');
   const phraseInput = search.elements.namedItem('phrase');
   const phraseLabel = root.querySelector('#materials-phrase-label');
   const searchNote = root.querySelector('#materials-search-note');
@@ -102,6 +103,7 @@ export async function showMaterials(root, request, canUpload, options = {}) {
   let snapshot;
   let current;
   let busy = false;
+  let pendingAnswer;
 
   function setControls() {
     const full =
@@ -119,14 +121,24 @@ export async function showMaterials(root, request, canUpload, options = {}) {
     semanticOption.disabled = !semantic?.files.length;
     if (semanticOption.disabled && mode.value === 'semantic')
       mode.value = 'keyword';
+    answerOption.disabled = semanticOption.disabled || !semantic?.generation;
+    answerOption.hidden = answerOption.disabled;
+    if (answerOption.disabled && mode.value === 'answer')
+      mode.value = semanticOption.disabled ? 'keyword' : 'semantic';
     mode.disabled = busy;
-    const byMeaning = mode.value === 'semantic' && !semanticOption.disabled;
+    const byAnswer = mode.value === 'answer';
+    const byMeaning = mode.value !== 'keyword';
     phraseLabel.textContent = byMeaning ? '資料への質問' : '検索キーワード';
-    searchNote.textContent = byMeaning
-      ? `質問は ${semantic.host} に送信され、索引を有効にした資料の中から探します。`
-      : semantic
-        ? `キーワードは外部に送信されません。意味検索は索引済み ${semantic.files.length} / ${semantic.limits.files} 件（1 件 ${size(semantic.limits.bytes)} まで）。`
-        : '資料の名前と本文をキーワードで探せます。';
+    search.querySelector('button').textContent = byAnswer
+      ? '回答を作る'
+      : '検索する';
+    searchNote.textContent = byAnswer
+      ? `質問は ${semantic.host} に、質問と資料の一部は回答モデルにも送信されます。利用枠を1回使います。`
+      : byMeaning
+        ? `質問は ${semantic.host} に送信され、索引を有効にした資料の中から探します。`
+        : semantic
+          ? `キーワードは外部に送信されません。意味検索は索引済み ${semantic.files.length} / ${semantic.limits.files} 件（1 件 ${size(semantic.limits.bytes)} まで）。`
+          : '資料の名前と本文をキーワードで探せます。';
     quota.textContent = !canUpload
       ? 'トライアル終了後も、保存済み資料の閲覧・保存・削除ができます。'
       : full
@@ -219,7 +231,6 @@ export async function showMaterials(root, request, canUpload, options = {}) {
         method: 'DELETE',
         mutation: true,
       });
-      options.onSourceRemoved?.(file.id, false);
       if (current?.id === file.id) {
         current = undefined;
         preview.textContent = '';
@@ -246,7 +257,6 @@ export async function showMaterials(root, request, canUpload, options = {}) {
     await attempt(async () => {
       if (removeIndex) {
         await request(`${base}${path}`, { method: 'DELETE', mutation: true });
-        options.onSourceRemoved?.(file.id, true);
       } else await requestJSON(path, { allow_embedding: true });
       results.replaceChildren();
       results.hidden = true;
@@ -308,16 +318,6 @@ export async function showMaterials(root, request, canUpload, options = {}) {
     }
     if (entries.length === 0)
       files.append(textElement('li', '保存された資料はありません。'));
-    options.onAvailability?.({
-      hasFiles: entries.length > 0,
-      semanticHost:
-        canUpload &&
-        snapshot.semantic?.available &&
-        snapshot.semantic.files.length
-          ? snapshot.semantic.host
-          : null,
-      generation: Boolean(snapshot.semantic?.generation),
-    });
   }
 
   upload.addEventListener('submit', async (event) => {
@@ -364,17 +364,66 @@ export async function showMaterials(root, request, canUpload, options = {}) {
 
   search.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const path =
-      mode.value === 'semantic' && !semanticOption.disabled
+    if (busy || !snapshot) return;
+    const generated = mode.value === 'answer' && !answerOption.disabled;
+    const phrase = phraseInput.value.trim();
+    if (!phrase) return;
+    if (
+      generated &&
+      !window.confirm(
+        '質問と資料の一部を回答モデルに送ります。試用枠を1回使って回答を作りますか？',
+      )
+    )
+      return;
+    if (generated && pendingAnswer?.phrase !== phrase) {
+      pendingAnswer = {
+        phrase,
+        operation_id: crypto.randomUUID(),
+        allow_generation: true,
+      };
+    }
+    const path = generated
+      ? '/semantic/answer'
+      : mode.value === 'semantic' && !semanticOption.disabled
         ? '/semantic/ask'
         : '/search';
     await attempt(async () => {
-      const phrase = phraseInput.value.trim();
-      if (!phrase) return;
-      const data = await requestJSON(path, { phrase });
+      const data = await requestJSON(
+        path,
+        generated ? pendingAnswer : { phrase },
+      );
+      if (generated) pendingAnswer = undefined;
       results.replaceChildren();
-      for (const match of data.results) {
+      results.hidden = true;
+      if (
+        generated &&
+        data.status !== 'answered' &&
+        data.status !== 'keyword_fallback'
+      ) {
+        const labels = {
+          insufficient:
+            'この資料だけでは回答を作れません。別の聞き方か、資料の追加をお試しください。',
+          unsupported:
+            '出典を確認できる回答を作れませんでした。「意味で探す」で原文を確認できます。',
+          exhausted: '回答を作る試用枠がありません。検索は引き続き使えます。',
+          duplicate: 'この回答の生成はすでに処理されました。',
+          revoked: '資料の状態が変わったため、回答を表示しませんでした。',
+        };
+        feedback.textContent = Object.hasOwn(labels, data.status)
+          ? labels[data.status]
+          : '現在は回答を作れません。';
+        return;
+      }
+      const matches =
+        generated && data.status === 'answered'
+          ? data.statements.map(({ text, source }) => ({
+              ...source,
+              answer: text,
+            }))
+          : data.results;
+      for (const match of matches) {
         const item = textElement('li', `${match.title} · ${match.line} 行目`);
+        if (match.answer) item.append(textElement('p', match.answer));
         item.append(
           textElement('p', match.excerpt),
           button('出典を開く', () =>
@@ -384,13 +433,15 @@ export async function showMaterials(root, request, canUpload, options = {}) {
         results.append(item);
       }
       results.hidden = false;
-      const summary = data.results.length
-        ? `${data.results.length} 件見つかりました。`
+      const summary = matches.length
+        ? `${matches.length} 件見つかりました。`
         : '一致する資料はありません。';
       feedback.textContent =
         data.status === 'keyword_fallback'
-          ? `意味検索を利用できないため、キーワードで検索しました。${summary}${data.results.length ? '' : '短いキーワードでお試しください。'}`
-          : summary;
+          ? `キーワード検索に切り替えました。${generated ? '回答は生成せず、試用枠も使っていません。' : ''}${summary}`
+          : generated
+            ? '回答の根拠は「出典を開く」で確認できます。'
+            : summary;
     });
   });
 
@@ -399,10 +450,4 @@ export async function showMaterials(root, request, canUpload, options = {}) {
     downloadOfficeFile(current.content, current.title);
   });
   await attempt(refresh);
-  return {
-    openCitation: ({ id, line, excerpt }) => {
-      root.open = true;
-      return openFile(id, line, excerpt);
-    },
-  };
 }

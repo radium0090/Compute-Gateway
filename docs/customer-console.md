@@ -108,6 +108,13 @@ remaining Office attempts, used/total attempts, and expiry; it is not a
 paid credit wallet. See the [group chat connector](office-leader-group-api.md)
 and [Pixel Agents integration plan](office-pixel-agents-integration.md).
 
+The workroom has one conversation composer. Free-form questions, drafts, and
+follow-up edits are messages to the same Leader, not separate modes. Confirm
+structured sample tasks with the explicit buttons on their progress card;
+those controls do not send any external message. Samples are also available
+under Settings. On narrow screens, chat comes first and the pixel office is
+one link away on the same page.
+
 The Materials library is for reusable knowledge. Upload UTF-8 TXT, Markdown,
 CSV, TSV, or JSON, optionally label it with a project, then search, preview,
 download, or delete it. Keyword search stays local. Where semantic search is

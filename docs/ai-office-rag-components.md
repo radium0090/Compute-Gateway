@@ -42,13 +42,13 @@ and caps this trial to three sources, each up to 24 KiB. Keyword search stays
 available without the extension. Semantic indexing does not consume chat
 trial counters or implement paid Credits.
 
-In the Leader's chat panel, **資料について聞く** (Ask about materials) uses the
-same search endpoints and limits as the library. The default is keyword
-lookup, which sends no text to an external model. With an indexed source,
-users can explicitly select semantic lookup; the configured embedding host is
-shown before submitting. Replies are cited excerpts, do not open an Office
-task or include the task thread as context, and are not persisted or sent to
-Telegram. Opening a citation rechecks access through the material-read route.
+Material search is in **資料庫** (Materials), separate from ordinary Leader
+conversation. The default is keyword lookup, which sends no text to an
+external model. With an indexed source, users can explicitly select semantic
+lookup; the configured embedding host is shown before submitting. Cited
+excerpts do not open an Office task or include the task thread as context,
+and are not persisted or sent to Telegram. Opening a citation rechecks
+access through the material-read route.
 
 The separately enabled `RCG_OFFICE_GROUNDED_ANSWERS_ENABLED=true` mode requires
 semantic search and the bounded Office trial model. It requires explicit
