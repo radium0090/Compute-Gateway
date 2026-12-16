@@ -67,6 +67,9 @@ if [[ "$(stat -c '%a' "$runtime_environment")" != 600 ]]; then
 fi
 
 previous_release=''
+verification_phase=staged
+public_signup=false
+previous_ingress=''
 if [[ -L "${RCG_DEPLOY_PATH}/current" ]]; then
   previous_release="$(readlink -f "${RCG_DEPLOY_PATH}/current")"
 fi
@@ -80,9 +83,33 @@ if [[ -n "$running_gateway" ]]; then
     exit 1
   fi
   running_signup="$(docker inspect --format '{{range .Config.Env}}{{if eq (index (split . "=") 0) "RCG_CONSOLE_REGISTRATION_ENABLED"}}{{println .}}{{end}}{{end}}' "$running_gateway")"
-  if grep -qxF 'RCG_XSERVER_PUBLIC_SIGNUP=true' "${previous_release}/.deployment.env" ||
-     [[ -n "$running_signup" && "$running_signup" != RCG_CONSOLE_REGISTRATION_ENABLED=false ]]; then
-    echo 'This staging operation refuses to close registration on an already launched release.' >&2
+  previous_env="${previous_release}/.deployment.env"
+  if grep -qxF 'RCG_XSERVER_PUBLIC_SIGNUP=true' "$previous_env"; then
+    if [[ "$running_signup" != RCG_CONSOLE_REGISTRATION_ENABLED=true ]] ||
+       ! grep -qxF 'RCG_XSERVER_PUBLIC_OFFICE=true' "$previous_env" ||
+       [[ "$previous_release" == "$release_root" ]]; then
+      echo 'Public upgrades require a matching managed Office release and a distinct target directory.' >&2
+      exit 1
+    fi
+    previous_ingress="$(sed -n 's/^RCG_XSERVER_INGRESS_IPV4=//p' "$previous_env")"
+    if [[ ! "$previous_ingress" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo 'The existing public listener must identify a single IPv4 address.' >&2
+      exit 1
+    fi
+    # A public image/edge update does not change Compose topology or model policy.
+    for profile in docker-compose.yml deploy/xserver/compose.yaml \
+        deploy/xserver/public-office.compose.yaml \
+        deploy/compose/rax-compute-gateway.yaml deploy/compose/otel-collector.yaml; do
+      if ! cmp -s "${previous_release}/${profile}" "${release_root}/${profile}"; then
+        echo "Managed public image upgrades require an unchanged profile: ${profile}" >&2
+        exit 1
+      fi
+    done
+    verification_phase=launched
+    public_signup=true
+  elif [[ -n "$running_signup" && "$running_signup" != RCG_CONSOLE_REGISTRATION_ENABLED=false ]] ||
+       grep -qxF 'RCG_XSERVER_PUBLIC_OFFICE=true' "$previous_env"; then
+    echo 'Refusing to disable a live signup or Office configuration not recorded as launched.' >&2
     exit 1
   fi
 fi
@@ -96,8 +123,24 @@ fi
 ln -sfn "$runtime_environment" "${release_root}/.env"
 selected_image="$RCG_IMAGE_REF"
 umask 077
-printf 'RCG_IMAGE=%s\nRCG_IMAGE_SOURCE_SHA=%s\nRCG_XSERVER_PUBLIC_SIGNUP=false\n' \
-  "$selected_image" "$RCG_IMAGE_SOURCE_SHA" >"$release_environment"
+if [[ "$verification_phase" == launched ]]; then
+  previous_secret="${previous_release}/.private-canary-webhook-secret"
+  release_secret="${release_root}/.private-canary-webhook-secret"
+  if [[ ! -f "$previous_secret" || -L "$previous_secret" || -L "$release_secret" ||
+        "$(stat -c '%a:%u' "$previous_secret")" != "600:$(id -u)" ]] ||
+     ! grep -qxE '[a-f0-9]{64}' "$previous_secret"; then
+    echo 'Refusing to replace an unverified Office webhook configuration.' >&2
+    exit 1
+  fi
+  install -m 0600 "$previous_secret" "$release_secret"
+fi
+{
+  printf 'RCG_IMAGE=%s\nRCG_IMAGE_SOURCE_SHA=%s\nRCG_XSERVER_PUBLIC_SIGNUP=%s\n' \
+    "$selected_image" "$RCG_IMAGE_SOURCE_SHA" "$public_signup"
+  if [[ "$verification_phase" == launched ]]; then
+    printf 'RCG_XSERVER_PUBLIC_OFFICE=true\nRCG_XSERVER_INGRESS_IPV4=%s\n' "$previous_ingress"
+  fi
+} >"$release_environment"
 
 compose_at() (
   local dir="$1"
@@ -135,20 +178,30 @@ rollback_on_error() {
     return
   fi
   local previous_release_environment="${previous_release}/.deployment.env"
+  local scope=()
+  if [[ "$verification_phase" == launched ]]; then
+    scope=(--no-deps gateway caddy)
+  fi
   if [[ -n "$previous_release" && -f "${previous_release}/docker-compose.yml" && -f "$previous_release_environment" ]]; then
     compose_at "$previous_release" "$previous_release_environment" \
-      up --detach --no-build --pull never --wait --wait-timeout 240 || true
+      up --detach --no-build --pull never --wait --wait-timeout 240 "${scope[@]}" ||
+      echo 'Could not restore the previous managed release; operator attention is required.' >&2
   fi
   compose logs --tail 120 gateway caddy >&2 || true
   exit "$status"
 }
-if ! compose config --no-env-resolution --format json | jq -e --arg image "$selected_image" --arg source "$RCG_IMAGE_SOURCE_SHA" '
+if ! compose config --no-env-resolution --format json | jq -e --arg image "$selected_image" \
+    --arg source "$RCG_IMAGE_SOURCE_SHA" --arg signup "$public_signup" '
   .name == "rax-compute-gateway-production" and
   .services.gateway.image == $image and .services.migrate.image == $image and
-  .services.gateway.environment.RCG_CONSOLE_REGISTRATION_ENABLED == "false" and
+  .services.gateway.environment.RCG_CONSOLE_REGISTRATION_ENABLED == $signup and
+  ($signup == "false" or (
+    .services.gateway.environment.RCG_OFFICE_TRIAL_ENABLED == "true" and
+    (.services.gateway.environment.RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET | test("^[a-f0-9]{64}$"))
+  )) and
   .services.caddy.environment.RCG_XSERVER_RELEASE_SOURCE_SHA == $source
 ' >/dev/null; then
-  echo 'Public staging requires the verified image and source with registration still closed.' >&2
+  echo 'The resolved public profile does not preserve the expected signup and Office settings.' >&2
   exit 1
 fi
 
@@ -157,6 +210,10 @@ fi
 ingress_ip="$(compose config --no-env-resolution --format json |
   jq -ce '.services.caddy.ports' |
   python3 -B "${release_root}/scripts/verify-xserver-public-ingress.py")"
+if [[ "$verification_phase" == launched && "$ingress_ip" != "$previous_ingress" ]]; then
+  echo 'A managed public upgrade cannot move the listener.' >&2
+  exit 1
+fi
 
 compose pull gateway
 if [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$selected_image")" != "$RCG_IMAGE_SOURCE_SHA" ]] ||
@@ -167,10 +224,20 @@ fi
 
 compose run --rm --no-deps -T --pull never gateway --check-config </dev/null
 
+if [[ "$verification_phase" == launched ]]; then
+  # Migrations must remain compatible with the preceding image so the running
+  # Gateway can serve during migration and can be restored without data loss.
+  compose run --rm --no-deps -T --pull never migrate </dev/null
+fi
+
 # A failed read-only check must not restart the previous deployment. Arm
 # rollback only once the production project may actually be changed.
 trap rollback_on_error EXIT
-compose up --detach --no-build --wait --wait-timeout 300
+if [[ "$verification_phase" == launched ]]; then
+  compose up --detach --no-deps --no-build --pull never --wait --wait-timeout 300 gateway caddy
+else
+  compose up --detach --no-build --wait --wait-timeout 300
+fi
 expected_image_id="$(docker image inspect --format '{{.Id}}' "$selected_image")"
 if [[ "$(docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Health.Status}}' rax-compute-gateway-production-gateway-1)" != "${selected_image} ${expected_image_id} healthy" ]]; then
   echo 'The public Gateway is not healthy on the verified immutable image.' >&2
@@ -202,6 +269,15 @@ curl --fail --silent --show-error --max-time 10 \
   --resolve "${RCG_API_HOST}:443:${ingress_ip}" \
   "https://${RCG_API_HOST}/health/ready" >/dev/null
 
+if [[ "$verification_phase" == launched ]]; then
+  signup_status="$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' \
+    --resolve "${RCG_SITE_HOST}:443:${ingress_ip}" "https://${RCG_SITE_HOST}/console/register?product=office")"
+  if [[ "$signup_status" != 200 ]]; then
+    echo 'Signup is not available on the upgraded release.' >&2
+    exit 1
+  fi
+fi
+
 ln -sfn "$release_root" "${RCG_DEPLOY_PATH}/current"
 umask 077
 {
@@ -217,4 +293,5 @@ echo "deployed_commit=${RCG_COMMIT_SHA}"
 echo "api_host=${RCG_API_HOST}"
 echo "site_host=${RCG_SITE_HOST}"
 echo 'health_ready=ok'
+echo "public_verification_phase=${verification_phase}"
 echo 'xserver_deployment=ok'
