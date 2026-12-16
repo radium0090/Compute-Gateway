@@ -227,7 +227,9 @@ compose run --rm --no-deps -T --pull never gateway --check-config </dev/null
 if [[ "$verification_phase" == launched ]]; then
   # Migrations must remain compatible with the preceding image so the running
   # Gateway can serve during migration and can be restored without data loss.
-  compose run --rm --no-deps -T --pull never migrate </dev/null
+  # The migration CLI validates shared production.env but does not get the
+  # gateway-only Office model or Telegram profile. Disable chat only here.
+  compose run --rm --no-deps -T --pull never -e RCG_OFFICE_CONVERSATION_ENABLED=false migrate </dev/null
 fi
 
 # A failed read-only check must not restart the previous deployment. Arm
