@@ -394,6 +394,35 @@ describeIntegration('standard Office trial with PostgreSQL', () => {
       expect(
         (await post(`${route}/trial`, first.headers)).json(),
       ).toMatchObject({ remaining: 0 });
+      // An operator ceiling affects only the selected trial, without a refund
+      // or a new expiry. The same ledger and duplicate guard remain in use.
+      const beforeGrant = await trials.status(first.tenant);
+      await expect(
+        pool.query(
+          'UPDATE office_trials SET operation_limit = 1000 WHERE tenant_id = $1',
+          [first.tenant],
+        ),
+      ).rejects.toMatchObject({ code: '23514' });
+      await pool.query(
+        'UPDATE office_trials SET operation_limit = 999 WHERE tenant_id = $1',
+        [first.tenant],
+      );
+      const granted = await trials.status(first.tenant);
+      expect(granted).toEqual({
+        ...beforeGrant,
+        operationLimit: 999,
+        usedOperations: 5,
+        remaining: 994,
+      });
+      expect(await trials.status(second.tenant)).toMatchObject({
+        operationLimit: 5,
+        remaining: 5,
+      });
+      expect(await trials.claim(first.tenant, firstRun)).toBe('duplicate');
+      expect(await trials.claim(first.tenant, randomUUID())).toBe('admitted');
+      expect(await trials.status(first.tenant)).toMatchObject({
+        remaining: 993,
+      });
       expect(
         await storage.claim({
           tenantId: second.tenant,

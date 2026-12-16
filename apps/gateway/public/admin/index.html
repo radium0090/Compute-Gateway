@@ -50,7 +50,13 @@
           </div>
         </div>
         <nav aria-label="管理后台导航">
-          <button class="nav-item active" data-section="overview">概览</button>
+          <button
+            class="nav-item active"
+            data-section="overview"
+            aria-current="page"
+          >
+            概览
+          </button>
           <button class="nav-item" data-section="tenants">租户</button>
           <button class="nav-item" data-section="keys">API Keys</button>
           <button class="nav-item" data-section="customers">客户账号</button>
@@ -71,7 +77,9 @@
             <p class="eyebrow">RAX DIGITAL / PRODUCTION</p>
             <h1 id="section-title">服务概览</h1>
           </div>
-          <div id="health-pill" class="health-pill pending">正在检查</div>
+          <div id="health-pill" class="health-pill pending" role="status">
+            正在检查
+          </div>
         </header>
 
         <div id="page-error" class="banner error hidden" role="alert"></div>
@@ -202,12 +210,44 @@
             <div>
               <h2>客户账号</h2>
               <p class="muted">
-                邮箱验证不等于服务授权。激活后客户才能创建受限 API Key。
+                先验证邮箱，再分别批准 AI Office 试用或 Gateway API 访问。
               </p>
             </div>
+            <button
+              class="button secondary"
+              id="refresh-customers"
+              type="button"
+            >
+              刷新账号
+            </button>
           </div>
-          <div class="table-wrap">
-            <table>
+          <div class="customer-toolbar">
+            <label>
+              <span>查找客户</span>
+              <input
+                id="customer-search"
+                type="search"
+                placeholder="组织、姓名或邮箱"
+                autocomplete="off"
+                maxlength="200"
+              />
+            </label>
+            <label>
+              <span>按状态筛选</span>
+              <select id="customer-filter">
+                <option value="all">全部账号</option>
+                <option value="review">已验证，待审批</option>
+                <option value="unverified">待验证邮箱</option>
+                <option value="active">已启用</option>
+                <option value="suspended">已暂停</option>
+              </select>
+            </label>
+            <p id="customer-count" role="status" class="muted"></p>
+          </div>
+          <p id="customer-feedback" role="status" class="status-message"></p>
+          <p id="customer-empty" class="panel muted hidden"></p>
+          <div class="table-wrap" id="customer-list">
+            <table class="customer-table" aria-label="客户账号列表">
               <thead>
                 <tr>
                   <th>组织</th>
@@ -215,7 +255,7 @@
                   <th>验证</th>
                   <th>服务状态</th>
                   <th>计划</th>
-                  <th></th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody id="customer-table"></tbody>

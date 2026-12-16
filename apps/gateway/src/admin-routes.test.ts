@@ -166,6 +166,8 @@ describe('administrator routes', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('RAX Compute Gateway');
+    expect(response.body).toContain('id="customer-search"');
+    expect(response.body).toContain('value="review"');
     expect(response.headers['content-security-policy']).toContain(
       "default-src 'none'",
     );
