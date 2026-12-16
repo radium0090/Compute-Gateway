@@ -387,7 +387,7 @@ async function validateWorkflows(): Promise<void> {
       xserverDeploy.includes('verification_phase=launched') &&
       xserverDeploy.includes('RCG_XSERVER_PUBLIC_OFFICE=true') &&
       xserverDeploy.includes(
-        'compose run --rm --no-deps -T --pull never migrate',
+        'compose run --rm --no-deps -T --pull never -e RCG_OFFICE_CONVERSATION_ENABLED=false migrate',
       ) &&
       xserverDeploy.includes(
         'up --detach --no-deps --no-build --pull never --wait --wait-timeout 300 gateway caddy',
