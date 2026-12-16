@@ -64,18 +64,27 @@ describePg('durable Office task metadata', () => {
 
   it('charges once, resumes a stranded lease, and rejects cross-tenant and stale-worker writes', async () => {
     const id = randomUUID();
+    const sealed = Buffer.alloc(40, 1);
+    const result = Buffer.alloc(48, 2);
+    await pool.query(
+      'INSERT INTO office_trial_telegram_bindings (tenant_id,chat_id,linked_at) VALUES ($1,20261217,now())',
+      [owner],
+    );
     const firstTwo = await Promise.all([
-      first.enqueue(owner, id, 'ja-delivery'),
-      second.enqueue(owner, id, 'ja-delivery'),
+      first.enqueue(owner, id, sealed, true),
+      second.enqueue(owner, id, sealed, true),
     ]);
     expect(firstTwo.map(({ status }) => status).sort()).toEqual([
       'queued',
       'replay',
     ]);
-    expect(await first.enqueue(owner, id, 'zh-quote')).toEqual({
-      status: 'conflict',
+    expect(
+      await first.enqueue(owner, id, Buffer.alloc(40, 3), false),
+    ).toMatchObject({
+      status: 'replay',
+      job: { notify: true },
     });
-    expect(await first.enqueue(owner, randomUUID(), 'ja-delivery')).toEqual({
+    expect(await first.enqueue(owner, randomUUID(), sealed, false)).toEqual({
       status: 'exhausted',
     });
     expect(await second.get(other, id)).toBeNull();
@@ -93,12 +102,34 @@ describePg('durable Office task metadata', () => {
     const takingOver = await second.claim(owner, randomUUID());
     if (takingOver === null) throw new Error('Expected recovery lease');
     expect(takingOver.job.attempts).toBe(2);
-    expect(await first.finish(expiredWorker, 'completed')).toBe(false);
-    expect(await second.finish(takingOver, 'completed')).toBe(true);
+    expect(
+      await first.finish(expiredWorker, { status: 'completed', result }),
+    ).toBe(false);
+    expect(
+      await second.finish(takingOver, { status: 'completed', result }),
+    ).toBe(true);
     expect(await first.get(owner, id)).toMatchObject({
-      status: 'completed',
-      attempts: 2,
+      job: { status: 'completed', attempts: 2, notice: 'pending' },
+      result,
     });
     expect(await second.claim(owner, randomUUID())).toBeNull();
+    const notices = await Promise.all([
+      first.claimNotice(owner),
+      second.claimNotice(owner),
+      second.claimNotice(other),
+    ]);
+    expect(notices.filter(Boolean)).toEqual([
+      { jobId: id, chatId: 20261217, outcome: 'completed' },
+    ]);
+    await first.finishNotice(owner, id, true);
+    expect(await second.claimNotice(owner)).toBeNull();
+    expect(await first.get(owner, id)).toMatchObject({
+      job: { notice: 'delivered' },
+    });
+    expect(await first.remove(other, id)).toBe(false);
+    expect(await first.remove(owner, id)).toBe(true);
+    expect(await first.enqueue(owner, id, sealed, false)).toEqual({
+      status: 'conflict',
+    });
   });
 });

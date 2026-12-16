@@ -17,7 +17,7 @@ const states = {
 };
 const working = (run) =>
   run?.status === 'drafting' || run?.status === 'reviewing';
-const views = ['room', 'library', 'settings', 'usage'];
+const views = ['room', 'tasks', 'library', 'settings', 'usage'];
 
 function currentView() {
   const view = new URLSearchParams(location.search).get('view');
@@ -45,6 +45,7 @@ export async function showOffice(app, request, options = {}) {
       <p id="office-feedback" role="status"></p>
       <nav class="office-workspace-nav" id="office-navigation" aria-label="オフィス内の移動" hidden>
         <a data-office-view="room" href="/console/office">オフィス</a>
+        <a data-office-view="tasks" href="/console/office?view=tasks" hidden>作業履歴</a>
         <a data-office-view="library" href="/console/office?view=library" hidden>資料庫</a>
         <a data-office-view="settings" href="/console/office?view=settings">設定</a>
         <a data-office-view="usage" href="/console/office?view=usage">利用状況</a>
@@ -102,6 +103,10 @@ export async function showOffice(app, request, options = {}) {
                 <p class="office-assist" id="office-attachment-info"></p>
                 <p class="office-assist" id="office-attachment-status" role="status"></p>
               </div>
+              <div id="office-background" class="office-background" hidden>
+                <label class="check"><input type="checkbox" id="office-save-task">ページを閉じても続ける（作業と結果を7日間保存）</label>
+                <label class="check" id="office-notify-option" hidden><input type="checkbox" id="office-notify-task">完了・失敗を Telegram に通知する</label>
+              </div>
               <p class="office-assist" id="office-composer-note"></p>
               <p id="office-compose-feedback" class="office-assist" role="status"></p>
             </form>
@@ -129,6 +134,17 @@ export async function showOffice(app, request, options = {}) {
           </div>
         </div>
       </div>
+      <section class="office-subpage" data-office-page="tasks" hidden aria-labelledby="office-tasks-title">
+        <h2 id="office-tasks-title" tabindex="-1">バックグラウンドの作業</h2>
+        <p class="office-assist">この画面を閉じても処理は続きます。結果は7日以内に確認・保存してください。</p>
+        <p role="status" id="office-tasks-feedback"></p>
+        <ul id="office-saved-list" class="materials-list" aria-label="保存した作業"></ul>
+        <article id="office-saved-result" class="panel office-panel" hidden>
+          <h3>作業の結果</h3>
+          <p class="office-draft" id="office-saved-text"></p>
+          <button type="button" class="button secondary" id="office-saved-download">結果をダウンロード</button>
+        </article>
+      </section>
       <section class="office-subpage" data-office-page="settings" hidden aria-labelledby="office-settings-title">
         <h2 id="office-settings-title" tabindex="-1">オフィス設定</h2>
         <p class="office-assist">外部チャットの連携と、オフィスで使える機能を確認します。</p>
@@ -194,6 +210,18 @@ export async function showOffice(app, request, options = {}) {
   const chatEmpty = root.querySelector('#office-chat-empty');
   const thread = root.querySelector('#office-thread');
   const replyStatus = root.querySelector('#office-reply-status');
+  const background = root.querySelector('#office-background');
+  const saveTask = root.querySelector('#office-save-task');
+  const notifyOption = root.querySelector('#office-notify-option');
+  const notifyTask = root.querySelector('#office-notify-task');
+  const savedList = root.querySelector('#office-saved-list');
+  const savedResult = root.querySelector('#office-saved-result');
+  const savedText = root.querySelector('#office-saved-text');
+  const tasksFeedback = root.querySelector('#office-tasks-feedback');
+  let taskCapabilities;
+  let pendingSaved;
+  let savedBusy = false;
+  let selectedTask;
   const examples = [...root.querySelectorAll('[data-office-example]')];
   for (const example of examples) {
     example.addEventListener('click', () => {
@@ -291,6 +319,7 @@ export async function showOffice(app, request, options = {}) {
     const available = {
       room: workspaceReady,
       settings: workspaceReady,
+      tasks: Boolean(taskCapabilities),
       usage: workspaceReady || Boolean(trialUsage),
       library: !library.hidden,
     };
@@ -312,6 +341,7 @@ export async function showOffice(app, request, options = {}) {
         page.querySelector('[tabindex="-1"]')?.focus({ preventScroll: true });
     }
     if (visible === 'room') loadPixelScene();
+    if (visible === 'tasks' && focus) void loadSavedTasks();
   }
 
   function goTo(view) {
@@ -340,9 +370,19 @@ export async function showOffice(app, request, options = {}) {
         ? '質問や下書きを頼めます。大阪・東京の天気は最新の出典を確認します。'
         : '質問、下書き、修正のお願いまで、そのまま話しかけてください。'
       : 'この試用枠では下の例で下書きと修正を試せます。';
-    composerNote.textContent = conversationEnabled
-      ? '送信すると利用枠を1回使います。会話は保存されず、メールも送信されません。'
-      : 'サンプル試用 · 外部への送信はありません。';
+    background.hidden = !conversationEnabled || !taskCapabilities;
+    saveTask.disabled = mutating || Boolean(attached) || readingAttachment;
+    notifyOption.hidden =
+      !saveTask.checked ||
+      !taskCapabilities?.telegram_enabled ||
+      telegramState !== 'linked';
+    notifyTask.disabled = mutating || notifyOption.hidden;
+    const isSaved = !background.hidden && saveTask.checked;
+    composerNote.textContent = isSaved
+      ? 'この依頼だけを暗号化して保存します。添付・過去の会話・外部操作は対象外です。利用枠を1回使います。'
+      : conversationEnabled
+        ? '送信すると利用枠を1回使います。会話は保存されず、メールも送信されません。'
+        : 'サンプル試用 · 外部への送信はありません。';
     chatSubmit.disabled =
       mutating || readingAttachment || !message.value.trim();
     chatSubmit.textContent = chatBusy ? '回答待ち…' : '送る ↑';
@@ -352,7 +392,7 @@ export async function showOffice(app, request, options = {}) {
     attachmentBox.hidden =
       attachmentPick.hidden ||
       (!readingAttachment && !attached && !attachmentStatus.textContent);
-    attachmentPick.disabled = mutating || readingAttachment;
+    attachmentPick.disabled = mutating || readingAttachment || isSaved;
     attachmentRemove.disabled = mutating || readingAttachment;
     attachmentRemove.hidden = !attached;
     attachmentName.textContent = attached?.request.name ?? '';
@@ -363,6 +403,7 @@ export async function showOffice(app, request, options = {}) {
   }
 
   message.addEventListener('input', renderComposer);
+  saveTask.addEventListener('change', renderComposer);
   message.addEventListener('keydown', (event) => {
     if (
       event.key !== 'Enter' ||
@@ -539,6 +580,7 @@ export async function showOffice(app, request, options = {}) {
       workspaceReady = true;
       if (data.usage) trialUsage = data.usage;
       render();
+      if (activeView === 'tasks') void loadSavedTasks();
       if (working(run)) poll = setTimeout(refresh, 700);
       else if (
         conversationEnabled ||
@@ -646,10 +688,169 @@ export async function showOffice(app, request, options = {}) {
     if (!message.value) message.value = text;
   }
 
+  const taskLabels = {
+    queued: '待機中',
+    running: '作業中',
+    completed: '完了',
+    failed: '未完了・内容を見直してください',
+    cancelled: '中止済み',
+  };
+  const noticeLabels = {
+    off: '',
+    pending: ' · Telegram 通知待ち',
+    attempted: ' · Telegram 配信未確認',
+    delivered: ' · Telegram 通知済み',
+    not_confirmed: ' · Telegram 配信未確認',
+  };
+
+  function setSavedResult(text) {
+    savedText.textContent = text || '';
+    savedResult.hidden = !text;
+  }
+  root.querySelector('#office-saved-download').addEventListener('click', () => {
+    if (savedText.textContent)
+      downloadOfficeFile(savedText.textContent, 'rax-office-result.txt');
+  });
+
+  function taskButton(label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button secondary';
+    button.textContent = label;
+    button.addEventListener('click', action);
+    return button;
+  }
+
+  async function loadSavedTasks() {
+    if (!taskCapabilities || savedBusy || !root.isConnected) return;
+    savedBusy = true;
+    try {
+      const data = await request(endpoint + '/tasks');
+      const rows = data.tasks;
+      tasksFeedback.textContent = rows.length
+        ? ''
+        : '保存した作業はありません。';
+      const entries = [];
+      for (const task of rows) {
+        const item = document.createElement('li');
+        const expiry = new Intl.DateTimeFormat('ja-JP', {
+          dateStyle: 'short',
+          timeStyle: 'short',
+        }).format(new Date(task.created_at));
+        item.textContent =
+          (taskLabels[task.status] || '状態不明') +
+          ' · ' +
+          expiry +
+          (noticeLabels[task.notification] || '');
+        const controls = document.createElement('div');
+        controls.className = 'office-controls';
+        if (task.status === 'completed')
+          controls.append(
+            taskButton('結果を見る', async () => {
+              try {
+                const result = await request(
+                  endpoint + '/tasks/' + encodeURIComponent(task.id),
+                );
+                selectedTask = task.id;
+                setSavedResult(result.text);
+              } catch {
+                tasksFeedback.textContent = '結果を読み込めませんでした。';
+              }
+            }),
+          );
+        if (task.status === 'queued' || task.status === 'running')
+          controls.append(
+            taskButton('中止', () => updateSavedTask(task, false)),
+          );
+        controls.append(taskButton('削除', () => updateSavedTask(task, true)));
+        item.append(controls);
+        entries.push(item);
+      }
+      if (selectedTask && !rows.some((task) => task.id === selectedTask))
+        setSavedResult('');
+      savedList.replaceChildren(...entries);
+    } catch {
+      tasksFeedback.textContent =
+        '作業が読み込めませんでした。ページを更新してください。';
+    } finally {
+      savedBusy = false;
+    }
+  }
+
+  async function updateSavedTask(task, remove) {
+    if (
+      savedBusy ||
+      (remove && !window.confirm('この作業と結果を削除しますか？'))
+    )
+      return;
+    savedBusy = true;
+    try {
+      await request(
+        endpoint +
+          '/tasks/' +
+          encodeURIComponent(task.id) +
+          (remove ? '' : '/cancel'),
+        {
+          method: remove ? 'DELETE' : 'POST',
+          mutation: true,
+        },
+      );
+      if (task.id === selectedTask) {
+        selectedTask = undefined;
+        setSavedResult('');
+      }
+    } catch {
+      tasksFeedback.textContent =
+        '作業の状態が変わった可能性があります。更新して確認してください。';
+      return;
+    } finally {
+      savedBusy = false;
+    }
+    await loadSavedTasks();
+  }
+
   chat.addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = message.value.trim();
     if (mutating || text === '') return;
+    if (conversationEnabled && !background.hidden && saveTask.checked) {
+      if (attached || readingAttachment) return;
+      const notify = !notifyOption.hidden && notifyTask.checked;
+      if (
+        pendingSaved?.message !== text ||
+        pendingSaved.notify_telegram !== notify
+      ) {
+        pendingSaved = {
+          operation_id: crypto.randomUUID(),
+          message: text,
+          allow_store: true,
+          notify_telegram: notify,
+        };
+      }
+      showOutgoing(pendingSaved.operation_id, text);
+      await mutate('/tasks', pendingSaved, {
+        onResult: () => {
+          pendingSaved = undefined;
+          saveTask.checked = false;
+          notifyTask.checked = false;
+          const notice = addMessage(
+            'リーダー',
+            'バックグラウンドで作業を始めます。ページを閉じてもかまいません。',
+          );
+          notice.append(taskButton('作業履歴を見る', () => goTo('tasks')));
+        },
+        onError: (error) => {
+          restoreUnanswered(text);
+          composeFeedback.textContent =
+            error.code === 'notification_unavailable'
+              ? 'Telegram が利用できません。連携を確認するか、通知を外してください。'
+              : error.code === 'exhausted'
+                ? '利用枠を使い切りました。「利用状況」で確認できます。'
+                : '作業を受け付けられませんでした。作業履歴を確認してください。';
+        },
+      });
+      return;
+    }
     if (conversationEnabled) {
       if (readingAttachment) return;
       const selection = attachmentLimits ? attached : undefined;
@@ -770,6 +971,8 @@ export async function showOffice(app, request, options = {}) {
       trialUsage = trial;
       remaining = trial.remaining;
     }
+    taskCapabilities = trial.background_tasks;
+    if (activeView === 'tasks') void loadSavedTasks();
     if (
       trial.materials_enabled &&
       ['active', 'expired'].includes(trial.status)
