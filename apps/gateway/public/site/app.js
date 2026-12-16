@@ -61,6 +61,17 @@ form?.addEventListener('submit', async (event) => {
   }
 });
 
+const campus = document.querySelector('[data-office-campus]');
+if (campus) {
+  const motion = campus.querySelector('[data-office-motion]');
+  motion.addEventListener('click', () => {
+    const paused = campus.toggleAttribute('data-paused');
+    motion.setAttribute('aria-pressed', String(paused));
+  });
+  campus.setAttribute('data-playing', '');
+  motion.hidden = false;
+}
+
 const officeDemo = document.querySelector('[data-office-demo]');
 if (officeDemo) {
   const stepGroup = officeDemo.querySelector('.office-steps');

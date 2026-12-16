@@ -59,6 +59,19 @@ export const RuntimeConfigSchema = Type.Object(
     ),
     consoleResendApiKey: Type.Optional(Type.String({ minLength: 1 })),
     officeTrialEnabled: Type.Boolean(),
+    officeMaterialsEnabled: Type.Boolean(),
+    officeSemanticEnabled: Type.Boolean(),
+    officeGroundedAnswersEnabled: Type.Boolean(),
+    officeEmbeddingUrl: Type.Optional(
+      Type.String({ minLength: 1, maxLength: 600 }),
+    ),
+    officeEmbeddingKey: Type.Optional(Type.String({ minLength: 1 })),
+    officeEmbeddingModel: Type.Optional(
+      Type.String({ minLength: 1, maxLength: 160 }),
+    ),
+    officeEmbeddingDimensions: Type.Optional(
+      Type.Integer({ minimum: 2, maximum: 3_072 }),
+    ),
     officeTrialModel: Type.Optional(
       Type.String({ pattern: '^rax/[a-z0-9._-]{1,48}$' }),
     ),
@@ -151,6 +164,13 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   consoleResendApiKey: 'RCG_CONSOLE_RESEND_API_KEY',
   officePilotTenantId: 'RCG_OFFICE_PILOT_TENANT_ID',
   officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
+  officeMaterialsEnabled: 'RCG_OFFICE_MATERIALS_ENABLED',
+  officeSemanticEnabled: 'RCG_OFFICE_SEMANTIC_ENABLED',
+  officeGroundedAnswersEnabled: 'RCG_OFFICE_GROUNDED_ANSWERS_ENABLED',
+  officeEmbeddingUrl: 'RCG_OFFICE_EMBEDDING_URL',
+  officeEmbeddingKey: 'RCG_OFFICE_EMBEDDING_API_KEY',
+  officeEmbeddingModel: 'RCG_OFFICE_EMBEDDING_MODEL',
+  officeEmbeddingDimensions: 'RCG_OFFICE_EMBEDDING_DIMENSIONS',
   officeTrialModel: 'RCG_OFFICE_TRIAL_MODEL',
   officeTelegramUsername: 'RCG_OFFICE_TELEGRAM_USERNAME',
   officeTelegramWebhookSecret: 'RCG_OFFICE_TELEGRAM_WEBHOOK_SECRET',
@@ -199,6 +219,44 @@ function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   return value as unknown as boolean;
 }
 
+const defaultOfficeEmbeddings = {
+  url: 'https://api.openai.com/v1/embeddings',
+  model: 'text-embedding-3-small',
+  dimensions: 1_536,
+} as const;
+
+/** Resolve one profile only; explicit development targets never inherit another model's shape. */
+export function readOfficeEmbeddingTarget(
+  source: EnvironmentSource,
+  useDefault: boolean,
+) {
+  const intendedModel = source.RCG_OFFICE_EMBEDDING_MODEL;
+  const inferOpenAiUrl =
+    useDefault &&
+    (intendedModel === undefined ||
+      intendedModel === defaultOfficeEmbeddings.model);
+  const url =
+    source.RCG_OFFICE_EMBEDDING_URL ??
+    (inferOpenAiUrl ? defaultOfficeEmbeddings.url : undefined);
+  const useOpenAi = useDefault && url === defaultOfficeEmbeddings.url;
+  const model =
+    source.RCG_OFFICE_EMBEDDING_MODEL ??
+    (useOpenAi ? defaultOfficeEmbeddings.model : undefined);
+  const dimensions =
+    source.RCG_OFFICE_EMBEDDING_DIMENSIONS === undefined
+      ? useOpenAi && model === defaultOfficeEmbeddings.model
+        ? defaultOfficeEmbeddings.dimensions
+        : undefined
+      : parseInteger(source.RCG_OFFICE_EMBEDDING_DIMENSIONS, Number.NaN);
+  return {
+    ...(url === undefined ? {} : { officeEmbeddingUrl: url }),
+    ...(model === undefined ? {} : { officeEmbeddingModel: model }),
+    ...(dimensions === undefined
+      ? {}
+      : { officeEmbeddingDimensions: dimensions }),
+  };
+}
+
 function isUrlWithProtocol(
   value: string,
   protocols: readonly string[],
@@ -233,6 +291,10 @@ function schemaIssueToSafeMessage(path: string): string {
 
 /** Loads and validates all process-level settings without exposing secret values. */
 export function loadConfig(source: EnvironmentSource): RuntimeConfig {
+  const officeSemanticEnabled = parseBoolean(
+    source.RCG_OFFICE_SEMANTIC_ENABLED,
+    false,
+  );
   const candidate = {
     environment: source.RCG_ENVIRONMENT,
     databaseUrl: source.RCG_DATABASE_URL,
@@ -300,6 +362,19 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       ? {}
       : { consoleResendApiKey: source.RCG_CONSOLE_RESEND_API_KEY }),
     officeTrialEnabled: parseBoolean(source.RCG_OFFICE_TRIAL_ENABLED, false),
+    officeMaterialsEnabled: parseBoolean(
+      source.RCG_OFFICE_MATERIALS_ENABLED,
+      false,
+    ),
+    officeSemanticEnabled,
+    officeGroundedAnswersEnabled: parseBoolean(
+      source.RCG_OFFICE_GROUNDED_ANSWERS_ENABLED,
+      false,
+    ),
+    ...readOfficeEmbeddingTarget(source, officeSemanticEnabled),
+    ...(source.RCG_OFFICE_EMBEDDING_API_KEY === undefined
+      ? {}
+      : { officeEmbeddingKey: source.RCG_OFFICE_EMBEDDING_API_KEY }),
     ...(source.RCG_OFFICE_TRIAL_MODEL === undefined
       ? {}
       : { officeTrialModel: source.RCG_OFFICE_TRIAL_MODEL }),
@@ -521,6 +596,47 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     !candidate.officeTrialEnabled
   ) {
     issues.push('RCG_OFFICE_TRIAL_MODEL requires RCG_OFFICE_TRIAL_ENABLED');
+  }
+  if (
+    candidate.officeMaterialsEnabled &&
+    (!candidate.officeTrialEnabled ||
+      (candidate.environment !== 'development' &&
+        candidate.environment !== 'test'))
+  ) {
+    issues.push(
+      'RCG_OFFICE_MATERIALS_ENABLED requires the Office trial in development or test',
+    );
+  }
+  if (candidate.officeSemanticEnabled) {
+    const url =
+      candidate.officeEmbeddingUrl === undefined
+        ? null
+        : URL.parse(candidate.officeEmbeddingUrl);
+    if (
+      !candidate.officeMaterialsEnabled ||
+      url?.protocol !== 'https:' ||
+      url.username !== '' ||
+      url.password !== '' ||
+      url.search !== '' ||
+      url.hash !== '' ||
+      !url.pathname.endsWith('/embeddings') ||
+      candidate.officeEmbeddingKey === undefined ||
+      candidate.officeEmbeddingModel === undefined ||
+      candidate.officeEmbeddingDimensions === undefined
+    ) {
+      issues.push(
+        'RCG_OFFICE_SEMANTIC_ENABLED requires development/test materials and a credential-free HTTPS embeddings URL, API key, model, and dimensions',
+      );
+    }
+  }
+  if (
+    candidate.officeGroundedAnswersEnabled &&
+    (!candidate.officeSemanticEnabled ||
+      candidate.officeTrialModel === undefined)
+  ) {
+    issues.push(
+      'RCG_OFFICE_GROUNDED_ANSWERS_ENABLED requires development/test semantic search and RCG_OFFICE_TRIAL_MODEL',
+    );
   }
 
   if (candidate.officePilotTenantId !== undefined) {

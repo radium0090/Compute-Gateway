@@ -120,3 +120,16 @@ export {
   type OfficeTrialRepository,
   type OfficeTrialBindingRepository,
 } from './office-trial.js';
+export type {
+  OfficeMaterial,
+  OfficeMaterialLimits,
+  OfficeMaterialRepository,
+  OfficeMaterialSummary,
+} from './office-material.js';
+export {
+  officeSemanticDistanceLimit,
+  type OfficeIndexedPassage,
+  type OfficePassage,
+  type OfficeSemanticHit,
+  type OfficeSemanticIndex,
+} from './office-semantic.js';

@@ -1,12 +1,11 @@
 .office-page {
   background:
-    radial-gradient(ellipse at 72% 0%, #18352f, transparent 40rem), #0a1112;
-  --panel: #121e1e;
-  --line: #31423e;
-  --text: #f4f5eb;
-  --muted: #b2c4bb;
-  --cyan: #a8f0c1;
-  --office-warm: #f4c98a;
+    radial-gradient(ellipse at 78% 12%, #252e61, transparent 35rem),
+    radial-gradient(ellipse at 17% 23rem, #201539, transparent 36rem), var(--bg);
+  --office-warm: #efc591;
+  --office-surface: #171f37;
+  --office-border: #485579;
+  --office-selected: #2c3762;
 }
 
 .office-page :is(a, button):focus-visible {
@@ -43,6 +42,8 @@
   height: 8px;
   margin-right: 8px;
   background: var(--cyan);
+  transform: rotate(45deg);
+  box-shadow: 0 0 12px #aab9ff55;
 }
 
 .office-hero h1 {
@@ -54,7 +55,9 @@
 
 .office-hero h1 span {
   color: var(--cyan);
-  background: none;
+  background: linear-gradient(95deg, #b6cbff, #d0b6ff);
+  background-clip: text;
+  color: transparent;
 }
 
 .office-lede {
@@ -69,13 +72,38 @@
 }
 
 .office-preview {
-  --floor: #223631;
+  --floor: #1a2542;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #486054;
+  border: 1px solid var(--office-border);
   border-radius: 20px;
   background: var(--panel);
   box-shadow: 0 24px 65px #0005;
+}
+
+.office-network {
+  box-shadow:
+    0 28px 85px #03061296,
+    0 0 44px #738bfc1a;
+}
+
+.office-network-map {
+  display: block;
+  width: 100%;
+  height: 43px;
+  margin: 0 auto 5px;
+  fill: #aab9ff;
+  stroke: #8699e6;
+  stroke-width: 1;
+}
+
+.office-network-map path {
+  stroke-opacity: 0.66;
+  vector-effect: non-scaling-stroke;
+}
+
+.office-network-map rect {
+  fill: #242c55;
 }
 
 .office-window-bar {
@@ -101,6 +129,223 @@
   font-size: 0.71rem;
 }
 
+.office-campus {
+  padding: clamp(10px, 2.5vw, 22px);
+  background:
+    radial-gradient(ellipse at 50% 0%, #212b56, transparent 75%), #111729;
+}
+
+.office-campus-floor {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.office-room {
+  --room-color: #adc9ff;
+  --room-floor: #25385e;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--office-border);
+  border-top: 3px solid var(--room-color);
+  border-radius: 8px;
+  background: #11182b;
+}
+
+.office-room-dev {
+  --room-color: #d0b5ff;
+  --room-floor: #392d59;
+}
+
+.office-room-creative {
+  --room-color: #f6cd9a;
+  --room-floor: #433440;
+}
+
+.office-room h3,
+.office-room p {
+  margin: 0;
+  padding: 7px 5px;
+  color: var(--room-color);
+  font-size: clamp(0.68rem, 1.2vw, 0.84rem);
+  text-align: center;
+}
+
+.office-room p {
+  color: var(--muted);
+}
+
+.office-room-scene {
+  position: relative;
+  isolation: isolate;
+  height: clamp(104px, 16vw, 174px);
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, #ffffff14 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(#ffffff14 1px, transparent 1px) 0 0 / 12px 12px,
+    var(--room-floor);
+}
+
+/* Two prop blocks, each with a display and a chair, on the tiled floor. */
+.office-room-furniture {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--room-color), var(--room-color)) 25% 23% / 16% 9%
+      no-repeat,
+    linear-gradient(#19211e, #19211e) 22% 21% / 23% 14% no-repeat,
+    linear-gradient(#867054, #867054) 19% 36% / 34% 15% no-repeat,
+    linear-gradient(#14201a, #14201a) 24% 48% / 19% 10% no-repeat,
+    linear-gradient(var(--room-color), var(--room-color)) 76% 55% / 13% 7%
+      no-repeat,
+    linear-gradient(#19211e, #19211e) 80% 54% / 21% 12% no-repeat,
+    linear-gradient(#867054, #867054) 87% 64% / 34% 14% no-repeat,
+    linear-gradient(#14201a, #14201a) 76% 75% / 17% 9% no-repeat;
+}
+
+.office-room-pixel {
+  --suit: var(--room-color);
+  --travel: 18px;
+  position: absolute;
+  top: 57%;
+  left: 14%;
+  width: clamp(14px, 2.3vw, 22px);
+  aspect-ratio: 6 / 8;
+  background:
+    linear-gradient(
+        90deg,
+        transparent 30%,
+        #332920 30% 42%,
+        transparent 42% 57%,
+        #332920 57% 70%,
+        transparent 70%
+      )
+      0 29% / 100% 10% no-repeat,
+    linear-gradient(
+      #e9bb90 0 15%,
+      #f6d7b0 15% 49%,
+      var(--suit) 49% 86%,
+      #121917 86%
+    );
+  clip-path: polygon(
+    16% 0,
+    84% 0,
+    84% 10%,
+    100% 10%,
+    100% 48%,
+    79% 48%,
+    79% 58%,
+    100% 58%,
+    100% 100%,
+    58% 100%,
+    58% 91%,
+    42% 91%,
+    42% 100%,
+    0 100%,
+    0 58%,
+    21% 58%,
+    21% 48%,
+    0 48%,
+    0 10%,
+    16% 10%
+  );
+}
+
+.office-room-pixel:nth-of-type(3) {
+  --suit: #efa584;
+  --travel: -15px;
+  top: 19%;
+  left: 67%;
+  animation-delay: -2s;
+}
+
+.office-room-pixel:nth-of-type(4) {
+  --suit: #d1bbfd;
+  --travel: 14px;
+  top: 73%;
+  left: 43%;
+  animation-delay: -4s;
+}
+
+.office-room-dev .office-room-pixel {
+  animation-duration: 5s;
+}
+
+.office-room-creative .office-room-pixel {
+  animation-duration: 7s;
+}
+
+.office-campus[data-playing] .office-room-pixel {
+  animation-name: office-room-walk;
+  animation-timing-function: steps(4, end);
+  animation-iteration-count: infinite;
+}
+
+.office-room-service .office-room-pixel {
+  animation-duration: 6s;
+}
+
+.office-campus[data-paused] .office-room-pixel {
+  animation-play-state: paused;
+}
+
+@keyframes office-room-walk {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  35% {
+    transform: translate(var(--travel), -8px);
+  }
+  65% {
+    transform: translate(var(--travel), -8px);
+  }
+  90% {
+    transform: translate(0, 0);
+  }
+}
+
+.office-campus-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.office-campus-note p {
+  max-width: 34ch;
+  margin: 0;
+}
+
+.office-campus-note button {
+  min-height: 44px;
+  padding: 5px 9px;
+  border: 1px solid var(--office-border);
+  border-radius: 7px;
+  background: var(--office-surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.office-campus-note button[aria-pressed='true'] {
+  border-color: var(--cyan);
+  background: var(--office-selected);
+}
+
+.office-tour {
+  padding-bottom: 45px;
+  scroll-margin-top: 88px;
+}
+
+.office-tour > .office-preview {
+  max-width: 720px;
+}
+
 .office-team {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -117,9 +362,9 @@
   justify-items: center;
   gap: 2px;
   padding: 12px 3px 11px;
-  border: 1px solid #536d5e;
+  border: 1px solid var(--office-border);
   border-bottom-width: 3px;
-  background: #182722;
+  background: var(--office-surface);
   color: var(--cyan);
   text-align: center;
 }
@@ -170,9 +415,9 @@
 .office-steps button {
   min-height: 44px;
   padding: 4px;
-  border: 1px solid #506558;
+  border: 1px solid var(--office-border);
   border-radius: 7px;
-  background: #182622;
+  background: var(--office-surface);
   color: var(--text);
   font-size: 0.81rem;
   font-weight: 680;
@@ -186,8 +431,8 @@
 
 .office-steps [aria-pressed='true'] {
   border-color: var(--cyan);
-  background: #284f3d;
-  color: #dbfce6;
+  background: var(--office-selected);
+  color: var(--text);
 }
 
 .office-scenes {
@@ -198,7 +443,7 @@
   padding: 17px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #172421;
+  background: #151d32;
 }
 
 .office-scene + .office-scene:not([hidden]) {
@@ -310,7 +555,29 @@
 }
 
 @media (max-width: 620px) {
-  .office-nav-links > a:not(.button) {
+  .office-hero {
+    gap: 23px;
+    padding-block: 36px 43px;
+  }
+
+  .office-hero h1 {
+    margin: 0 0 16px;
+  }
+
+  .office-lede {
+    font-size: 0.97rem;
+    line-height: 1.74;
+  }
+
+  .office-hero .hero-actions {
+    margin-top: 18px;
+  }
+
+  .office-nav-links > a[href='/'] {
+    display: none;
+  }
+
+  .office-nav-links:has(.office-login) > a[href='#contact'] {
     display: none;
   }
 
@@ -331,5 +598,20 @@
 @media (prefers-reduced-motion: reduce) {
   .office-page .button {
     transition: none;
+  }
+
+  .office-campus[data-playing] .office-room-pixel {
+    animation: none;
+  }
+
+  .office-campus-note button {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .office-hero h1 span {
+    background: none;
+    color: CanvasText;
   }
 }

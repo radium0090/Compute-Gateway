@@ -9,7 +9,10 @@ import {
   CustomerConsoleService,
   DemoClaimService,
   ListModelsService,
+  OfficeMaterialsService,
   OfficePilot,
+  OfficeGroundedAnswers,
+  OfficeSemanticService,
   OfficeTrialService,
 } from '@rax-digital/application';
 import {
@@ -46,6 +49,8 @@ import {
   PostgresCustomerAuditRepository,
   PostgresCustomerControlRepository,
   PostgresCustomerIdentityRepository,
+  PostgresOfficeMaterialRepository,
+  PostgresOfficeSemanticIndex,
   PostgresOfficeTrialRepository,
   PostgresReadinessProbe,
   createPostgresPool,
@@ -65,10 +70,15 @@ import { buildGateway } from './app.js';
 import { ResendCustomerMailer } from './customer-mailer.js';
 import type { ReadinessProbe } from './health.js';
 import {
+  createOfficeBoundedCompletion,
   createOfficeModelWorker,
   createOfficeTrialAuthenticator,
 } from './office-model-worker.js';
 import { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
+import {
+  OfficeEmbeddingClient,
+  splitOfficeText,
+} from './office-semantic-adapters.js';
 
 interface CoordinationRuntime {
   readonly requestAdmission: RequestAdmissionController;
@@ -443,7 +453,30 @@ export async function runGateway(
           trialStore === undefined
             ? undefined
             : new OfficeTrialService(trialStore);
-        const trialWorker = (() => {
+        const materialStore = config.officeMaterialsEnabled
+          ? new PostgresOfficeMaterialRepository(pool)
+          : undefined;
+        const officeSemantic =
+          config.officeSemanticEnabled &&
+          materialStore !== undefined &&
+          config.officeEmbeddingUrl !== undefined &&
+          config.officeEmbeddingKey !== undefined &&
+          config.officeEmbeddingModel !== undefined &&
+          config.officeEmbeddingDimensions !== undefined
+            ? new OfficeSemanticService(
+                materialStore,
+                new PostgresOfficeSemanticIndex(pool),
+                new OfficeEmbeddingClient({
+                  url: config.officeEmbeddingUrl,
+                  key: config.officeEmbeddingKey,
+                  model: config.officeEmbeddingModel,
+                  dimensions: config.officeEmbeddingDimensions,
+                }),
+                splitOfficeText,
+                randomUUID,
+              )
+            : undefined;
+        const trialModel = (() => {
           const model = config.officeTrialModel;
           if (trialService === undefined || model === undefined)
             return undefined;
@@ -459,15 +492,34 @@ export async function runGateway(
             providers,
             resilience,
           );
-          return (tenant: TenantId) =>
-            createOfficeModelWorker({
-              authenticator: internal,
-              tenant,
-              credential: tenant,
-              model,
-              completions,
-            });
+          return (tenant: TenantId) => ({
+            authenticator: internal,
+            tenant,
+            credential: tenant,
+            model,
+            completions,
+          });
         })();
+        const trialWorker =
+          trialModel === undefined
+            ? undefined
+            : (tenant: TenantId) => createOfficeModelWorker(trialModel(tenant));
+        const officeAnswers =
+          config.officeGroundedAnswersEnabled &&
+          officeSemantic !== undefined &&
+          trialService !== undefined &&
+          trialModel !== undefined
+            ? new OfficeGroundedAnswers(
+                officeSemantic,
+                trialService,
+                (tenant, messages, signal) =>
+                  createOfficeBoundedCompletion(trialModel(tenant))(
+                    messages,
+                    256,
+                    signal,
+                  ),
+              )
+            : undefined;
         return {
           service: new CustomerConsoleService(
             new PostgresCustomerIdentityRepository(pool),
@@ -503,6 +555,16 @@ export async function runGateway(
           origin: config.consoleOrigin,
           sessionTtlMs: config.consoleSessionTtlMs,
           registrationEnabled: config.consoleRegistrationEnabled,
+          ...(materialStore !== undefined
+            ? {
+                officeMaterials: new OfficeMaterialsService(
+                  materialStore,
+                  randomUUID,
+                ),
+              }
+            : {}),
+          ...(officeSemantic === undefined ? {} : { officeSemantic }),
+          ...(officeAnswers === undefined ? {} : { officeAnswers }),
           ...(trialStore !== undefined && trialService !== undefined
             ? {
                 officeTrial: new OfficeTrialWorkspaces(

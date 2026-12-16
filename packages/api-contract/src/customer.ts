@@ -73,6 +73,41 @@ export const BusinessInquiryRequestSchema = Type.Object(
   { additionalProperties: false },
 );
 
+export const OfficeMaterialUploadSchema = Type.Object(
+  {
+    title: Type.String({ minLength: 1, maxLength: 160 }),
+    project: Type.Optional(Type.String({ maxLength: 100 })),
+    content: Type.String({ minLength: 1, maxLength: 2_097_152 }),
+  },
+  { additionalProperties: false },
+);
+
+export const OfficeMaterialSearchSchema = Type.Object(
+  { phrase: Type.String({ minLength: 1, maxLength: 120 }) },
+  { additionalProperties: false },
+);
+export const OfficeIndexConsentSchema = Type.Object(
+  { allow_embedding: Type.Literal(true) },
+  { additionalProperties: false },
+);
+export const OfficeGroundedAnswerSchema = Type.Object(
+  {
+    phrase: Type.String({ minLength: 1, maxLength: 120 }),
+    operation_id: Type.String({
+      pattern:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    }),
+    allow_generation: Type.Literal(true),
+  },
+  { additionalProperties: false },
+);
+export type OfficeGroundedAnswerRequest = Static<
+  typeof OfficeGroundedAnswerSchema
+>;
+
+export type OfficeMaterialUpload = Static<typeof OfficeMaterialUploadSchema>;
+export type OfficeMaterialSearch = Static<typeof OfficeMaterialSearchSchema>;
+
 export type CustomerRegistrationRequest = Static<
   typeof CustomerRegistrationRequestSchema
 >;

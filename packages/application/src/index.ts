@@ -52,3 +52,13 @@ export {
 } from './office-pilot.js';
 export { OfficeLeader, type OfficeLeaderReply } from './office-leader.js';
 export { OfficeTrialService, type OfficeTrialState } from './office-trial.js';
+export {
+  OfficeMaterialsService,
+  officeTrialMaterialLimits,
+  type OfficeMaterialCitation,
+} from './office-materials.js';
+export {
+  OfficeEmbeddingUnavailable,
+  OfficeSemanticService,
+} from './office-semantic.js';
+export { OfficeGroundedAnswers } from './office-grounded-answer.js';

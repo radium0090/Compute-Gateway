@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   CustomerInputError,
+  OfficeEmbeddingUnavailable,
+  OfficeGroundedAnswers,
+  OfficeMaterialsService,
   OfficePilot,
+  OfficeSemanticService,
+  OfficeTrialService,
   type CustomerLoginResult,
   type CustomerPrincipal,
 } from '@rax-digital/application';
@@ -18,6 +23,7 @@ import { createLogger } from '@rax-digital/observability';
 
 import { buildGateway } from './app.js';
 import type { CustomerRouteService } from './customer-routes.js';
+import { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
 const origin = 'https://gateway.example.com';
 const sessionToken = 's'.repeat(43);
@@ -71,11 +77,14 @@ function service(): CustomerRouteService {
 function gateway(
   value = service(),
   registrationEnabled = true,
-  office?: OfficePilot,
+  office?: OfficePilot | OfficeTrialWorkspaces,
   officeTelegram?: {
     readonly username: string;
     readonly webhookSecret: string;
   },
+  materials?: OfficeMaterialsService,
+  semantic?: OfficeSemanticService,
+  answers?: OfficeGroundedAnswers,
 ) {
   return buildGateway({
     config,
@@ -86,8 +95,15 @@ function gateway(
       origin,
       sessionTtlMs: 8 * 60 * 60 * 1_000,
       registrationEnabled,
-      ...(office === undefined ? {} : { office }),
+      ...(office instanceof OfficeTrialWorkspaces
+        ? { officeTrial: office }
+        : office === undefined
+          ? {}
+          : { office }),
       ...(officeTelegram === undefined ? {} : { officeTelegram }),
+      ...(materials === undefined ? {} : { officeMaterials: materials }),
+      ...(semantic === undefined ? {} : { officeSemantic: semantic }),
+      ...(answers === undefined ? {} : { officeAnswers: answers }),
     },
   });
 }
@@ -385,14 +401,21 @@ describe('customer and product routes', () => {
     expect(preview.headers['x-frame-options']).toBe('DENY');
     expect(preview.body).toContain('<html lang="ja">');
     expect(preview.body).toContain('シミュレーション');
+    expect(preview.body).toContain('実際に稼働中のチームではありません');
+    expect(preview.body.match(/<article class="office-room /gu)).toHaveLength(
+      3,
+    );
+    expect(preview.body).toContain('data-office-motion');
     expect(preview.body).toContain('data-office-approve');
     expect(preview.body).toContain('action="/api/inquiries"');
-    expect(preview.body).not.toContain('href="/console/register"');
+    expect(preview.body).not.toContain('href="/console/register');
+    expect(preview.body).not.toContain('href="/console/login?product=office"');
 
     const css = await app.inject({ method: 'GET', url: '/site/ai-office.css' });
     expect(css.statusCode).toBe(200);
     expect(css.headers['content-type']).toContain('text/css');
     expect(css.body).toContain('.office-desk');
+    expect(css.body).toContain('prefers-reduced-motion');
 
     const message = '[AI Office] 日中のお問い合わせ対応を試したいです。';
     const accepted = await app.inject({
@@ -412,6 +435,328 @@ describe('customer and product routes', () => {
     );
     expect(value.register).not.toHaveBeenCalled();
     await app.close();
+  });
+
+  it.each([true, false])(
+    'keeps the Office login available when registration is %s',
+    async (registrationEnabled) => {
+      const workspaces = new OfficeTrialWorkspaces(
+        new OfficeTrialService({
+          canOpen: () => Promise.resolve(false),
+          find: () => Promise.resolve(null),
+          open: () => Promise.resolve(null),
+          claim: () => Promise.resolve('unavailable'),
+        }),
+      );
+      const app = await gateway(service(), registrationEnabled, workspaces);
+      try {
+        const landing = await app.inject('/ai-office');
+        expect(landing.body).toContain('href="/console/login?product=office"');
+        if (registrationEnabled) {
+          expect(landing.body).toContain(
+            'href="/console/register?product=office"',
+          );
+          expect(landing.body).toContain('メール確認と承認後');
+        } else {
+          expect(landing.body).not.toContain('href="/console/register');
+          expect(landing.body).toContain('現在、新規申込みは停止中です');
+        }
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
+  it('requires customer authentication and CSRF, and never returns stored content in lists', async () => {
+    const id = '00000000-0000-4000-8000-000000000123';
+    const source = {
+      id,
+      title: '案内.txt',
+      project: '',
+      content: '第一行\n納期を確認します。',
+      bytes: 34,
+      createdAt: new Date('2026-12-16T00:00:00Z'),
+    };
+    const { content, ...publicFields } = source;
+    const add = vi.fn(() => Promise.resolve('saved' as const));
+    const match = vi.fn(() => Promise.resolve([source]));
+    const materials = new OfficeMaterialsService(
+      {
+        list: () => Promise.resolve([publicFields]),
+        find: () => Promise.resolve(source),
+        match,
+        add,
+        remove: () => Promise.reject(new Error(content)),
+      },
+      () => id,
+    );
+    let trialActive = true;
+    const trial = new OfficeTrialWorkspaces(
+      new OfficeTrialService({
+        canOpen: () => Promise.resolve(true),
+        find: () =>
+          Promise.resolve({
+            openedAt: new Date(0),
+            expiresAt: new Date(
+              trialActive ? '2099-01-01T00:00:00Z' : '2000-01-01T00:00:00Z',
+            ),
+            operationLimit: 5,
+            usedOperations: 0,
+          }),
+        open: () => Promise.resolve(null),
+        claim: () => Promise.resolve('unavailable'),
+      }),
+    );
+    const embed = vi.fn(() => Promise.resolve([[1, 0]]));
+    const vectorSearch = vi.fn(() =>
+      Promise.resolve([
+        { id, title: source.title, line: 2, excerpt: '納期を確認します。' },
+      ]),
+    );
+    const semantic = new OfficeSemanticService(
+      { find: (_owner, file) => Promise.resolve(file === id ? source : null) },
+      {
+        ready: () => Promise.resolve(true),
+        indexed: () => Promise.resolve([id]),
+        enabled: () => Promise.resolve([id]),
+        reserve: () => Promise.resolve('reserved'),
+        finish: () => Promise.resolve(true),
+        abandon: () => Promise.resolve(),
+        remove: () => Promise.resolve(true),
+        search: vectorSearch,
+      },
+      { embed, profile: 'fixture', host: 'embed.example.test', dimensions: 2 },
+      () => Promise.resolve([{ text: '納期を確認します。', line: 2 }]),
+      () => id,
+    );
+    const generate = vi.fn(() =>
+      Promise.resolve(
+        JSON.stringify({
+          statements: [
+            {
+              text: '回答では納期を確認します。',
+              source: 1,
+              quote: '納期を確認します。',
+            },
+          ],
+        }),
+      ),
+    );
+    const claim = vi.fn(() => Promise.resolve('admitted' as const));
+    const answers = new OfficeGroundedAnswers(
+      semantic,
+      {
+        status: (tenant) => trial.status(tenant),
+        claim,
+      },
+      generate,
+    );
+    const app = await gateway(
+      service(),
+      true,
+      trial,
+      undefined,
+      materials,
+      semantic,
+      answers,
+    );
+    const url = '/console/api/office/materials';
+    const cookie = `__Host-rcg_customer_session=${sessionToken}`;
+    const auth = { origin, cookie, 'x-rcg-csrf-token': csrfToken };
+    const payload = { title: source.title, content };
+    try {
+      expect((await app.inject(url)).statusCode).toBe(401);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url,
+            headers: { ...auth, origin: 'https://outside.example.test' },
+            payload,
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url,
+            headers: { origin, cookie },
+            payload,
+          })
+        ).statusCode,
+      ).toBe(401);
+      expect(add).not.toHaveBeenCalled();
+      expect(
+        (await app.inject({ method: 'POST', url, headers: auth, payload }))
+          .statusCode,
+      ).toBe(201);
+      expect(add).toHaveBeenCalledWith(
+        actor.tenantId,
+        expect.objectContaining({ content }),
+        expect.objectContaining({ maxFiles: 25 }),
+      );
+      const listing = await app.inject({ url, headers: { cookie } });
+      expect(listing.headers['cache-control']).toBe('no-store');
+      expect(listing.body).not.toContain('納期を確認します');
+      expect(listing.json()).toMatchObject({
+        limits: { maxBytes: 10_485_760, maxFiles: 25, maxFileBytes: 2_097_152 },
+        extensions: ['.txt', '.md', '.csv', '.tsv', '.json'],
+      });
+      // Quotation marks make the HTTP body nearly twice the stored byte size.
+      const largeUpload = await app.inject({
+        method: 'POST',
+        url,
+        headers: auth,
+        payload: { title: 'columns.csv', content: '"'.repeat(2_097_152) },
+      });
+      expect(largeUpload.statusCode).toBe(201);
+      expect(largeUpload.json()).toMatchObject({ bytes: 2_097_152 });
+      const found = await app.inject({
+        method: 'POST',
+        url: `${url}/search`,
+        headers: auth,
+        payload: { phrase: '納期' },
+      });
+      expect(found.json()).toMatchObject({
+        results: [{ id, line: 2, excerpt: '納期を確認します。' }],
+      });
+      expect(
+        (await app.inject({ url: `${url}/${id}`, headers: { cookie } })).json(),
+      ).toMatchObject({ content });
+      const rejected = await app.inject({
+        method: 'DELETE',
+        url: `${url}/${id}`,
+        headers: auth,
+      });
+      expect(rejected.statusCode).toBe(503);
+      expect(rejected.body).not.toContain('納期を確認します');
+      const indexUrl = `${url}/${id}/semantic`;
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: indexUrl,
+            headers: auth,
+            payload: {},
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(embed).not.toHaveBeenCalled();
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: indexUrl,
+            headers: auth,
+            payload: { allow_embedding: true },
+          })
+        ).json(),
+      ).toEqual({ status: 'indexed' });
+      const ask = await app.inject({
+        method: 'POST',
+        url: `${url}/semantic/ask`,
+        headers: auth,
+        payload: { phrase: 'いつ届く？' },
+      });
+      expect(ask.json()).toMatchObject({
+        results: [{ id, line: 2, excerpt: '納期を確認します。' }],
+      });
+      expect(embed).toHaveBeenCalledTimes(2);
+      const answerUrl = `${url}/semantic/answer`;
+      const question = {
+        operation_id: '00000000-0000-4000-8000-000000000124',
+        phrase: 'いつ届く？',
+      };
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: answerUrl,
+            headers: auth,
+            payload: question,
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: answerUrl,
+            headers: { origin, cookie },
+            payload: { ...question, allow_generation: true },
+          })
+        ).statusCode,
+      ).toBe(401);
+      expect(generate).not.toHaveBeenCalled();
+      const generated = await app.inject({
+        method: 'POST',
+        url: answerUrl,
+        headers: auth,
+        payload: { ...question, allow_generation: true },
+      });
+      expect(generated.headers['cache-control']).toBe('no-store');
+      expect(generated.json()).toMatchObject({
+        status: 'answered',
+        statements: [
+          {
+            text: '回答では納期を確認します。',
+            source: { id, line: 2, excerpt: '納期を確認します。' },
+          },
+        ],
+      });
+      expect(generate).toHaveBeenCalledOnce();
+      const semanticAsk = () =>
+        app.inject({
+          method: 'POST',
+          url: `${url}/semantic/ask`,
+          headers: auth,
+          payload: { phrase: '納期' },
+        });
+      match.mockClear();
+      vectorSearch.mockResolvedValueOnce([]);
+      expect((await semanticAsk()).json()).toEqual({ results: [] });
+      vectorSearch.mockRejectedValueOnce(
+        new Error('database details are private'),
+      );
+      expect((await semanticAsk()).statusCode).toBe(503);
+      expect(match).not.toHaveBeenCalled();
+
+      embed.mockRejectedValueOnce(new OfficeEmbeddingUnavailable('rate_limit'));
+      expect((await semanticAsk()).json()).toMatchObject({
+        status: 'keyword_fallback',
+        results: [{ id, line: 2 }],
+      });
+      expect(match).toHaveBeenCalledWith(actor.tenantId, '納期');
+      embed.mockRejectedValueOnce(
+        new OfficeEmbeddingUnavailable('provider_unavailable'),
+      );
+      const fallbackAnswer = await app.inject({
+        method: 'POST',
+        url: answerUrl,
+        headers: auth,
+        payload: { ...question, phrase: '納期', allow_generation: true },
+      });
+      expect(fallbackAnswer.json()).toMatchObject({
+        status: 'keyword_fallback',
+        results: [{ id, line: 2 }],
+      });
+      expect(claim).toHaveBeenCalledOnce();
+      expect(generate).toHaveBeenCalledOnce();
+      expect((await semanticAsk()).json()).toMatchObject({
+        results: [{ id, line: 2 }],
+      });
+
+      match.mockClear();
+      embed.mockImplementationOnce(() => {
+        trialActive = false;
+        return Promise.reject(new OfficeEmbeddingUnavailable('connection'));
+      });
+      expect((await semanticAsk()).statusCode).toBe(403);
+      expect(match).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
   });
 
   it('accepts same-origin inquiries and rejects foreign origins', async () => {

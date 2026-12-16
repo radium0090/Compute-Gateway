@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="RAX AI Office は、問い合わせ対応から始める小さな AI チーム。ピクセルオフィスで進捗を見ながら、リーダーへの依頼から下書きの承認までをお試しいただけます。"
+      content="RAX AI Office は、リーダーに仕事を頼み、ピクセルオフィスで進捗を見守る AI チーム。先行トライアルでは、お問い合わせへの返信案づくりをお試しいただけます。"
     />
     <title>RAX AI Office — 小さな AI チームと、ひとつのオフィス。</title>
     <link rel="stylesheet" href="/site/app.css" />
@@ -21,6 +21,7 @@
         </a>
         <div class="office-nav-links">
           <a href="/" lang="en">Compute Gateway</a>
+          <!-- office-login -->
           <a class="button button-small" href="#contact">先行利用の相談</a>
         </div>
       </nav>
@@ -36,7 +37,7 @@
             小さな AI チームと、<br /><span>ひとつのオフィス。</span>
           </h1>
           <p class="office-lede">
-            リーダーに仕事を頼む。ピクセルオフィスで進捗を見る。社外に出す内容は、最後にあなたが確認する。最初は、お客様への返信づくりから。
+            リーダーに頼むと、チームが仕事を始めます。誰が何をしているか、ピクセルオフィスでひと目で。まずは返信案づくりをお試しください。
           </p>
           <div class="hero-actions">
             <a class="button" href="#office-preview">デモを試す</a>
@@ -50,14 +51,91 @@
         </div>
 
         <section
-          class="office-preview"
-          id="office-preview"
+          class="office-preview office-network"
           aria-labelledby="office-demo-title"
         >
           <header class="office-window-bar">
-            <h2 id="office-demo-title">お問い合わせ対応オフィス</h2>
+            <h2 id="office-demo-title">ピクセルオフィスの見学</h2>
             <span class="office-badge">シミュレーション</span>
           </header>
+          <div class="office-campus" data-office-campus>
+            <svg
+              class="office-network-map"
+              viewBox="0 0 300 48"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d="M150 8v13M50 43V25l4-4h192l4 4v18M150 21v22"
+                fill="none"
+              />
+              <rect x="144" y="2" width="12" height="12" rx="2" />
+              <circle cx="50" cy="43" r="3" />
+              <circle cx="150" cy="43" r="3" />
+              <circle cx="250" cy="43" r="3" />
+            </svg>
+            <div class="office-campus-floor" id="office-campus-floor">
+              <article class="office-room office-room-service">
+                <h3>問い合わせ対応</h3>
+                <div class="office-room-scene" aria-hidden="true">
+                  <i class="office-room-furniture"></i>
+                  <i class="office-room-pixel"></i
+                  ><i class="office-room-pixel"></i>
+                  <i class="office-room-pixel"></i>
+                </div>
+                <p>返信案をレビュー中</p>
+              </article>
+              <article class="office-room office-room-dev">
+                <h3>開発チーム</h3>
+                <div class="office-room-scene" aria-hidden="true">
+                  <i class="office-room-furniture"></i>
+                  <i class="office-room-pixel"></i
+                  ><i class="office-room-pixel"></i>
+                  <i class="office-room-pixel"></i>
+                </div>
+                <p>変更をテスト中</p>
+              </article>
+              <article class="office-room office-room-creative">
+                <h3>制作スタジオ</h3>
+                <div class="office-room-scene" aria-hidden="true">
+                  <i class="office-room-furniture"></i>
+                  <i class="office-room-pixel"></i
+                  ><i class="office-room-pixel"></i>
+                  <i class="office-room-pixel"></i>
+                </div>
+                <p>絵コンテを作成中</p>
+              </article>
+            </div>
+            <div class="office-campus-note">
+              <p>将来の利用イメージ。実際に稼働中のチームではありません。</p>
+              <button
+                type="button"
+                data-office-motion
+                aria-controls="office-campus-floor"
+                aria-pressed="false"
+                hidden
+              >
+                動きを止める
+              </button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section
+        class="section office-tour"
+        id="office-preview"
+        aria-labelledby="office-tour-title"
+      >
+        <div class="section-heading compact">
+          <p class="office-kicker">操作デモ / 登録不要</p>
+          <h2 id="office-tour-title">返信案ができるまでを試す</h2>
+          <p>
+            現在の先行トライアルは、サンプルのお問い合わせ対応に対応しています。
+          </p>
+        </div>
+        <div class="office-preview">
           <div class="office-team" aria-label="オフィスのメンバー">
             <div class="office-desk office-desk-leader">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -184,7 +262,7 @@
             架空のシナリオです。実際の AI
             実行、ツール接続、メール送信は行いません。
           </p>
-        </section>
+        </div>
       </section>
 
       <section
@@ -229,7 +307,7 @@
           <p class="office-kicker">先行利用のご相談</p>
           <h2 id="office-contact-title">どの仕事から任せたいですか？</h2>
           <p>
-            まずは一つの業務についてお聞かせください。個別にデモや先行利用をご案内します。現在、自動登録・課金はありません。
+            まずは一つの業務についてお聞かせください。個別のデモや導入をご案内します。このフォームから課金されることはありません。
           </p>
           <p>
             API
