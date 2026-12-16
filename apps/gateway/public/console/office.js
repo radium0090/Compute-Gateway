@@ -234,6 +234,7 @@ export async function showOffice(app, request, options = {}) {
   let libraryReady = false;
   const conversationHistory = [];
   let conversationEnabled = false;
+  let conversationInformation;
   let attachmentLimits;
   let attached;
   let readingAttachment = false;
@@ -333,7 +334,9 @@ export async function showOffice(app, request, options = {}) {
 
   function renderComposer() {
     taskHint.textContent = conversationEnabled
-      ? '質問、下書き、修正のお願いまで、そのまま話しかけてください。'
+      ? conversationInformation?.weather
+        ? '質問や下書きを頼めます。大阪・東京の天気は最新の出典を確認します。'
+        : '質問、下書き、修正のお願いまで、そのまま話しかけてください。'
       : 'この試用枠では下の例で下書きと修正を試せます。';
     composerNote.textContent = conversationEnabled
       ? '送信すると利用枠を1回使います。会話は保存されず、メールも送信されません。'
@@ -509,9 +512,16 @@ export async function showOffice(app, request, options = {}) {
       conversationActive = data.conversation_active === true;
       attachmentLimits = data.conversation_attachment;
       conversationEnabled = data.conversation_enabled === true;
+      conversationInformation = data.conversation_information;
       if (conversationEnabled) {
         root.querySelector('#office-mode').textContent =
-          'メッセージと直近のやり取りは回答モデルへ送信されます。会話はサーバーに保存されず、外部ツールやメール送信は実行されません。';
+          'メッセージと直近のやり取りは回答モデルへ送信されます。会話は保存されず、メールは送信されません。' +
+          (conversationInformation?.weather
+            ? ' 天気は気象庁の公開情報を読み取ります。'
+            : '') +
+          (conversationInformation?.web_search
+            ? ' 「ウェブで検索：検索語」と送ると、後ろの検索語だけが Brave Search に送られます。機密情報は含めないでください。'
+            : '');
       } else if (data.execution_mode === 'gateway_model') {
         root.querySelector('#office-mode').textContent =
           '固定サンプルのみをモデルに送信します。入力したチャット本文、外部ツール、メール送信は使用しません。';
@@ -577,6 +587,29 @@ export async function showOffice(app, request, options = {}) {
     const name = document.createElement('strong');
     name.textContent = author;
     line.append(name, document.createTextNode(text));
+    if (Array.isArray(options.sources)) {
+      const citations = document.createElement('span');
+      citations.className = 'office-answer-sources';
+      citations.setAttribute('aria-label', '出典');
+      for (const source of options.sources.slice(0, 4)) {
+        const url =
+          typeof source?.url === 'string' ? URL.parse(source.url) : null;
+        if (
+          url?.protocol !== 'https:' ||
+          url.username ||
+          url.password ||
+          typeof source.title !== 'string'
+        )
+          continue;
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = source.title;
+        citations.append(link);
+      }
+      if (citations.childElementCount) line.append(citations);
+    }
     if (options.attachment || options.download) {
       const download = document.createElement('button');
       download.type = 'button';
@@ -632,7 +665,10 @@ export async function showOffice(app, request, options = {}) {
       showOutgoing(pendingConversation.operation_id, text, selection?.file);
       await mutate('/conversation', pendingConversation, {
         onResult: (response) => {
-          addMessage('リーダー', response.text, { download: true });
+          addMessage('リーダー', response.text, {
+            download: true,
+            sources: response.sources,
+          });
           // The reply may quote the attachment. Do not add either side of
           // that turn to the context automatically sent on later messages.
           if (!selection) {

@@ -10,7 +10,8 @@ rax-compute-gateway/
 │   ├── CODEOWNERS
 │   └── dependabot.yml
 ├── apps/
-│   └── gateway/                 # Fastify composition root, data plane, and optional browser assets
+│   ├── gateway/                 # Fastify composition root, data plane, and optional browser assets
+│   └── office-information/      # Bounded read-only information process for Office
 ├── packages/
 │   ├── api-contract/            # TypeBox schemas and generated OpenAPI source
 │   ├── domain/                  # provider ports, canonical types, routing rules

@@ -925,6 +925,25 @@ html[data-product='office'] .logo {
   overflow-wrap: anywhere;
 }
 
+.office-answer-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.office-answer-sources a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--cyan);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
 .office-panel .form[hidden] {
   display: none;
 }

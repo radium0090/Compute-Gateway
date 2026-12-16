@@ -5,6 +5,15 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.5 - 2026-12-16
+
+- Add an opt-in read-only information worker for the enrolled Office Console
+  tenant. It supplies cited Osaka and metro Tokyo forecasts and resolves a
+  short date-only follow-up without switching to model speculation.
+- Include optional, explicitly requested public web search. A separate search
+  credential is required; the hosted rollout does not enable paid searches.
+  Public API behavior, external writes, and default retention are unchanged.
+
 ## 0.4.4 - 2026-12-16
 
 - Use one Leader composer for questions, drafts, and revisions with inline

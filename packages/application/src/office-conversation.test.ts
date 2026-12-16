@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { tenantId } from '@rax-digital/domain';
 
 import { OfficeConversation } from './office-conversation.js';
+import { planOfficePublicLookup } from './office-public-information.js';
 import type { OfficeTrialService } from './office-trial.js';
 
 const tenant = tenantId('eed40f9a-5108-421f-83f3-b2895e198de8');
@@ -18,7 +19,9 @@ const input = {
   signal: new AbortController().signal,
 };
 
-function setup() {
+function setup(
+  information?: ConstructorParameters<typeof OfficeConversation>[2],
+) {
   const claim = vi.fn<OfficeTrialService['claim']>(() =>
     Promise.resolve('admitted'),
   );
@@ -38,11 +41,104 @@ function setup() {
     claim,
     status,
     complete,
-    leader: new OfficeConversation({ claim, status }, complete),
+    leader: new OfficeConversation({ claim, status }, complete, information),
   };
 }
 
 describe('OfficeConversation', () => {
+  it('handles repeated whitespace or punctuation without allowing accidental public search', () => {
+    expect(planOfficePublicLookup('!'.repeat(2_000), [], true)).toBeUndefined();
+    expect(
+      planOfficePublicLookup('大阪的天气预报' + '!'.repeat(1_000), [], false),
+    ).toMatchObject({
+      type: 'lookup',
+      request: { name: 'weather_forecast' },
+    });
+    expect(
+      planOfficePublicLookup(
+        '联网搜索' + '\t'.repeat(1_000) + '日本气象厅',
+        [],
+        true,
+      ),
+    ).toMatchObject({
+      type: 'lookup',
+      request: { name: 'web_search', args: { query: '日本气象厅' } },
+    });
+    expect(
+      planOfficePublicLookup('翻译一下“联网搜索 大阪”', [], true),
+    ).toBeUndefined();
+  });
+
+  it('claims once and resolves a weather follow-up from a user turn, not assistant text', async () => {
+    const lookup = vi.fn(() =>
+      Promise.resolve({
+        status: 'answered' as const,
+        text: '大阪',
+        sources: [],
+      }),
+    );
+    const { leader, claim, complete } = setup({
+      webSearchEnabled: false,
+      tenant,
+      lookup,
+    });
+    await expect(
+      leader.respond({
+        ...input,
+        message: '今天的',
+        consoleLookup: true,
+        history: [
+          { role: 'member', text: '大阪的天气预报' },
+          { role: 'leader', text: '东京的天气' },
+        ],
+      }),
+    ).resolves.toEqual({ status: 'answered', text: '大阪', sources: [] });
+    expect(lookup).toHaveBeenCalledWith(
+      { name: 'weather_forecast', args: { location: 'osaka', day: 'today' } },
+      'zh-hans',
+      expect.any(AbortSignal),
+    );
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('leaves ordinary chat, foreign tenants, attachments, and group messages outside lookup', async () => {
+    const lookup = vi.fn(() =>
+      Promise.resolve({ status: 'answered' as const, text: '大阪' }),
+    );
+    const { leader, complete } = setup({
+      webSearchEnabled: false,
+      tenant,
+      lookup,
+    });
+    const weather = { ...input, message: '大阪的天气预报' };
+    for (const turn of [
+      {
+        ...weather,
+        consoleLookup: true,
+        tenant: tenantId('bbfc3058-ed39-42fc-aa57-e5f6f45b4434'),
+      },
+      {
+        ...weather,
+        consoleLookup: true,
+        message: '把大阪的天气预报翻译成英文',
+      },
+      {
+        ...weather,
+        consoleLookup: true,
+        attachment: {
+          name: 'notes.txt',
+          text: 'hello',
+          allow_model_processing: true,
+        },
+      },
+      weather,
+    ])
+      await leader.respond(turn);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(complete).toHaveBeenCalledTimes(4);
+  });
+
   it('uses bounded recent context as data and answers directly without tools', async () => {
     const { leader, claim, complete } = setup();
     await expect(leader.respond(input)).resolves.toEqual({

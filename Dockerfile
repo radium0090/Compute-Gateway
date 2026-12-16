@@ -33,6 +33,10 @@ LABEL org.opencontainers.image.title="RAX Compute Gateway" \
 
 COPY --from=build --chown=65532:65532 /opt/rax-compute-gateway/ ./
 COPY --from=build --chown=65532:65532 /workspace/db/migrations/ ./db/migrations/
+# A fixed, read-only Office lookup runs in a separate process with a minimal
+# environment. It is not imported by the public Gateway data plane.
+COPY --from=build --chown=65532:65532 /workspace/apps/office-information/package.json /office-information/package.json
+COPY --from=build --chown=65532:65532 /workspace/apps/office-information/dist/lookup-worker.js /workspace/apps/office-information/dist/public-lookup.js /workspace/apps/office-information/dist/weather.js /workspace/apps/office-information/dist/web-search.js /workspace/apps/office-information/dist/upstream.js /office-information/dist/
 
 USER 65532:65532
 EXPOSE 8080
