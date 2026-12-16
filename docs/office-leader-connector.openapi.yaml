@@ -1,0 +1,102 @@
+openapi: 3.1.0
+info:
+  title: RAX AI Office Leader — private group connector
+  version: '1.0.0'
+  description: Synchronous beta connector for one enrolled tenant and room. Not enabled on the hosted service by default. This is not the public Compute Gateway API.
+servers:
+  - url: https://gateway.rax-digital.com
+    description: Hosted entry when the operator enables the room; use your configured origin for self-hosted testing.
+paths:
+  /hooks/office/leader/v1/messages:
+    post:
+      operationId: postLeaderGroupMessage
+      summary: Send one addressed chat event and request one Leader response
+      security:
+        - connectorKey: []
+      requestBody:
+        required: true
+        description: At most 28,000 bytes, with recent authorized context only.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaderMessage'
+      responses:
+        '200':
+          description: Post this reply to the original thread once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderReply'
+        '204':
+          description: The Leader was not mentioned. No call or quota charge.
+        '400':
+          description: Invalid request.
+        '401':
+          description: Invalid or missing Connector Key.
+        '403':
+          description: Wrong room or unavailable Office trial.
+        '404':
+          description: Connector not enabled or incorrect product origin or path.
+        '409':
+          description: This event was already admitted. Do not send it again with a new ID.
+        '413':
+          description: Request body too large.
+        '429':
+          description: Office quota or rate limit reached.
+        '503':
+          description: Service or model unavailable. A previously admitted attempt may have consumed its trial quota.
+components:
+  securitySchemes:
+    connectorKey:
+      type: http
+      scheme: bearer
+      description: One room-scoped server-to-server key. Never a model key, Console cookie, or browser credential.
+  schemas:
+    EventId:
+      type: string
+      pattern: '^[A-Za-z0-9:_-]{1,128}$'
+    LeaderMessage:
+      type: object
+      additionalProperties: false
+      required: [event_id, room_id, thread_id, mentioned, message]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/EventId'
+        room_id:
+          $ref: '#/components/schemas/EventId'
+        thread_id:
+          $ref: '#/components/schemas/EventId'
+        mentioned:
+          type: boolean
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        history:
+          type: array
+          maxItems: 24
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, text]
+            properties:
+              role:
+                type: string
+                enum: [member, leader]
+              text:
+                type: string
+                minLength: 1
+                maxLength: 2000
+    LeaderReply:
+      type: object
+      required: [text, thread_id, reply_to, operation_id]
+      properties:
+        text:
+          type: string
+        thread_id:
+          $ref: '#/components/schemas/EventId'
+        reply_to:
+          $ref: '#/components/schemas/EventId'
+        operation_id:
+          type: string
+          format: uuid

@@ -135,9 +135,12 @@ export {
 } from './office-semantic.js';
 export type {
   OfficeTaskAdmission,
-  OfficeTaskFixture,
+  OfficeTaskFinish,
   OfficeTaskJob,
   OfficeTaskLease,
+  OfficeTaskNotice,
+  OfficeTaskNoticeAttempt,
+  OfficeTaskRecord,
   OfficeTaskRepository,
   OfficeTaskStatus,
 } from './office-task.js';
