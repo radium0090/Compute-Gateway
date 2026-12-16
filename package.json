@@ -51,16 +51,19 @@
     "test:live": "vitest run --config vitest.live.config.ts",
     "test:rc": "vitest run --config vitest.rc.config.ts",
     "typecheck": "tsc -b --pretty false",
-    "ui:check": "node --check apps/gateway/public/admin/app.js && node --check apps/gateway/public/console/app.js && node --check apps/gateway/public/console/office.js && node --check apps/gateway/public/console/office-entry.js && node --check apps/gateway/public/console/office-materials.js && node --check apps/gateway/public/site/app.js"
+    "ui:check": "node --check apps/gateway/public/admin/app.js && node --check apps/gateway/public/console/app.js && node --check apps/gateway/public/console/office.js && node --check apps/gateway/public/console/office-entry.js && node --check apps/gateway/public/console/office-files.js && node --check apps/gateway/public/console/office-materials.js && node --check apps/gateway/public/console/office-pixel.js && node --check apps/gateway/public/console/pixel-agents/engine.js && node --check apps/gateway/public/site/app.js",
+    "vendor:pixel-agents": "node scripts/vendor-pixel-agents.mjs"
   },
   "devDependencies": {
     "@rax-digital/api-contract": "workspace:*",
     "@types/node": "24.13.5",
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "4.1.12",
+    "esbuild": "0.28.2",
     "eslint": "9.39.5",
     "openai": "7.17.0",
     "openapi-typescript": "7.13.0",
+    "pngjs": "7.0.0",
     "prettier": "3.9.8",
     "tsx": "4.23.13",
     "typescript": "5.9.3",

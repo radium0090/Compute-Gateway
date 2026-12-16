@@ -10,6 +10,8 @@ export type OfficeTrialState =
       readonly status: 'active' | 'expired';
       readonly expiresAt: Date;
       readonly remaining: number;
+      readonly operationLimit: number;
+      readonly usedOperations: number;
     };
 
 const trialDurationMs = 7 * 24 * 60 * 60 * 1_000;
@@ -58,6 +60,8 @@ export class OfficeTrialService {
     return {
       status: expired ? 'expired' : 'active',
       expiresAt: trial.expiresAt,
+      operationLimit: trial.operationLimit,
+      usedOperations: trial.usedOperations,
       remaining: expired
         ? 0
         : Math.max(0, trial.operationLimit - trial.usedOperations),

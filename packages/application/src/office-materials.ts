@@ -4,27 +4,17 @@ import type {
   OfficeMaterialSummary,
   TenantId,
 } from '@rax-digital/domain';
+import {
+  hasOfficeTextControls,
+  isOfficeTextTitle,
+  officeTextExtensions,
+} from './office-text.js';
 
 export const officeTrialMaterialLimits: OfficeMaterialLimits = Object.freeze({
   maxBytes: 10 * 1024 * 1024,
   maxFiles: 25,
   maxFileBytes: 2 * 1024 * 1024,
 });
-
-const textExtensions = ['.txt', '.md', '.csv', '.tsv', '.json'] as const;
-
-function hasControls(text: string): boolean {
-  for (const character of text) {
-    const code = character.charCodeAt(0);
-    if (
-      (code < 32 && code !== 9 && code !== 10 && code !== 13) ||
-      (code >= 127 && code <= 159) ||
-      (character.length === 1 && code >= 0xd800 && code <= 0xdfff)
-    )
-      return true;
-  }
-  return false;
-}
 
 export interface OfficeMaterialCitation {
   readonly id: string;
@@ -47,7 +37,7 @@ export class OfficeMaterialsService {
       files,
       usedBytes: files.reduce((total, entry) => total + entry.bytes, 0),
       limits: officeTrialMaterialLimits,
-      extensions: textExtensions,
+      extensions: officeTextExtensions,
     };
   }
 
@@ -74,21 +64,17 @@ export class OfficeMaterialsService {
     const title = input.title.trim();
     const project = input.project?.trim() ?? '';
     if (
-      title === '' ||
-      title.length > 160 ||
-      !textExtensions.some((extension) =>
-        title.toLowerCase().endsWith(extension),
-      ) ||
+      !isOfficeTextTitle(title) ||
       project.length > 100 ||
-      /[\t\r\n]/u.test(title + project) ||
-      hasControls(title + project) ||
+      /[\t\r\n]/u.test(project) ||
+      hasOfficeTextControls(project) ||
       content.trim() === ''
     )
       return { status: 'invalid' };
     const bytes = new TextEncoder().encode(content).byteLength;
     if (bytes > officeTrialMaterialLimits.maxFileBytes)
       return { status: 'too_large' };
-    if (hasControls(content)) return { status: 'invalid' };
+    if (hasOfficeTextControls(content)) return { status: 'invalid' };
     const file = {
       id: this.id(),
       title,
@@ -109,7 +95,8 @@ export class OfficeMaterialsService {
     phrase: string,
   ): Promise<readonly OfficeMaterialCitation[]> {
     const query = phrase.trim().toLowerCase();
-    if (query === '' || query.length > 120 || hasControls(query)) return [];
+    if (query === '' || query.length > 120 || hasOfficeTextControls(query))
+      return [];
     const candidates = await this.repository.match(tenant, query);
     return candidates.flatMap((file) => {
       const lines = file.content.split(/\r\n|\r|\n/u);

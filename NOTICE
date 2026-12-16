@@ -2,3 +2,8 @@ RAX Compute Gateway
 Copyright 2026 RAX Digital
 
 This product is licensed under the Apache License, Version 2.0.
+
+The AI Office Console bundles the Pixel Agents rendering engine and bundled
+office artwork (Copyright (c) 2026 Pablo De Lucca), distributed under the
+MIT License. The full notice is in the generated browser engine and alongside
+its asset archive.

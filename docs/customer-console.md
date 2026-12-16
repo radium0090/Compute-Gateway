@@ -99,3 +99,29 @@ The first hosted release does not include automated subscription billing,
 provider-key self-service, MFA, organization invitations, or multi-role teams.
 Those require separate product and security decisions. Until billing is added,
 the service is a manually approved private beta.
+
+## AI Office workspace
+
+For the AI Office product, the workroom and Leader chat are separate from
+Settings, Usage, and the opt-in Materials library. The Usage view shows
+remaining Office attempts, used/total attempts, and expiry; it is not a
+paid credit wallet. See the [group chat connector](office-leader-group-api.md)
+and [Pixel Agents integration plan](office-pixel-agents-integration.md).
+
+The Materials library is for reusable knowledge. Upload UTF-8 TXT, Markdown,
+CSV, TSV, or JSON, optionally label it with a project, then search, preview,
+download, or delete it. Keyword search stays local. Where semantic search is
+available, the customer must separately opt in to indexing each document.
+
+In regular Leader conversation, the attachment button accepts one UTF-8 text
+file up to 6 KiB for the current message. Selecting a file does not send it.
+Sending the message forwards the selected file to the answer model; the
+Gateway does not store or index it, and the attachment turn is not included
+in later model context. The tab can download a copy of the original file,
+the Leader's plain-text reply, or an Office draft without another model call.
+To keep the file as reusable knowledge, upload it separately in Materials.
+PDF, office documents, images, and audio are not accepted by this flow.
+
+Hosted free-form conversation is initially restricted to the operator-enrolled
+tenant. This switch does not enable the Materials library, the group connector,
+or subscription billing.

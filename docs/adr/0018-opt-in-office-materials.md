@@ -40,6 +40,21 @@ Paid quota and collection policies are not set by the trial prototype.
 See the [component evaluation](../ai-office-rag-components.md) for semantic
 retrieval and richer document formats.
 
+## Hosted activation path (not yet approved)
+
+Hosted configuration now supports a bounded, single-tenant text library
+behind `RCG_OFFICE_MATERIALS_ENABLED` and an explicit
+`RCG_OFFICE_HOSTED_MATERIALS_TENANT_ID`. All library endpoints enforce the
+tenant scope, and hosted uploads require express storage consent. Existing
+per-file embedding consent and download/delete access after trial expiry
+remain in place. If enabled, hosted retrieval is pinned to OpenAI
+`text-embedding-3-small` at 1,536 dimensions and falls back only to local
+keyword search. Generated answers remain development/test only.
+
+The config is not itself approval to enable the library on XServer. Keep
+it disabled until the data handling and restore gates below are satisfied.
+Do not teach the generic group Leader to read or store customer materials.
+
 ## Consequences and production gates
 
 - Keep document content, titles, search phrases, extracts and vector data out of

@@ -1,3 +1,5 @@
+import { downloadOfficeFile } from './office-files.js';
+
 const base = '/console/api/office/materials';
 
 const errorLabels = {
@@ -35,7 +37,7 @@ function button(label, action) {
 export async function showMaterials(root, request, canUpload, options = {}) {
   root.innerHTML = `
     <summary>資料庫：アップロード・検索</summary>
-    <p class="office-assist">開発用です。テスト資料のみを保存してください。キーワード検索は外部に送信されません。</p>
+    <p class="office-assist">${options.hosted ? 'アップロードした資料はこのオフィスの資料庫に保管されます。キーワード検索は外部に送信されません。' : '開発用です。テスト資料のみを保存してください。キーワード検索は外部に送信されません。'}</p>
     <div class="materials-summary" id="materials-summary" hidden>
       <p id="materials-space"></p>
       <meter min="0" max="1" value="0" aria-label="保存容量の使用率" aria-describedby="materials-space"></meter>
@@ -48,6 +50,7 @@ export async function showMaterials(root, request, canUpload, options = {}) {
         <label>資料ファイル<input name="file" type="file" aria-describedby="materials-formats" required></label>
         <small id="materials-formats"></small>
         <label>プロジェクト名（任意）<input name="project" maxlength="100"></label>
+        ${options.hosted ? '<label class="check"><input name="allow_storage" type="checkbox" required><span>この資料を保管する権限があり、このオフィスに保存することに同意します。</span></label>' : ''}
         <button class="button" type="submit">資料庫に保存する</button>
       </form>
     </details>
@@ -343,6 +346,9 @@ export async function showMaterials(root, request, canUpload, options = {}) {
         title: file.name,
         project: data.get('project'),
         content,
+        ...(options.hosted && data.has('allow_storage')
+          ? { allow_storage: true }
+          : {}),
       });
       upload.reset();
       await refresh();
@@ -390,15 +396,7 @@ export async function showMaterials(root, request, canUpload, options = {}) {
 
   download.addEventListener('click', () => {
     if (!current) return;
-    const url = URL.createObjectURL(
-      new Blob([current.content], { type: 'text/plain;charset=utf-8' }),
-    );
-    const link = document.createElement('a');
-    const filename = current.title.replaceAll(/[\\/]/gu, '_');
-    link.download = /\.txt$/iu.test(filename) ? filename : `${filename}.txt`;
-    link.href = url;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    downloadOfficeFile(current.content, current.title);
   });
   await attempt(refresh);
   return {

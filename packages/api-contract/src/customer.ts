@@ -78,6 +78,7 @@ export const OfficeMaterialUploadSchema = Type.Object(
     title: Type.String({ minLength: 1, maxLength: 160 }),
     project: Type.Optional(Type.String({ maxLength: 100 })),
     content: Type.String({ minLength: 1, maxLength: 2_097_152 }),
+    allow_storage: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
