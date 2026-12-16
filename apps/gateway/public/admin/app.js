@@ -6,6 +6,7 @@ const state = {
   tenants: [],
   keys: [],
   customers: [],
+  customerActionInFlight: false,
   officeTrialModel: null,
   inquiries: [],
 };
@@ -73,9 +74,19 @@ function makeCell(text) {
 }
 
 function badge(value) {
+  const labels = {
+    active: '已启用',
+    pending: '待审批',
+    suspended: '已暂停',
+    disabled: '已停用',
+    revoked: '已撤销',
+    new: '新咨询',
+    in_progress: '处理中',
+    closed: '已关闭',
+  };
   const element = document.createElement('span');
-  element.className = `badge ${value}`;
-  element.textContent = value;
+  element.className = Object.hasOwn(labels, value) ? `badge ${value}` : 'badge';
+  element.textContent = Object.hasOwn(labels, value) ? labels[value] : value;
   return element;
 }
 
@@ -188,41 +199,106 @@ function officeTrialPayload(model) {
 }
 
 async function updateCustomer(customer, status, trial = false) {
+  if (state.customerActionInFlight) return;
   const action = trial
     ? '批准 AI Office 试用'
     : status === 'active'
       ? '激活'
       : '暂停';
-  if (!window.confirm(`确认${action} “${customer.tenant_name}” 的客户访问吗？`))
+  if (
+    !window.confirm(
+      `确认${action}「${customer.tenant_name}」的 ${customer.email} 吗？`,
+    )
+  )
     return;
-  await api(
-    `/customers/${encodeURIComponent(customer.tenant_id)}/entitlements`,
-    {
-      method: 'PUT',
-      body: JSON.stringify(
-        trial
-          ? officeTrialPayload(state.officeTrialModel)
-          : entitlementPayload(customer, status),
-      ),
-    },
-  );
-  await refresh();
+  const feedback = byId('customer-feedback');
+  state.customerActionInFlight = true;
+  feedback.textContent = '正在保存…';
+  feedback.classList.remove('error');
+  renderCustomers();
+  try {
+    await api(
+      `/customers/${encodeURIComponent(customer.tenant_id)}/entitlements`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(
+          trial
+            ? officeTrialPayload(state.officeTrialModel)
+            : entitlementPayload(customer, status),
+        ),
+      },
+    );
+    await refresh();
+    feedback.textContent = `已${action}。`;
+  } catch (error) {
+    if (error.status === 401) return setSignedOut();
+    feedback.classList.add('error');
+    feedback.textContent = error.message;
+  } finally {
+    state.customerActionInFlight = false;
+    renderCustomers();
+  }
 }
 
 function renderCustomers() {
   const body = byId('customer-table');
+  const filter = byId('customer-filter').value;
+  const query = byId('customer-search').value.trim().toLowerCase();
+  const pending = state.customers.filter(
+    (customer) =>
+      customer.email_verified_at && customer.entitlements.status === 'pending',
+  ).length;
+  const visible = state.customers.filter((customer) => {
+    if (
+      query &&
+      ![customer.tenant_name, customer.display_name, customer.email].some(
+        (value) => value.toLowerCase().includes(query),
+      )
+    )
+      return false;
+    if (filter === 'review')
+      return (
+        customer.email_verified_at && customer.entitlements.status === 'pending'
+      );
+    if (filter === 'unverified') return !customer.email_verified_at;
+    return filter === 'all' || customer.entitlements.status === filter;
+  });
+  const count = byId('customer-count');
+  const summary = `显示 ${visible.length} / ${state.customers.length} 个账号 · ${pending} 个待审批`;
+  if (count.textContent !== summary) count.textContent = summary;
+  const empty = byId('customer-empty');
+  empty.classList.toggle('hidden', visible.length > 0);
+  byId('customer-list').classList.toggle('hidden', visible.length === 0);
+  empty.textContent = state.customers.length
+    ? '没有符合条件的账号。可以清空搜索或切换筛选。'
+    : '还没有客户账号。';
   body.replaceChildren();
-  for (const customer of state.customers) {
+  for (const customer of visible) {
     const row = document.createElement('tr');
-    row.append(
-      makeCell(customer.tenant_name),
-      makeCell(`${customer.display_name}\n${customer.email}`),
-      makeCell(customer.email_verified_at ? '已验证' : '待验证'),
-    );
+    const organization = makeCell(customer.tenant_name);
+    organization.dataset.label = '组织';
+    const contact = makeCell(customer.display_name);
+    contact.dataset.label = '联系人';
+    const email = document.createElement('small');
+    email.textContent = customer.email;
+    contact.append(email);
+    const verified = makeCell(customer.email_verified_at ? '已验证' : '待验证');
+    verified.dataset.label = '邮箱';
+    row.append(organization, contact, verified);
     const statusCell = document.createElement('td');
+    statusCell.dataset.label = '服务状态';
     statusCell.append(badge(customer.entitlements.status));
-    row.append(statusCell, makeCell(customer.entitlements.plan_code));
+    const plan = makeCell(
+      customer.entitlements.plan_code === 'office_trial'
+        ? 'AI Office 试用'
+        : customer.entitlements.plan_code,
+    );
+    plan.dataset.label = '计划';
+    row.append(statusCell, plan);
     const action = document.createElement('td');
+    action.dataset.label = '操作';
+    const controls = document.createElement('div');
+    controls.className = 'customer-actions';
     const button = document.createElement('button');
     button.type = 'button';
     button.className =
@@ -235,14 +311,14 @@ function renderCustomers() {
         : customer.entitlements.plan_code === 'office_trial'
           ? '恢复试用资格'
           : '激活 Beta';
-    button.disabled = !customer.email_verified_at;
+    button.disabled =
+      !customer.email_verified_at || state.customerActionInFlight;
     button.addEventListener('click', () =>
       updateCustomer(
         customer,
         customer.entitlements.status === 'active' ? 'suspended' : 'active',
       ),
     );
-    action.append(button);
     if (
       state.officeTrialModel &&
       customer.email_verified_at &&
@@ -250,17 +326,25 @@ function renderCustomers() {
     ) {
       const approve = document.createElement('button');
       approve.type = 'button';
-      approve.className = 'button';
+      approve.className = 'button primary';
       approve.textContent = '批准 AI Office 试用';
+      approve.disabled = state.customerActionInFlight;
       approve.addEventListener('click', () =>
         updateCustomer(customer, 'active', true),
       );
-      action.append(approve);
+      controls.append(approve);
+      button.className = 'button secondary';
     }
+    controls.append(button);
+    action.append(controls);
     row.append(action);
     body.append(row);
   }
 }
+
+byId('customer-search').addEventListener('input', renderCustomers);
+byId('customer-filter').addEventListener('change', renderCustomers);
+byId('refresh-customers').addEventListener('click', refresh);
 
 async function updateInquiry(inquiry, status) {
   await api(`/inquiries/${encodeURIComponent(inquiry.id)}`, {
@@ -431,10 +515,12 @@ byId('password-form').addEventListener('submit', async (event) => {
 
 document.querySelectorAll('.nav-item').forEach((item) => {
   item.addEventListener('click', () => {
-    document
-      .querySelectorAll('.nav-item')
-      .forEach((nav) => nav.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach((nav) => {
+      nav.classList.remove('active');
+      nav.removeAttribute('aria-current');
+    });
     item.classList.add('active');
+    item.setAttribute('aria-current', 'page');
     const section = item.dataset.section;
     const titles = {
       overview: '服务概览',

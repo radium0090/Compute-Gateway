@@ -5,6 +5,15 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.4 - 2026-12-16
+
+- Use one Leader composer for questions, drafts, and revisions with inline
+  task confirmation. Put chat first on mobile while keeping Pixel Agents.
+- Make the private admin customer list searchable, filterable, and easier to
+  approve on a narrow screen.
+- Permit explicit per-tenant Office trial grants up to 999 operations without
+  changing the five-operation default, existing usage, or expiration.
+
 ## 0.4.3 - 2026-12-16
 
 - Separate the Office workroom and Leader chat from the Settings, Usage,

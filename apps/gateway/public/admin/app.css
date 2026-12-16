@@ -219,6 +219,7 @@ nav {
 }
 
 .content {
+  min-width: 0;
   width: 100%;
   max-width: 1440px;
   padding: 36px 44px 60px;
@@ -409,9 +410,61 @@ tbody tr:last-child td {
   background: var(--green-soft);
 }
 .badge.revoked,
-.badge.disabled {
+.badge.disabled,
+.badge.suspended {
   color: var(--red);
   background: #fbe9e7;
+}
+.badge.pending {
+  color: #785317;
+  background: var(--orange-soft);
+}
+
+.customer-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.customer-toolbar p {
+  margin: 0;
+  padding-block: 12px;
+  font-size: 0.82rem;
+}
+.customer-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.customer-table td small {
+  display: block;
+  color: var(--muted);
+}
+.customer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 8rem;
+}
+.customer-actions .button,
+.customer-actions .danger-button {
+  min-height: 42px;
+  padding-inline: 10px;
+}
+.customer-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.status-message {
+  color: var(--green-dark);
+  font-size: 0.875rem;
+}
+.status-message:empty {
+  display: none;
+}
+.status-message.error {
+  color: var(--red);
 }
 .danger-button {
   border: 0;
@@ -495,7 +548,19 @@ dialog::backdrop {
     text-align: center;
   }
   .sidebar-foot {
-    display: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .sidebar-foot .muted-on-dark {
+    grid-area: 2 / 1;
+  }
+  .sidebar-foot .text-button {
+    grid-area: 1 / 2 / 3 / 3;
+    margin: 0;
+    min-height: 44px;
   }
   .content {
     padding: 26px 20px 50px;
@@ -526,5 +591,44 @@ dialog::backdrop {
   .dependency-list,
   .form-grid {
     grid-template-columns: 1fr;
+  }
+  .customer-toolbar {
+    grid-template-columns: 1fr;
+  }
+  .customer-toolbar p {
+    padding: 0;
+  }
+  #customer-list {
+    background: transparent;
+    border: 0;
+  }
+  .customer-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .customer-table,
+  .customer-table tbody {
+    display: block;
+  }
+  .customer-table tr {
+    display: block;
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+  }
+  .customer-table td {
+    display: block;
+    padding: 8px 12px;
+  }
+  .customer-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 0.73rem;
   }
 }
