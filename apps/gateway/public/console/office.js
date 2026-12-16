@@ -25,10 +25,13 @@ function currentView() {
 }
 
 function workspaceUrl(view) {
-  const url = new URL(location.href);
-  if (view === 'room') url.searchParams.delete('view');
-  else url.searchParams.set('view', view);
-  url.hash = '';
+  const url = new URL('/console/office', location.origin);
+  const current = new URLSearchParams(location.search);
+  if (current.get('product') === 'office')
+    url.searchParams.set('product', 'office');
+  const run = current.get('run');
+  if (run && /^[0-9a-f-]{36}$/u.test(run)) url.searchParams.set('run', run);
+  if (view !== 'room') url.searchParams.set('view', view);
   return url.pathname + url.search;
 }
 
@@ -41,10 +44,10 @@ export async function showOffice(app, request, options = {}) {
       </header>
       <p id="office-feedback" role="status"></p>
       <nav class="office-workspace-nav" id="office-navigation" aria-label="オフィス内の移動" hidden>
-        <a data-office-view="room" href="${workspaceUrl('room')}">オフィス</a>
-        <a data-office-view="library" href="${workspaceUrl('library')}" hidden>資料庫</a>
-        <a data-office-view="settings" href="${workspaceUrl('settings')}">設定</a>
-        <a data-office-view="usage" href="${workspaceUrl('usage')}">利用状況</a>
+        <a data-office-view="room" href="/console/office">オフィス</a>
+        <a data-office-view="library" href="/console/office?view=library" hidden>資料庫</a>
+        <a data-office-view="settings" href="/console/office?view=settings">設定</a>
+        <a data-office-view="usage" href="/console/office?view=usage">利用状況</a>
       </nav>
       <section class="panel office-panel" id="office-trial" aria-labelledby="office-trial-title" hidden>
         <h2 id="office-trial-title">AI Office を試す</h2>
@@ -80,7 +83,7 @@ export async function showOffice(app, request, options = {}) {
                   <select name="lookup"><option value="keyword">キーワードで探す</option><option value="semantic">意味で探す（試験）</option><option value="answer" hidden disabled>出典付きの回答を作る（試験）</option></select>
                 </label>
                 <p class="office-assist" id="office-material-hint"></p>
-                <a href="${workspaceUrl('library')}" data-office-view="library" id="office-add-material" hidden>資料庫を開く</a>
+                <a href="/console/office?view=library" data-office-view="library" id="office-add-material" hidden>資料庫を開く</a>
               </div>
               <label><span id="office-message-label">メッセージ</span><textarea name="message" placeholder="リーダーにメッセージを送る…" rows="2" maxlength="2000" required></textarea></label>
               <div id="office-attachment" class="office-attachment" hidden>
@@ -319,6 +322,7 @@ export async function showOffice(app, request, options = {}) {
       else link.removeAttribute('aria-current');
       link.href = workspaceUrl(view);
     }
+    materialShortcut.href = workspaceUrl('library');
     for (const page of pages) {
       const view = page.dataset.officePage;
       page.hidden = view !== visible;

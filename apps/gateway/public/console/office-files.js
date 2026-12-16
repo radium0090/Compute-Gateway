@@ -1,21 +1,24 @@
-const plainText = 'text/plain;charset=utf-8';
 const encoder = new TextEncoder();
 
 /** Save a local download, without uploading or opening a file in the Console. */
-export function downloadOfficeFile(content, name) {
+export async function downloadOfficeFile(content, name) {
   const filename = name.replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]/gu, '_').trim();
-  const data =
+  const bytes =
     content instanceof Blob
-      ? content.slice(0, content.size, plainText)
-      : new Blob([content], { type: plainText });
-  const url = URL.createObjectURL(data);
+      ? new Uint8Array(await content.arrayBuffer())
+      : encoder.encode(content);
+  // Preserve the original bytes under a fixed, non-renderable MIME type.
+  // Encode the payload separately so none of it becomes part of the URL syntax.
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 8_192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8_192));
+  }
   const link = document.createElement('a');
-  link.download = filename || 'office.txt';
-  link.href = url;
+  link.setAttribute('download', filename || 'office.txt');
+  link.href = `data:application/octet-stream;base64,${encodeURIComponent(btoa(binary))}`;
   document.body.append(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 export async function readOfficeAttachment(file, limits) {
