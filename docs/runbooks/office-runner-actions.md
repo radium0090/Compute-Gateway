@@ -41,7 +41,10 @@ Enter. The helper filters for this exact challenge and prints only the bot
 username and one matching positive numeric chat ID. It does not change
 webhooks or advance the Telegram update offset. The display name and the bot
 username are not replacements for this ID. Enter the ID as the environment
-secret listed above; do not paste it in Actions logs.
+secret listed above; do not paste it in Actions logs. The helper checks for a
+configured webhook before requesting the challenge. A failed attempt prints a
+short reason code without any upstream request or token information. Re-run the
+helper to get a new challenge; do not reuse a challenge from a previous attempt.
 
 ## Run
 

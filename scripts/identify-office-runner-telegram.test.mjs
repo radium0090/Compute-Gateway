@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  checkTelegramPolling,
   findPrivateChatId,
   verifiedTestUsername,
+  waitForPrivateChat,
 } from './identify-office-runner-telegram.mjs';
 
 const challenge = 'RAX-test-challenge';
@@ -46,4 +48,43 @@ test('prints only the one privately confirmed numeric recipient', () => {
     undefined,
   );
   assert.equal(findPrivateChatId([update(42, '/start')], challenge), undefined);
+  assert.equal(
+    findPrivateChatId([update(id, ' ' + challenge + '\n')], challenge),
+    id,
+  );
+});
+
+test('reports a webhook, disabled message delivery, and a full unread queue without changing settings', () => {
+  assert.equal(
+    checkTelegramPolling({ url: 'https://test.invalid/private' }),
+    'webhook',
+  );
+  assert.equal(
+    checkTelegramPolling({ url: '', allowed_updates: ['callback_query'] }),
+    'filters',
+  );
+  assert.equal(
+    checkTelegramPolling({ url: '', pending_update_count: 100 }),
+    'crowded',
+  );
+  assert.equal(
+    checkTelegramPolling({ url: '', allowed_updates: [] }),
+    undefined,
+  );
+});
+
+test('retries briefly for delayed delivery and returns a specific reason on timeout', async () => {
+  let attempts = 0;
+  const wait = () => Promise.resolve();
+  const id = await waitForPrivateChat(
+    challenge,
+    () => Promise.resolve(++attempts < 3 ? [] : [update(234567)]),
+    wait,
+  );
+  assert.equal(id, 234567);
+  assert.equal(attempts, 3);
+  await assert.rejects(
+    waitForPrivateChat(challenge, () => Promise.resolve([]), wait),
+    { code: 'no_match' },
+  );
 });
