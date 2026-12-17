@@ -33,6 +33,7 @@
     { "path": "packages/observability" },
     { "path": "sdk/typescript" },
     { "path": "apps/gateway" },
+    { "path": "apps/office-runner" },
     { "path": "apps/office-information" }
   ]
 }

@@ -137,6 +137,7 @@ export type {
   OfficeTaskAdmission,
   OfficeTaskFinish,
   OfficeTaskJob,
+  OfficeTaskKind,
   OfficeTaskLease,
   OfficeTaskNotice,
   OfficeTaskNoticeAttempt,
@@ -144,3 +145,4 @@ export type {
   OfficeTaskRepository,
   OfficeTaskStatus,
 } from './office-task.js';
+export * from './office-workflow.js';

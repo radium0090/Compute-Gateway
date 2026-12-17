@@ -2,7 +2,7 @@ const base = '/console/pixel-agents';
 let resources;
 
 // The room is a view of real Office work, not a terminal or a model client.
-export function projectOfficeActors({ solo, runState, responding }) {
+export function projectOfficeActors({ solo, runState, responding, steps }) {
   const fixtureTeam = !solo && Boolean(runState);
   const awaiting = runState === 'awaiting_approval';
   const actors = [
@@ -14,6 +14,23 @@ export function projectOfficeActors({ solo, runState, responding }) {
       awaiting: !solo && awaiting,
     },
   ];
+  if (Array.isArray(steps) && steps.length > 0) {
+    actors[0].active =
+      responding ||
+      steps.some((step) => step.role === 'leader' && step.status === 'working');
+    for (const [index, role] of ['writer', 'reviewer'].entries()) {
+      const assigned = steps.filter((step) => step.role === role);
+      if (assigned.length > 0)
+        actors.push({
+          id: index + 2,
+          palette: index + 2,
+          seat: index === 0 ? 'f-1773354877474-kt9s' : 'f-1773354880309-yphd',
+          active: assigned.some((step) => step.status === 'working'),
+          awaiting: false,
+        });
+    }
+    return actors;
+  }
   if (fixtureTeam) {
     actors.push(
       {

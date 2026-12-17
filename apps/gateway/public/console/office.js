@@ -103,10 +103,11 @@ export async function showOffice(app, request, options = {}) {
                 <p class="office-assist" id="office-attachment-info"></p>
                 <p class="office-assist" id="office-attachment-status" role="status"></p>
               </div>
-              <div id="office-background" class="office-background" hidden>
+              <details id="office-background" class="office-background" hidden>
+                <summary>作業オプション</summary>
                 <label class="check"><input type="checkbox" id="office-save-task">ページを閉じても続ける（作業と結果を7日間保存）</label>
                 <label class="check" id="office-notify-option" hidden><input type="checkbox" id="office-notify-task">完了・失敗を Telegram に通知する</label>
-              </div>
+              </details>
               <p class="office-assist" id="office-composer-note"></p>
               <p id="office-compose-feedback" class="office-assist" role="status"></p>
             </form>
@@ -138,7 +139,8 @@ export async function showOffice(app, request, options = {}) {
         <p role="status" id="office-tasks-feedback"></p>
         <ul id="office-saved-list" class="materials-list" aria-label="保存した作業"></ul>
         <article id="office-saved-result" class="panel office-panel" hidden>
-          <h3>作業の結果</h3>
+          <h3>作業の詳細</h3>
+          <ol id="office-saved-steps" class="office-work-steps" aria-label="作業ステップ" hidden></ol>
           <p class="office-draft" id="office-saved-text"></p>
           <button type="button" class="button secondary" id="office-saved-download">結果をダウンロード</button>
         </article>
@@ -215,11 +217,14 @@ export async function showOffice(app, request, options = {}) {
   const savedList = root.querySelector('#office-saved-list');
   const savedResult = root.querySelector('#office-saved-result');
   const savedText = root.querySelector('#office-saved-text');
+  const savedSteps = root.querySelector('#office-saved-steps');
+  const savedDownload = root.querySelector('#office-saved-download');
   const tasksFeedback = root.querySelector('#office-tasks-feedback');
   let taskCapabilities;
   let pendingSaved;
   let savedBusy = false;
   let selectedTask;
+  let trackedWork;
   const examples = [...root.querySelectorAll('[data-office-example]')];
   for (const example of examples) {
     example.addEventListener('click', () => {
@@ -292,6 +297,7 @@ export async function showOffice(app, request, options = {}) {
       solo: !run,
       runState: run?.status,
       responding: chatBusy || conversationActive,
+      steps: trackedWork?.steps,
     });
   }
 
@@ -377,7 +383,10 @@ export async function showOffice(app, request, options = {}) {
     notifyTask.disabled = mutating || notifyOption.hidden;
     const isSaved = !background.hidden && saveTask.checked;
     composerNote.textContent = isSaved
-      ? 'この依頼だけを暗号化して保存します。添付・過去の会話・外部操作は対象外です。利用枠を1回使います。'
+      ? (taskCapabilities?.workflow_enabled
+          ? 'リーダーが必要に応じて担当を分けます。この依頼だけを暗号化して保存します。'
+          : 'この依頼だけを暗号化して保存します。') +
+        ' 添付・過去の会話・外部操作は対象外です。利用枠を1回使います。'
       : conversationEnabled
         ? '送信すると利用枠を1回使います。会話は保存されず、メールも送信されません。'
         : 'サンプル試用 · 外部への送信はありません。';
@@ -497,7 +506,11 @@ export async function showOffice(app, request, options = {}) {
     root.querySelector('#office-pinned').hidden = pinnedId === null;
     const nextState = states[run?.status] ?? '依頼を待っています';
     const roomLabel =
-      chatBusy || conversationActive ? 'リーダーが回答を作成中' : nextState;
+      chatBusy || conversationActive
+        ? 'リーダーが回答を作成中'
+        : trackedWork?.status === 'running'
+          ? 'チームが作業中'
+          : nextState;
     root.toggleAttribute('data-solo', !run);
     if (roomState.textContent !== roomLabel) roomState.textContent = roomLabel;
     if (state.textContent !== nextState) state.textContent = nextState;
@@ -578,6 +591,7 @@ export async function showOffice(app, request, options = {}) {
       workspaceReady = true;
       if (data.usage) trialUsage = data.usage;
       render();
+      if (activeView === 'room') void refreshTrackedWork();
       if (activeView === 'tasks') void loadSavedTasks();
       if (working(run)) poll = setTimeout(refresh, 700);
       else if (
@@ -700,12 +714,52 @@ export async function showOffice(app, request, options = {}) {
     delivered: ' · Telegram 通知済み',
     not_confirmed: ' · Telegram 配信未確認',
   };
+  const stepLabels = {
+    respond: 'リーダー · 回答',
+    draft: 'ライター · 下書き',
+    review: 'レビュアー · 確認',
+    search_knowledge: 'リサーチャー · 資料を確認',
+    search_public: 'リサーチャー · 公開情報を確認',
+    code: 'エンジニア · コード',
+  };
+  const stepStates = {
+    waiting: '待機中',
+    working: '作業中',
+    completed: '完了',
+    failed: '未完了',
+  };
 
-  function setSavedResult(text) {
-    savedText.textContent = text || '';
-    savedResult.hidden = !text;
+  function showSteps(list, steps, status) {
+    const valid = Array.isArray(steps) ? steps.slice(0, 6) : [];
+    list.hidden = valid.length === 0;
+    list.replaceChildren(
+      ...valid.map((step) => {
+        const item = document.createElement('li');
+        const label = document.createElement('span');
+        const state = document.createElement('small');
+        const ended = !['queued', 'running'].includes(status);
+        label.textContent = stepLabels[step.action] || 'ステップ';
+        state.textContent =
+          ended && ['waiting', 'working'].includes(step.status)
+            ? '停止'
+            : stepStates[step.status] || '状態不明';
+        item.classList.toggle(
+          'is-working',
+          !ended && step.status === 'working',
+        );
+        item.append(label, state);
+        return item;
+      }),
+    );
   }
-  root.querySelector('#office-saved-download').addEventListener('click', () => {
+
+  function setSavedResult(text, steps, status) {
+    savedText.textContent = text || '';
+    savedDownload.hidden = !text;
+    showSteps(savedSteps, steps, status);
+    savedResult.hidden = !text && savedSteps.hidden;
+  }
+  savedDownload.addEventListener('click', () => {
     if (savedText.textContent)
       downloadOfficeFile(savedText.textContent, 'rax-office-result.txt');
   });
@@ -717,6 +771,67 @@ export async function showOffice(app, request, options = {}) {
     button.textContent = label;
     button.addEventListener('click', action);
     return button;
+  }
+
+  function trackWork(id, anchor) {
+    const card = document.createElement('section');
+    card.className = 'office-work-card';
+    card.setAttribute('aria-label', 'チームの作業');
+    const state = document.createElement('strong');
+    state.setAttribute('role', 'status');
+    state.textContent = '作業を受け付けました';
+    const steps = document.createElement('ol');
+    steps.className = 'office-work-steps';
+    steps.hidden = true;
+    card.append(
+      state,
+      steps,
+      taskButton('作業履歴を見る', () => goTo('tasks')),
+    );
+    anchor.after(card);
+    trackedWork = {
+      id,
+      state,
+      list: steps,
+      card,
+      status: 'queued',
+      steps: [],
+      pending: false,
+    };
+    void refreshTrackedWork();
+  }
+
+  async function refreshTrackedWork() {
+    const active = trackedWork;
+    if (
+      !active?.card.isConnected ||
+      document.hidden ||
+      active.pending ||
+      !['queued', 'running'].includes(active.status)
+    )
+      return;
+    active.pending = true;
+    try {
+      const result = await request(
+        endpoint + '/tasks/' + encodeURIComponent(active.id),
+      );
+      if (trackedWork !== active || !root.isConnected) return;
+      active.status = result.task.status;
+      active.steps = ['queued', 'running'].includes(active.status)
+        ? result.steps
+        : [];
+      const label = taskLabels[active.status] || '状態不明';
+      if (active.state.textContent !== label) active.state.textContent = label;
+      showSteps(active.list, result.steps, active.status);
+      if (active.status === 'completed' && result.text)
+        addMessage('リーダー', result.text, { download: true });
+      render();
+    } catch {
+      active.state.textContent =
+        '接続を確認しています。作業履歴からも確認できます。';
+    } finally {
+      active.pending = false;
+    }
   }
 
   async function loadSavedTasks() {
@@ -742,15 +857,15 @@ export async function showOffice(app, request, options = {}) {
           (noticeLabels[task.notification] || '');
         const controls = document.createElement('div');
         controls.className = 'office-controls';
-        if (task.status === 'completed')
+        if (task.status === 'completed' || taskCapabilities?.workflow_enabled)
           controls.append(
-            taskButton('結果を見る', async () => {
+            taskButton('詳細を見る', async () => {
               try {
                 const result = await request(
                   endpoint + '/tasks/' + encodeURIComponent(task.id),
                 );
                 selectedTask = task.id;
-                setSavedResult(result.text);
+                setSavedResult(result.text, result.steps, result.task.status);
               } catch {
                 tasksFeedback.textContent = '結果を読み込めませんでした。';
               }
@@ -827,7 +942,7 @@ export async function showOffice(app, request, options = {}) {
       }
       showOutgoing(pendingSaved.operation_id, text);
       await mutate('/tasks', pendingSaved, {
-        onResult: () => {
+        onResult: (data) => {
           pendingSaved = undefined;
           saveTask.checked = false;
           notifyTask.checked = false;
@@ -835,7 +950,8 @@ export async function showOffice(app, request, options = {}) {
             'リーダー',
             'バックグラウンドで作業を始めます。ページを閉じてもかまいません。',
           );
-          notice.append(taskButton('作業履歴を見る', () => goTo('tasks')));
+          if (data?.task?.id) trackWork(data.task.id, notice);
+          else notice.append(taskButton('作業履歴を見る', () => goTo('tasks')));
         },
         onError: (error) => {
           restoreUnanswered(text);

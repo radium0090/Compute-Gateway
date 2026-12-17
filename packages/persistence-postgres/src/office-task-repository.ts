@@ -6,6 +6,7 @@ import {
   type OfficeTaskAdmission,
   type OfficeTaskFinish,
   type OfficeTaskJob,
+  type OfficeTaskKind,
   type OfficeTaskLease,
   type OfficeTaskNotice,
   type OfficeTaskNoticeAttempt,
@@ -27,21 +28,23 @@ interface JobRow {
   readonly expires_at: Date;
 }
 type ExecutionRow = JobRow & {
+  readonly kind: OfficeTaskKind;
   readonly payload: Buffer | null;
   readonly lease_until: Date | null;
 };
 
 const metadata =
   'tenant_id,id,status,notify,notice,attempts,created_at,updated_at,expires_at';
-const trialJoins = `
+const trialJoinsFor = (plan: '$2' | '$7') => `
   FROM office_trials o JOIN tenants t ON t.id = o.tenant_id
   JOIN customer_tenant_entitlements e ON e.tenant_id = o.tenant_id
-  WHERE o.tenant_id = $1 AND e.plan_code = $2 AND t.status = 'active'
+  WHERE o.tenant_id = $1 AND e.plan_code = ${plan} AND t.status = 'active'
     AND e.status = 'active' AND o.expires_at > clock_timestamp()
     AND EXISTS (SELECT 1 FROM customer_users u
       WHERE u.tenant_id = o.tenant_id AND u.status = 'active'
         AND u.email_verified_at IS NOT NULL)
 `;
+const trialJoins = trialJoinsFor('$2');
 
 function toJob(row: JobRow): OfficeTaskJob {
   return {
@@ -65,6 +68,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
     id: string,
     payload: Uint8Array,
     notify: boolean,
+    kind: OfficeTaskKind = 'leader_text',
   ): Promise<OfficeTaskAdmission> {
     const client = await this.pool.connect();
     try {
@@ -125,7 +129,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
             const job = (
               await client.query<JobRow>(
                 `INSERT INTO office_task_jobs (tenant_id,id,kind,status,payload,notify,notice_chat_id,created_at,updated_at,expires_at)
-               VALUES ($1,$2,'leader_text','queued',$3,$4,$5,statement_timestamp(),statement_timestamp(),
+               VALUES ($1,$2,$6,'queued',$3,$4,$5,statement_timestamp(),statement_timestamp(),
                  statement_timestamp() + interval '7 days')
                RETURNING ${metadata}`,
                 [
@@ -134,6 +138,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
                   Buffer.from(payload),
                   notify,
                   notify ? trial.chat : null,
+                  kind,
                 ],
               )
             ).rows[0];
@@ -210,6 +215,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
     if (!row?.lease_until || row.payload === null) return null;
     return {
       job: toJob(row),
+      kind: row.kind,
       payload: row.payload,
       leaseId,
       until: row.lease_until,
@@ -225,7 +231,8 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
           lease_id = NULL, lease_until = NULL, updated_at = clock_timestamp(),
           notice = CASE WHEN notify THEN 'pending' ELSE 'off' END
         WHERE tenant_id = $1 AND id = $2 AND lease_id = $3 AND status = 'running'
-          AND attempts = $5 AND lease_until > clock_timestamp() AND expires_at > clock_timestamp()`,
+          AND attempts = $5 AND lease_until > clock_timestamp() AND expires_at > clock_timestamp()
+          AND EXISTS (SELECT 1 ${trialJoinsFor('$7')})`,
       [
         lease.job.tenant,
         lease.job.id,
@@ -233,6 +240,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
         outcome.status,
         lease.job.attempts,
         outcome.status === 'completed' ? Buffer.from(outcome.result) : null,
+        officeTrialPlanCode,
       ],
     );
     return result.rowCount === 1;

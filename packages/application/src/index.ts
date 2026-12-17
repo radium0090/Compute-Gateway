@@ -77,3 +77,4 @@ export {
   type OfficeTaskCipher,
   type OfficeTaskNotifier,
 } from './office-tasks.js';
+export * from './office-workflow.js';
