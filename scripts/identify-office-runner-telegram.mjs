@@ -6,6 +6,7 @@ const productionBot = 'rs_demo_helper_bot';
 const botToken = /^\d{5,20}:[A-Za-z0-9_-]{20,100}$/u;
 const reasons = Object.freeze({
   terminal: 'Run this helper in your private local terminal.',
+  usage: 'Use the helper with no arguments, or with --diagnose.',
   token: 'The test Bot Token is missing or invalid.',
   bot: 'The credential must belong to a separate test bot.',
   webhook:
@@ -51,7 +52,7 @@ export function findPrivateChatId(updates, challenge) {
     const chat = message?.chat;
     if (
       typeof message?.text !== 'string' ||
-      message.text.trim() !== challenge ||
+      !matchesChallenge(message.text, challenge) ||
       chat?.type !== 'private' ||
       !Number.isSafeInteger(chat.id) ||
       chat.id <= 0 ||
@@ -62,6 +63,49 @@ export function findPrivateChatId(updates, challenge) {
     matching.add(chat.id);
   }
   return matching.size === 1 ? [...matching][0] : undefined;
+}
+
+function matchesChallenge(text, challenge) {
+  const words = text.trim();
+  return words === challenge || words === '/start ' + challenge;
+}
+
+export function describeTelegramUpdates(updates, pending) {
+  if (!Array.isArray(updates)) throw new ChatCheckError('reply');
+  const summary = {
+    pending:
+      Number.isSafeInteger(pending) && pending >= 0
+        ? String(pending)
+        : 'unknown',
+    updates: updates.length,
+    messages: 0,
+    private: 0,
+    human: 0,
+    plainText: 0,
+    start: 0,
+    rax: 0,
+  };
+  for (const { message } of updates.filter(
+    (value) => value && typeof value === 'object',
+  )) {
+    if (!message || typeof message !== 'object') continue;
+    summary.messages++;
+    if (message.chat?.type !== 'private') continue;
+    summary.private++;
+    if (message.from?.is_bot === false && message.from.id === message.chat.id)
+      summary.human++;
+    if (typeof message.text !== 'string') continue;
+    summary.plainText++;
+    const text = message.text.trim();
+    if (/^\/start(?:\s|$)/u.test(text)) summary.start++;
+    if (/^(?:\/start\s+)?RAX-[a-f0-9]{24}$/u.test(text)) summary.rax++;
+  }
+  return (
+    '[diagnostic] ' +
+    Object.entries(summary)
+      .map(([name, value]) => name + '=' + String(value))
+      .join(' ')
+  );
 }
 
 export function checkTelegramPolling(info) {
@@ -135,10 +179,21 @@ async function main() {
   if (!botToken.test(token)) throw new ChatCheckError('token');
   const username = verifiedTestUsername(await telegramRead(token, 'getMe', {}));
   if (!username) throw new ChatCheckError('bot');
-  const problem = checkTelegramPolling(
-    await telegramRead(token, 'getWebhookInfo', {}),
-  );
+  const args = process.argv.slice(2);
+  const diagnosticOnly = args.length === 1 && args[0] === '--diagnose';
+  if (args.length !== 0 && !diagnosticOnly) throw new ChatCheckError('usage');
+  const info = await telegramRead(token, 'getWebhookInfo', {});
+  const problem = checkTelegramPolling(info);
   if (problem) throw new ChatCheckError(problem);
+  const readUpdates = () =>
+    telegramRead(token, 'getUpdates', { timeout: 0, limit: 100 });
+  if (diagnosticOnly) {
+    process.stdout.write(
+      describeTelegramUpdates(await readUpdates(), info.pending_update_count) +
+        '\n',
+    );
+    return;
+  }
   const challenge = 'RAX-' + randomBytes(12).toString('hex');
   const prompt = createInterface({
     input: process.stdin,
@@ -148,6 +203,9 @@ async function main() {
     process.stdout.write(
       `Send exactly this message to @${username} in a private Telegram chat:\n${challenge}\n`,
     );
+    process.stdout.write(
+      `Or open this link and tap Start if shown: https://t.me/${username}?start=${challenge}\n`,
+    );
     await prompt.question(
       'After it shows a send checkmark in Telegram, press Enter here: ',
     );
@@ -155,9 +213,20 @@ async function main() {
     prompt.close();
   }
   // No offset or webhook change; display only the uniquely confirmed private ID.
-  const id = await waitForPrivateChat(challenge, () =>
-    telegramRead(token, 'getUpdates', { timeout: 0, limit: 100 }),
-  );
+  let lastUpdates = [];
+  let id;
+  try {
+    id = await waitForPrivateChat(challenge, async () => {
+      lastUpdates = await readUpdates();
+      return lastUpdates;
+    });
+  } catch (error) {
+    if (error instanceof ChatCheckError && error.code === 'no_match')
+      process.stderr.write(
+        describeTelegramUpdates(lastUpdates, info.pending_update_count) + '\n',
+      );
+    throw error;
+  }
   process.stdout.write(
     `\nTest Bot username: ${username}\nPrivate chat ID: ${id}\n`,
   );

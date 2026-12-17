@@ -8,4 +8,4 @@ fi
 read -r -s -p 'Paste the dedicated test Bot Token (hidden): ' RCG_TEST_TELEGRAM_BOT_TOKEN
 printf '\n'
 export RCG_TEST_TELEGRAM_BOT_TOKEN
-exec node "$(dirname -- "${BASH_SOURCE[0]}")/identify-office-runner-telegram.mjs"
+exec node "$(dirname -- "${BASH_SOURCE[0]}")/identify-office-runner-telegram.mjs" "$@"

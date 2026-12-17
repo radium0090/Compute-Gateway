@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
   checkTelegramPolling,
+  describeTelegramUpdates,
   findPrivateChatId,
   verifiedTestUsername,
   waitForPrivateChat,
@@ -51,6 +52,22 @@ test('prints only the one privately confirmed numeric recipient', () => {
   assert.equal(
     findPrivateChatId([update(id, ' ' + challenge + '\n')], challenge),
     id,
+  );
+  assert.equal(
+    findPrivateChatId([update(id, '/start ' + challenge)], challenge),
+    id,
+  );
+});
+
+test('diagnostics never return IDs or content, even for an unmatched private message', () => {
+  const sample = [
+    update(234567, '/start RAX-0123456789abcdef01234567'),
+    update(981217, 'private text that must stay local'),
+    { edited_message: { chat: { id: 87544 } } },
+  ];
+  assert.equal(
+    describeTelegramUpdates(sample, 3),
+    '[diagnostic] pending=3 updates=3 messages=2 private=2 human=2 plainText=2 start=1 rax=1',
   );
 });
 

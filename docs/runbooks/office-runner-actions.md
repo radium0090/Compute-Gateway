@@ -45,6 +45,16 @@ secret listed above; do not paste it in Actions logs. The helper checks for a
 configured webhook before requesting the challenge. A failed attempt prints a
 short reason code without any upstream request or token information. Re-run the
 helper to get a new challenge; do not reuse a challenge from a previous attempt.
+If delivery repeatedly fails, run the same command with `--diagnose` to see
+only safe update counts, without IDs, message text, or tokens. Send a fresh
+`/start` directly to the test bot before running diagnostics if necessary.
+
+Alternatively, from the same account in **Telegram Desktop → Settings →
+Advanced → Export Telegram data**, export account information only as JSON.
+Use `personal_information.user_id` from the resulting `result.json`: a
+user's private Bot API dialog ID is the same numeric ID. Do not share the
+exported file. The account must still open the test bot and start the chat
+before the bot can send it a notification.
 
 ## Run
 
@@ -70,4 +80,6 @@ authorization to enable production or as acceptance of a live Console link.
 
 References: [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
 [manual workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow),
-[Telegram getUpdates](https://core.telegram.org/bots/api#getupdates).
+[Telegram getUpdates](https://core.telegram.org/bots/api#getupdates),
+[Telegram data export](https://core.telegram.org/import-export), and
+[private dialog IDs](https://core.telegram.org/api/bots/ids#user-ids).
