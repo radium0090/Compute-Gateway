@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/generated/**',
       '**/node_modules/**',
       'apps/gateway/public/**',
+      'apps/office-runner/fixtures/**',
       'examples/**/*.mjs',
       'eslint.config.mjs',
     ],

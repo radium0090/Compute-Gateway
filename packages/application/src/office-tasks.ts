@@ -122,7 +122,10 @@ export class OfficeTasks {
     let delivered = false;
     try {
       lifecycle.throwIfAborted();
-      delivered = await this.notifier.send(attempt, lifecycle);
+      if (await this.jobs.noticeCurrent(this.tenant, attempt)) {
+        lifecycle.throwIfAborted();
+        delivered = await this.notifier.send(attempt, lifecycle);
+      }
     } finally {
       await this.jobs.finishNotice(this.tenant, attempt.jobId, delivered);
     }

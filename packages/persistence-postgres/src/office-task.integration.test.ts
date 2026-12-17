@@ -132,4 +132,31 @@ describePg('durable Office task metadata', () => {
       status: 'conflict',
     });
   });
+
+  it('invalidates a previously claimed Telegram destination immediately on unlink', async () => {
+    const jobId = randomUUID();
+    await pool.query(
+      'INSERT INTO office_trial_telegram_bindings (tenant_id,chat_id,linked_at) VALUES($1,20261218,now())',
+      [other],
+    );
+    await expect(
+      first.enqueue(other, jobId, Buffer.alloc(40, 4), true),
+    ).resolves.toMatchObject({ status: 'queued' });
+    const lease = await first.claim(other, randomUUID());
+    if (!lease) throw new Error('Missing acceptance lease');
+    expect(await first.finish(lease, { status: 'failed' })).toBe(true);
+    const notice = await first.claimNotice(other);
+    if (!notice) throw new Error('Missing claimed notification');
+    await expect(second.noticeCurrent(other, notice)).resolves.toBe(true);
+    await pool.query(
+      'DELETE FROM office_trial_telegram_bindings WHERE tenant_id=$1',
+      [other],
+    );
+    await expect(second.noticeCurrent(other, notice)).resolves.toBe(false);
+    await first.finishNotice(other, jobId, false);
+    await expect(first.claimNotice(other)).resolves.toBeNull();
+    await expect(first.get(other, jobId)).resolves.toMatchObject({
+      job: { notice: 'not_confirmed' },
+    });
+  });
 });
