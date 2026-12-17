@@ -2,11 +2,16 @@
 
 This is a synthetic acceptance check, not a deployment. It uses an ephemeral
 GitHub-hosted Ubuntu runner, a disposable PostgreSQL service and a fixed
-[Office Runner preview commit](https://github.com/radium0090/Compute-Gateway/tree/f71636a1c414aa8b29bc8d241ae65e843a018183).
+[Office Runner preview commit](https://github.com/radium0090/Compute-Gateway/tree/687111d0d5bf9132a2f644efc621b6d80b010e9d).
 No SSH, production environment, XServer, Route 53, or production Gateway
 credential is used. The company knowledge fixture and the code snapshot are
 synthetic. The CLI packages are version- and hash-pinned, and are obtained
 without exposing provider credentials or running package install scripts.
+The Codex CLI and its Code Mode host are installed side by side from the same
+verified archive. Only the scoped knowledge namespace is made directly
+callable, and only when the task has a knowledge grant. The knowledge tool is
+advertised as read-only; the broker still checks the grant, project and read
+budget on the server. Codex remains non-interactive in its read-only sandbox.
 
 ## Set up the protected test environment
 

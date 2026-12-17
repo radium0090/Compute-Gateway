@@ -30,7 +30,7 @@ jobs:
     env:
       # Reviewed, immutable Office Runner preview. Never accept a dispatch ref
       # or a secret capable of changing which source is executed.
-      RCG_ACCEPTANCE_SOURCE: f71636a1c414aa8b29bc8d241ae65e843a018183
+      RCG_ACCEPTANCE_SOURCE: 687111d0d5bf9132a2f644efc621b6d80b010e9d
     services:
       postgres:
         image: postgres:16.10-bookworm
@@ -82,22 +82,31 @@ jobs:
           snapshot="$RUNNER_TEMP/office-acceptance-snapshot"
           install -d -m 0700 "$tools" "$snapshot"
           fetch_cli() {
-            local package="$1" archive="$2" integrity="$3" entry="$4" target="$5" actual
+            local package="$1" archive="$2" integrity="$3" actual
             npm pack --ignore-scripts --silent --pack-destination "$tools" "$package"
             actual="$(openssl dgst -sha512 -binary "$tools/$archive" | openssl base64 -A)"
             test "sha512-$actual" = "$integrity"
+          }
+          install_cli_binary() {
+            local archive="$1" entry="$2" target="$3"
             tar -xOzf "$tools/$archive" "$entry" > "$tools/$target"
             chmod 0500 "$tools/$target"
           }
-          fetch_cli '@openai/codex@0.178.0-linux-x64' 'openai-codex-0.178.0-linux-x64.tgz' \
-            'sha512-B/+rnXGqC65TJO29PE38R2W/q+fdUe3l/+EMtStML5l2+0RHWO++8U2nOYMz26CYIeXO4b/m6eQluGbi9Upb+g==' \
-            'package/vendor/x86_64-unknown-linux-musl/bin/codex' codex
+          codex_archive='openai-codex-0.178.0-linux-x64.tgz'
+          codex_bin_dir='package/vendor/x86_64-unknown-linux-musl/bin'
+          fetch_cli '@openai/codex@0.178.0-linux-x64' "$codex_archive" \
+            'sha512-B/+rnXGqC65TJO29PE38R2W/q+fdUe3l/+EMtStML5l2+0RHWO++8U2nOYMz26CYIeXO4b/m6eQluGbi9Upb+g=='
+          install_cli_binary "$codex_archive" "$codex_bin_dir/codex" codex
+          # The CLI looks for its matching Code Mode host beside its executable.
+          install_cli_binary "$codex_archive" "$codex_bin_dir/codex-code-mode-host" codex-code-mode-host
+          test -x "$tools/codex-code-mode-host"
           install -m 0400 apps/office-runner/fixtures/approved-snapshot/calculator.ts "$snapshot/calculator.ts"
           "$tools/codex" --version
           if [[ "$RCG_ACCEPTANCE_CHECKS" != codex ]]; then
-            fetch_cli '@anthropic-ai/claude-code-linux-x64@2.1.351' 'anthropic-ai-claude-code-linux-x64-2.1.351.tgz' \
-              'sha512-/P3ZLAFSDDfeEs2Uo3HSZ/g1RPOdNJ4Jl5n+aGNiFbvDyazzBlUj7AP+CX876oRwCgfTugSvRz5AG74gL7JdYg==' \
-              'package/claude' claude
+            claude_archive='anthropic-ai-claude-code-linux-x64-2.1.351.tgz'
+            fetch_cli '@anthropic-ai/claude-code-linux-x64@2.1.351' "$claude_archive" \
+              'sha512-/P3ZLAFSDDfeEs2Uo3HSZ/g1RPOdNJ4Jl5n+aGNiFbvDyazzBlUj7AP+CX876oRwCgfTugSvRz5AG74gL7JdYg=='
+            install_cli_binary "$claude_archive" 'package/claude' claude
             "$tools/claude" --version
           fi
       - name: Run both real CLIs against synthetic scoped MCP and code fixtures
