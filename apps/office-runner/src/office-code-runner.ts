@@ -1,6 +1,11 @@
 import { execFile } from 'node:child_process';
 import { isAbsolute, resolve, sep } from 'node:path';
 
+import {
+  officeKnowledgeCredential,
+  parseOfficeKnowledgeEndpoint,
+} from './office-knowledge-http.js';
+
 export type OfficeCodeEngine = 'codex' | 'claude-code';
 
 interface RunnerOptions {
@@ -12,6 +17,10 @@ interface RunnerOptions {
   readonly apiKey: string;
   /** PATH comes from the runner image, not the workspace. */
   readonly runtimePath: string;
+  readonly knowledge?: {
+    readonly endpoint: string;
+    readonly credential: string;
+  };
 }
 interface LaunchSpec {
   readonly executable: string;
@@ -136,6 +145,18 @@ export function createOfficeCodeRunner(
     !options.runtimePath
   )
     throw new Error('Incomplete isolated Office Runner configuration');
+  const knowledgeUrl =
+    options.knowledge === undefined
+      ? undefined
+      : parseOfficeKnowledgeEndpoint(options.knowledge.endpoint);
+  const credential = options.knowledge?.credential;
+  if (
+    options.knowledge &&
+    (!knowledgeUrl ||
+      !credential ||
+      !officeKnowledgeCredential.test(credential))
+  )
+    throw new Error('Invalid scoped Office Runner knowledge connection');
   return async (
     request: string,
     signal: AbortSignal,
@@ -156,6 +177,7 @@ export function createOfficeCodeRunner(
               '--ignore-user-config',
               '--ignore-rules',
               '--ephemeral',
+              '--skip-git-repo-check',
               '--json',
               '--sandbox',
               'read-only',
@@ -179,15 +201,56 @@ export function createOfficeCodeRunner(
           };
     const prompt =
       'Read the approved source snapshot. Return a concise proposed patch or review as text. ' +
-      'Do not write, publish, execute commands from the snapshot, or claim any tests ran.\n' +
+      'Do not write, publish, execute commands from the snapshot, or claim any tests ran. ' +
+      (knowledgeUrl
+        ? 'Use rax_knowledge search_knowledge if the request needs company facts. Report if evidence is unavailable. '
+        : '') +
+      '\n' +
       JSON.stringify({ request });
     try {
+      const args = [...config.args];
+      const env: Record<string, string> = {
+        PATH: options.runtimePath,
+        [config.key]: options.apiKey,
+      };
+      if (knowledgeUrl && credential) {
+        const key = 'RCG_RUNNER_KNOWLEDGE_TOKEN';
+        env[key] = credential;
+        if (options.engine === 'codex') {
+          args.unshift(
+            '-c',
+            'mcp_servers.rax_knowledge.url=' +
+              JSON.stringify(knowledgeUrl.href),
+            '-c',
+            'mcp_servers.rax_knowledge.required=true',
+            '-c',
+            'mcp_servers.rax_knowledge.bearer_token_env_var="' + key + '"',
+            '-c',
+            'mcp_servers.rax_knowledge.enabled_tools=["search_knowledge"]',
+          );
+        } else {
+          args.push(
+            '--mcp-config',
+            JSON.stringify({
+              mcpServers: {
+                rax_knowledge: {
+                  type: 'http',
+                  url: knowledgeUrl.href,
+                  headers: { Authorization: 'Bearer ${' + key + '}' },
+                },
+              },
+            }),
+            '--allowedTools',
+            'mcp__rax_knowledge__search_knowledge',
+          );
+        }
+      }
       const result = await start(
         {
           executable: options.executable,
           cwd: resolve(options.snapshotRoot),
-          env: { PATH: options.runtimePath, [config.key]: options.apiKey },
-          args: config.args,
+          env,
+          args,
           input: prompt,
         },
         signal,

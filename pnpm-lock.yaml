@@ -137,6 +137,10 @@ importers:
       '@rax-digital/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+    devDependencies:
+      '@rax-digital/persistence-postgres':
+        specifier: workspace:*
+        version: link:../../packages/persistence-postgres
 
   packages/api-contract:
     dependencies:

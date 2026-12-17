@@ -146,3 +146,9 @@ export type {
   OfficeTaskStatus,
 } from './office-task.js';
 export * from './office-workflow.js';
+export type {
+  OfficeKnowledgeEvidence,
+  OfficeKnowledgeGrantRepository,
+  OfficeKnowledgeReadScope,
+  OfficeKnowledgeScope,
+} from './office-knowledge-grant.js';

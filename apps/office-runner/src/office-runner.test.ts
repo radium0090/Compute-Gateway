@@ -87,6 +87,48 @@ describe('Office CLI adapters', () => {
     await expect(run('Draft a patch', signal)).resolves.toBeUndefined();
     expect(spawn).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['codex', 'claude-code'] as const)(
+    'stages the %s MCP credential only in the isolated environment',
+    async (engine) => {
+      const spawn = vi.fn<
+        NonNullable<Parameters<typeof createOfficeCodeRunner>[1]>
+      >(() => Promise.resolve({ status: 'failed', stdout: '' }));
+      const bearer = 'a'.repeat(42) + 'A';
+      const endpoint =
+        'https://broker.example.invalid/internal/office-knowledge';
+      const common = {
+        isolated: true as const,
+        engine,
+        apiKey: 'key-fixture',
+        snapshotRoot: '/opt/office/fixture',
+        executable: '/usr/local/bin/fixture',
+        runtimePath: '/usr/local/bin:/usr/bin',
+      };
+      const run = createOfficeCodeRunner(
+        { ...common, knowledge: { endpoint, credential: bearer } },
+        spawn,
+      );
+      await run('Find the policy code', signal);
+      const configuration = spawn.mock.calls[0]?.[0];
+      expect(configuration?.env.RCG_RUNNER_KNOWLEDGE_TOKEN).toBe(bearer);
+      expect(JSON.stringify(configuration?.args)).toContain(endpoint);
+      expect(JSON.stringify(configuration?.args)).not.toContain(bearer);
+      expect(configuration?.input).not.toContain(bearer);
+      expect(() =>
+        createOfficeCodeRunner(
+          {
+            ...common,
+            knowledge: {
+              endpoint: endpoint.replace('https:', 'http:'),
+              credential: bearer,
+            },
+          },
+          spawn,
+        ),
+      ).toThrow();
+    },
+  );
 });
 
 describe('read-only Office tool protocol', () => {

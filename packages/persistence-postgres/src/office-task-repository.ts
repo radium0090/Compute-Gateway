@@ -315,4 +315,20 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
       [tenant, id, delivered ? 'delivered' : 'not_confirmed'],
     );
   }
+
+  /** Recheck the private recipient immediately before I/O. After an upstream
+   * submission starts it cannot be recalled reliably. Do not retry it. */
+  public async noticeCurrent(
+    tenant: TenantId,
+    attempt: OfficeTaskNoticeAttempt,
+  ): Promise<boolean> {
+    const found = await this.pool.query(
+      `SELECT 1 FROM office_task_jobs j
+       JOIN office_trial_telegram_bindings b ON b.tenant_id=j.tenant_id AND b.chat_id=j.notice_chat_id
+       WHERE j.tenant_id=$1 AND j.id=$3 AND b.chat_id=$4 AND j.notice='attempted'
+         AND j.expires_at>clock_timestamp() AND EXISTS (SELECT 1 ${trialJoins})`,
+      [tenant, officeTrialPlanCode, attempt.jobId, attempt.chatId],
+    );
+    return found.rowCount === 1;
+  }
 }

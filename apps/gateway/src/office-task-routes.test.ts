@@ -58,6 +58,9 @@ function fixtures(withNotifier = false) {
     claimNotice: vi
       .fn<OfficeTaskRepository['claimNotice']>()
       .mockResolvedValue(null),
+    noticeCurrent: vi
+      .fn<OfficeTaskRepository['noticeCurrent']>()
+      .mockResolvedValue(true),
     finishNotice: vi
       .fn<OfficeTaskRepository['finishNotice']>()
       .mockResolvedValue(undefined),
@@ -80,6 +83,19 @@ function fixtures(withNotifier = false) {
 }
 
 describe('Office saved task endpoints and worker', () => {
+  it('does not send if the verified direct-chat binding was revoked after the notification was claimed', async () => {
+    const { tasks, repository, send } = fixtures(true);
+    repository.claimNotice.mockResolvedValueOnce({
+      jobId,
+      chatId: 123456,
+      outcome: 'completed',
+    });
+    repository.noticeCurrent.mockResolvedValueOnce(false);
+    await tasks.tick(new AbortController().signal);
+    expect(send).not.toHaveBeenCalled();
+    expect(repository.finishNotice).toHaveBeenCalledWith(tenant, jobId, false);
+  });
+
   it('records the selected workflow profile and exposes only scoped progress', async () => {
     const { repository, cipher, execute } = fixtures();
     const events = vi

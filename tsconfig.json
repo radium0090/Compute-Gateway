@@ -15,7 +15,8 @@
     "scripts/validate-docs.ts",
     "scripts/validate-openapi.ts",
     "scripts/validate-operations.ts",
-    "scripts/validate-product-identity.ts"
+    "scripts/validate-product-identity.ts",
+    "scripts/verify-office-telegram-acceptance.ts"
   ],
   "references": [
     { "path": "packages/api-contract" },

@@ -69,5 +69,9 @@ export interface OfficeTaskRepository {
   remove(tenant: TenantId, id: string): Promise<boolean>;
   purgeExpired(): Promise<void>;
   claimNotice(tenant: TenantId): Promise<OfficeTaskNoticeAttempt | null>;
+  noticeCurrent(
+    tenant: TenantId,
+    attempt: OfficeTaskNoticeAttempt,
+  ): Promise<boolean>;
   finishNotice(tenant: TenantId, id: string, delivered: boolean): Promise<void>;
 }

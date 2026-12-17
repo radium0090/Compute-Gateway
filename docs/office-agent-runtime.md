@@ -51,10 +51,8 @@ set `RCG_BROWSER_BINARY` to a local browser and run
 `node scripts/verify-office-workflow-ui.mjs`. Its HTTP fixture only listens
 on loopback and does not reach the hosted service.
 
-Before hosted activation, require a signed release containing the parent
-task layer, a dedicated Runner that does not share the customer-facing VPS,
-separately approved model and tool credentials, real provider and MCP runs
-in the restricted environment, acceptance of storage/retention, and desktop
-and mobile browser acceptance. The currently wired Gateway profile is
-text-only. The tools and CLI adapters are tested independently until the
-task-bound Runner transport and company library authorization are in place.
+A private MCP handler now connects an individual Runner grant to a PostgreSQL
+project. The public Gateway is still text-only. Follow the
+[isolated Runner acceptance runbook](runbooks/office-runner-acceptance.md)
+for real CLI/Telegram runs and the remaining service activation checks.
+Never publish the acceptance listener or connect it to a production database.
