@@ -9,6 +9,7 @@ on:
         options:
           - all
           - models
+          - codex
           - telegram
         default: all
         required: true
@@ -29,7 +30,7 @@ jobs:
     env:
       # Reviewed, immutable Office Runner preview. Never accept a dispatch ref
       # or a secret capable of changing which source is executed.
-      RCG_ACCEPTANCE_SOURCE: 982e33d9117005876061827fdb7899f34d200ec6
+      RCG_ACCEPTANCE_SOURCE: f71636a1c414aa8b29bc8d241ae65e843a018183
     services:
       postgres:
         image: postgres:16.10-bookworm
@@ -63,7 +64,7 @@ jobs:
       - name: Build acceptance code without live credentials
         run: pnpm build
       - name: Verify project isolation and revocation with synthetic data
-        if: inputs.checks != 'telegram'
+        if: inputs.checks == 'all' || inputs.checks == 'models'
         env:
           RCG_TEST_DATABASE_URL: postgresql://rcg:fixture-office-runner-only@127.0.0.1:5432/rax_runner_acceptance
         run: >-
@@ -72,6 +73,8 @@ jobs:
           packages/persistence-postgres/src/office-task.integration.test.ts
       - name: Install verified native CLIs without live credentials
         if: inputs.checks != 'telegram'
+        env:
+          RCG_ACCEPTANCE_CHECKS: ${{ inputs.checks }}
         shell: bash
         run: |
           set -euo pipefail
@@ -89,14 +92,16 @@ jobs:
           fetch_cli '@openai/codex@0.178.0-linux-x64' 'openai-codex-0.178.0-linux-x64.tgz' \
             'sha512-B/+rnXGqC65TJO29PE38R2W/q+fdUe3l/+EMtStML5l2+0RHWO++8U2nOYMz26CYIeXO4b/m6eQluGbi9Upb+g==' \
             'package/vendor/x86_64-unknown-linux-musl/bin/codex' codex
-          fetch_cli '@anthropic-ai/claude-code-linux-x64@2.1.351' 'anthropic-ai-claude-code-linux-x64-2.1.351.tgz' \
-            'sha512-/P3ZLAFSDDfeEs2Uo3HSZ/g1RPOdNJ4Jl5n+aGNiFbvDyazzBlUj7AP+CX876oRwCgfTugSvRz5AG74gL7JdYg==' \
-            'package/claude' claude
           install -m 0400 apps/office-runner/fixtures/approved-snapshot/calculator.ts "$snapshot/calculator.ts"
           "$tools/codex" --version
-          "$tools/claude" --version
+          if [[ "$RCG_ACCEPTANCE_CHECKS" != codex ]]; then
+            fetch_cli '@anthropic-ai/claude-code-linux-x64@2.1.351' 'anthropic-ai-claude-code-linux-x64-2.1.351.tgz' \
+              'sha512-/P3ZLAFSDDfeEs2Uo3HSZ/g1RPOdNJ4Jl5n+aGNiFbvDyazzBlUj7AP+CX876oRwCgfTugSvRz5AG74gL7JdYg==' \
+              'package/claude' claude
+            "$tools/claude" --version
+          fi
       - name: Run both real CLIs against synthetic scoped MCP and code fixtures
-        if: inputs.checks != 'telegram'
+        if: inputs.checks == 'all' || inputs.checks == 'models'
         env:
           CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -111,8 +116,22 @@ jobs:
             exit 1
           }
           pnpm test:integration apps/office-runner/src/office-knowledge.integration.test.ts
+      - name: Retry only Codex knowledge and code fixtures with redacted diagnostics
+        if: inputs.checks == 'codex'
+        env:
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          RCG_OFFICE_RUNNER_LIVE: 'true'
+          RCG_TEST_DATABASE_URL: postgresql://rcg:fixture-office-runner-only@127.0.0.1:5432/rax_runner_acceptance
+          RCG_CODEX_BINARY: ${{ runner.temp }}/office-acceptance-tools/codex
+          RCG_RUNNER_APPROVED_SNAPSHOT: ${{ runner.temp }}/office-acceptance-snapshot
+        run: |
+          test -n "$CODEX_API_KEY" || {
+            printf '%s\n' 'Configure the test Codex credential in office-runner-acceptance.' >&2
+            exit 1
+          }
+          pnpm test:integration apps/office-runner/src/office-knowledge.integration.test.ts -t 'runs real codex (knowledge|code) work'
       - name: Send only two private test-bot status notifications
-        if: inputs.checks != 'models'
+        if: inputs.checks == 'all' || inputs.checks == 'telegram'
         env:
           RCG_OFFICE_TELEGRAM_ACCEPTANCE: 'true'
           RCG_TEST_TELEGRAM_BOT_TOKEN: ${{ secrets.RCG_TEST_TELEGRAM_BOT_TOKEN }}

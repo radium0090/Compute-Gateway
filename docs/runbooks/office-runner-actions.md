@@ -2,7 +2,7 @@
 
 This is a synthetic acceptance check, not a deployment. It uses an ephemeral
 GitHub-hosted Ubuntu runner, a disposable PostgreSQL service and a fixed
-[Office Runner preview commit](https://github.com/radium0090/Compute-Gateway/tree/982e33d9117005876061827fdb7899f34d200ec6).
+[Office Runner preview commit](https://github.com/radium0090/Compute-Gateway/tree/f71636a1c414aa8b29bc8d241ae65e843a018183).
 No SSH, production environment, XServer, Route 53, or production Gateway
 credential is used. The company knowledge fixture and the code snapshot are
 synthetic. The CLI packages are version- and hash-pinned, and are obtained
@@ -67,7 +67,13 @@ the environment job:
 - **all**: local isolation/permission checks, four real CLI requests, then the
   two Telegram notifications.
 - **models**: local isolation/permission checks and real CLI requests only.
+- **codex**: rerun only the real Codex scoped knowledge and code proposal cases.
+  The job does not install Claude Code or pass any Anthropic or Telegram
+  credentials. Failures report whether the fixture marker and broker read
+  were seen and counts of CLI event types, never model or tool text.
 - **telegram**: test bot identity and two private notifications only.
+  Failures report the check stage and, if available, a numeric HTTP status,
+  never the upstream body, token, or chat ID.
 
 The CLI scenarios are Codex and Claude Code, each doing a scoped company
 knowledge retrieval and a separate read-only code proposal. The model check
