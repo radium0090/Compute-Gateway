@@ -78,6 +78,19 @@ describe('Office CLI adapters', () => {
       });
       expect(config?.args.some((arg) => arg.includes('Propose'))).toBe(false);
       expect(config?.cwd).toBe('/opt/office/fixture');
+      if (engine === 'codex') {
+        expect(config?.args.slice(0, 3)).toEqual([
+          'exec',
+          '-c',
+          'approval_policy="never"',
+        ]);
+        expect(config?.args).toEqual(
+          expect.arrayContaining(['--sandbox', 'read-only']),
+        );
+        expect(config?.args.join(' ')).not.toContain(
+          'direct_only_tool_namespaces',
+        );
+      }
     },
   );
 
@@ -173,6 +186,14 @@ describe('Office CLI adapters', () => {
       expect(JSON.stringify(configuration?.args)).toContain(endpoint);
       expect(JSON.stringify(configuration?.args)).not.toContain(bearer);
       expect(configuration?.input).not.toContain(bearer);
+      if (engine === 'codex') {
+        expect(configuration?.args).toContain(
+          'features.code_mode.direct_only_tool_namespaces=["mcp__rax_knowledge"]',
+        );
+        expect(configuration?.args).toContain(
+          'mcp_servers.rax_knowledge.enabled_tools=["search_knowledge"]',
+        );
+      }
       expect(() =>
         createOfficeCodeRunner(
           {
@@ -221,9 +242,11 @@ describe('read-only Office tool protocol', () => {
     await server.connect(outgoing);
     await client.connect(incoming);
     try {
-      expect((await client.listTools()).tools.map(({ name }) => name)).toEqual([
+      const catalog = await client.listTools();
+      expect(catalog.tools.map(({ name }) => name)).toEqual([
         'search_knowledge',
       ]);
+      expect(catalog.tools[0]?.annotations?.readOnlyHint).toBe(true);
       const read = {
         name: 'search_knowledge',
         arguments: { query: 'delivery' },

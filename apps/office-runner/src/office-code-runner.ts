@@ -248,9 +248,9 @@ export function createOfficeCodeRunner(
       options.engine === 'codex'
         ? {
             args: [
-              '--ask-for-approval',
-              'never',
               'exec',
+              '-c',
+              'approval_policy="never"',
               '--ignore-user-config',
               '--ignore-rules',
               '--ephemeral',
@@ -312,6 +312,10 @@ export function createOfficeCodeRunner(
             'mcp_servers.rax_knowledge.bearer_token_env_var="' + key + '"',
             '-c',
             'mcp_servers.rax_knowledge.enabled_tools=["search_knowledge"]',
+            // The default Code Mode defers MCP tools. Publish just the scoped
+            // knowledge namespace so the model can call it directly.
+            '-c',
+            'features.code_mode.direct_only_tool_namespaces=["mcp__rax_knowledge"]',
           );
         } else {
           args.push(

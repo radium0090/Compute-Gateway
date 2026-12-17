@@ -71,6 +71,9 @@ const tools = [
     description:
       'Search the authorized Office library. Returns read-only evidence.',
     inputSchema,
+    // The tool has no external write operation. The task grant, project
+    // authorization, expiry and read budget are still checked server-side.
+    annotations: { readOnlyHint: true },
   },
 ] as const;
 
