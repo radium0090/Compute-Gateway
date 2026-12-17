@@ -1,5 +1,7 @@
 # Office Leader: custom group chat connector
 
+[中文联调手册与 curl 示例](office-leader-integration-zh.md)
+
 This first connector addresses one Office tenant and one group. If the
 conversation feature is enabled, the same bounded solo Leader answers in the
 Console and through the connector. The existing Telegram workflow remains a

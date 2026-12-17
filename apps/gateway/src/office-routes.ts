@@ -24,6 +24,10 @@ import {
   registerOfficeConversationRoutes,
   type OfficeGroupConnector,
 } from './office-conversation-routes.js';
+import {
+  attachOfficeTaskLoop,
+  registerOfficeTaskRoutes,
+} from './office-task-routes.js';
 import { registerOfficeMaterialRoutes } from './office-material-routes.js';
 import { OfficeTrialTelegram } from './office-trial-telegram.js';
 import type { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
@@ -112,6 +116,7 @@ export function registerOfficeRoutes(
     readonly semantic?: OfficeSemanticService;
     readonly answers?: OfficeGroundedAnswers;
     readonly conversation?: OfficeConversation;
+    readonly tasks?: import('@rax-digital/application').OfficeTasks;
     readonly conversationTenant?: TenantId;
     readonly connector?: OfficeGroupConnector;
     readonly bindings?: OfficeTrialBindingRepository;
@@ -197,6 +202,10 @@ export function registerOfficeRoutes(
   }
 
   if (trials !== undefined) {
+    if (dependencies.tasks !== undefined) {
+      registerOfficeTaskRoutes(app, dependencies.tasks, authorize);
+      attachOfficeTaskLoop(app, dependencies.tasks);
+    }
     if (dependencies.conversation !== undefined)
       registerOfficeConversationRoutes(
         app,
@@ -223,9 +232,18 @@ export function registerOfficeRoutes(
     app.get(`${base}/trial`, { config }, async (request, reply) => {
       const actor = await authorize(request, reply, false);
       if (actor === null) return reply;
+      const telegram =
+        (await trialTelegram?.status(actor.tenantId)) ?? 'disabled';
       return {
         ...(await trials.status(actor.tenantId)),
-        telegram: (await trialTelegram?.status(actor.tenantId)) ?? 'disabled',
+        telegram,
+        ...(dependencies.tasks?.tenant === actor.tenantId
+          ? {
+              background_tasks: {
+                telegram_enabled: dependencies.tasks.canNotify(),
+              },
+            }
+          : {}),
         ...(dependencies.materials === undefined ||
         (dependencies.hostedMaterialsTenant !== undefined &&
           actor.tenantId !== dependencies.hostedMaterialsTenant)
