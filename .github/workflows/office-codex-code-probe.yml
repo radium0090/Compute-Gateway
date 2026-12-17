@@ -1,0 +1,36 @@
+name: Office Codex Linux offline read probe
+on:
+  push:
+    branches: [codex/office-runner-code-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Install the exact acceptance CLI and host
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/codex-offline-probe-bin"
+          install -d -m 0700 "$tools"
+          npm pack --ignore-scripts --silent --pack-destination "$tools" '@openai/codex@0.178.0-linux-x64'
+          archive="$tools/openai-codex-0.178.0-linux-x64.tgz"
+          actual="$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+          test "sha512-$actual" = 'sha512-B/+rnXGqC65TJO29PE38R2W/q+fdUe3l/+EMtStML5l2+0RHWO++8U2nOYMz26CYIeXO4b/m6eQluGbi9Upb+g=='
+          for name in codex codex-code-mode-host; do
+            tar -xOzf "$archive" "package/vendor/x86_64-unknown-linux-musl/bin/$name" > "$tools/$name"
+            chmod 0500 "$tools/$name"
+          done
+          "$tools/codex" --version
+      - name: Run a read through the Linux sandbox against a local fake Responses server
+        run: node scripts/probe-office-codex-offline.mjs "$RUNNER_TEMP/codex-offline-probe-bin/codex"
