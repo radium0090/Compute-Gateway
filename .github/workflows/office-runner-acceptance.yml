@@ -10,6 +10,7 @@ on:
           - all
           - models
           - codex
+          - codex-code
           - telegram
         default: all
         required: true
@@ -71,6 +72,21 @@ jobs:
           pnpm test:integration
           apps/office-runner/src/office-knowledge.integration.test.ts
           packages/persistence-postgres/src/office-task.integration.test.ts
+      - name: Prepare the Codex read-only Linux sandbox without live credentials
+        if: inputs.checks != 'telegram'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The GitHub-hosted Ubuntu 24.04 runner restricts unprivileged user namespaces.
+          # Load the distribution's bwrap profile instead of disabling that restriction.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bubblewrap apparmor-profiles apparmor-utils
+          profile='/etc/apparmor.d/bwrap-userns-restrict'
+          if [[ ! -r "$profile" ]]; then
+            sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "$profile"
+          fi
+          sudo apparmor_parser -r "$profile"
+          test -x /usr/bin/bwrap
       - name: Install verified native CLIs without live credentials
         if: inputs.checks != 'telegram'
         env:
@@ -102,7 +118,7 @@ jobs:
           test -x "$tools/codex-code-mode-host"
           install -m 0400 apps/office-runner/fixtures/approved-snapshot/calculator.ts "$snapshot/calculator.ts"
           "$tools/codex" --version
-          if [[ "$RCG_ACCEPTANCE_CHECKS" != codex ]]; then
+          if [[ "$RCG_ACCEPTANCE_CHECKS" == all || "$RCG_ACCEPTANCE_CHECKS" == models ]]; then
             claude_archive='anthropic-ai-claude-code-linux-x64-2.1.351.tgz'
             fetch_cli '@anthropic-ai/claude-code-linux-x64@2.1.351' "$claude_archive" \
               'sha512-/P3ZLAFSDDfeEs2Uo3HSZ/g1RPOdNJ4Jl5n+aGNiFbvDyazzBlUj7AP+CX876oRwCgfTugSvRz5AG74gL7JdYg=='
@@ -125,9 +141,10 @@ jobs:
             exit 1
           }
           pnpm test:integration apps/office-runner/src/office-knowledge.integration.test.ts
-      - name: Retry only Codex knowledge and code fixtures with redacted diagnostics
-        if: inputs.checks == 'codex'
+      - name: Retry selected Codex fixtures with redacted diagnostics
+        if: inputs.checks == 'codex' || inputs.checks == 'codex-code'
         env:
+          RCG_ACCEPTANCE_CHECKS: ${{ inputs.checks }}
           CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
           RCG_OFFICE_RUNNER_LIVE: 'true'
           RCG_TEST_DATABASE_URL: postgresql://rcg:fixture-office-runner-only@127.0.0.1:5432/rax_runner_acceptance
@@ -138,7 +155,12 @@ jobs:
             printf '%s\n' 'Configure the test Codex credential in office-runner-acceptance.' >&2
             exit 1
           }
-          pnpm test:integration apps/office-runner/src/office-knowledge.integration.test.ts -t 'runs real codex (knowledge|code) work'
+          case "$RCG_ACCEPTANCE_CHECKS" in
+            codex) filter='runs real codex (knowledge|code) work' ;;
+            codex-code) filter='runs real codex code work' ;;
+            *) exit 1 ;;
+          esac
+          pnpm test:integration apps/office-runner/src/office-knowledge.integration.test.ts -t "$filter"
       - name: Send only two private test-bot status notifications
         if: inputs.checks == 'all' || inputs.checks == 'telegram'
         env:

@@ -12,6 +12,9 @@ verified archive. Only the scoped knowledge namespace is made directly
 callable, and only when the task has a knowledge grant. The knowledge tool is
 advertised as read-only; the broker still checks the grant, project and read
 budget on the server. Codex remains non-interactive in its read-only sandbox.
+On GitHub-hosted Ubuntu 24.04, the Codex workflow installs system Bubblewrap
+and loads Ubuntu's scoped `bwrap-userns-restrict` profile before exposing any
+test credential. It does not disable the global user namespace restriction.
 
 ## Set up the protected test environment
 
@@ -76,6 +79,8 @@ the environment job:
   The job does not install Claude Code or pass any Anthropic or Telegram
   credentials. Failures report whether the fixture marker and broker read
   were seen and counts of CLI event types, never model or tool text.
+- **codex-code**: rerun only the Codex read-only code proposal. Skips the
+  knowledge case, Claude Code, and Telegram.
 - **telegram**: test bot identity and two private notifications only.
   Failures report the check stage and, if available, a numeric HTTP status,
   never the upstream body, token, or chat ID.
