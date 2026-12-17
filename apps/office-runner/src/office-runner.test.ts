@@ -6,6 +6,7 @@ import { customerUserId, tenantId } from '@rax-digital/domain';
 
 import {
   createOfficeCodeRunner,
+  type CodexRunDiagnostic,
   type OfficeCodeEngine,
 } from './office-code-runner.js';
 import { createOfficeMcpSession } from './office-tools.js';
@@ -14,7 +15,11 @@ const tenant = tenantId('51286b45-a276-4c05-a90e-ed9f4a5ab4e3');
 const owner = customerUserId('c0f939bd-8fcb-4c28-a755-7a4f0539069e');
 const signal = new AbortController().signal;
 
-function codeRunner(engine: OfficeCodeEngine, stdout: string) {
+function codeRunner(
+  engine: OfficeCodeEngine,
+  stdout: string,
+  onCodexDiagnostic?: (event: CodexRunDiagnostic) => void,
+) {
   const spawn = vi.fn<
     NonNullable<Parameters<typeof createOfficeCodeRunner>[1]>
   >(() => Promise.resolve({ status: 'ok', stdout }));
@@ -26,6 +31,7 @@ function codeRunner(engine: OfficeCodeEngine, stdout: string) {
       snapshotRoot: '/opt/office/fixture',
       executable: '/usr/local/bin/fixture',
       runtimePath: '/usr/local/bin:/usr/bin',
+      ...(onCodexDiagnostic ? { onCodexDiagnostic } : {}),
     },
     spawn,
   );
@@ -86,6 +92,58 @@ describe('Office CLI adapters', () => {
     expect(spawn).not.toHaveBeenCalled();
     await expect(run('Draft a patch', signal)).resolves.toBeUndefined();
     expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports Codex tool outcomes without recording raw fields or weakening the parser', async () => {
+    const reader = vi.fn<(event: CodexRunDiagnostic) => void>();
+    const events = [
+      { type: 'thread.started', thread_id: 'do-not-log-thread' },
+      {
+        type: 'item.completed',
+        item: {
+          type: 'mcp_tool_call',
+          server: 'rax_knowledge',
+          tool: 'search_knowledge',
+          status: 'completed',
+          arguments: { query: 'do-not-log-query' },
+        },
+      },
+      {
+        type: 'item.completed',
+        item: {
+          type: 'command_execution',
+          status: 'failed',
+          exit_code: 1,
+          aggregated_output: 'do-not-log-output',
+        },
+      },
+      {
+        type: 'item.completed',
+        item: {
+          type: 'agent_message',
+          phase: 'commentary',
+          text: 'do-not-log-answer',
+        },
+      },
+    ];
+    const { run } = codeRunner(
+      'codex',
+      events.map((event) => JSON.stringify(event)).join('\n'),
+      reader,
+    );
+    await expect(run('Read the fixture', signal)).resolves.toBeUndefined();
+    expect(reader).toHaveBeenCalledExactlyOnceWith({
+      outcome: 'unusable_output',
+      agentMessages: 1,
+      finalMessages: 0,
+      commentaryMessages: 1,
+      commandSuccesses: 0,
+      commandFailures: 1,
+      commandDeclines: 0,
+      knowledgeSuccesses: 1,
+      knowledgeFailures: 0,
+      turnCompleted: false,
+    });
   });
 
   it.each(['codex', 'claude-code'] as const)(

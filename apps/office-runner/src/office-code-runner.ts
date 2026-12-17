@@ -17,6 +17,8 @@ interface RunnerOptions {
   readonly apiKey: string;
   /** PATH comes from the runner image, not the workspace. */
   readonly runtimePath: string;
+  /** Opt-in metadata for synthetic acceptance only. No CLI text or IDs. */
+  readonly onCodexDiagnostic?: (event: CodexRunDiagnostic) => void;
   readonly knowledge?: {
     readonly endpoint: string;
     readonly credential: string;
@@ -34,6 +36,18 @@ interface LaunchResult {
   readonly stdout: string;
 }
 type Launch = (spec: LaunchSpec, signal: AbortSignal) => Promise<LaunchResult>;
+export interface CodexRunDiagnostic {
+  readonly outcome: 'completed' | 'unusable_output' | 'process_failed';
+  readonly agentMessages: number;
+  readonly finalMessages: number;
+  readonly commentaryMessages: number;
+  readonly commandSuccesses: number;
+  readonly commandFailures: number;
+  readonly commandDeclines: number;
+  readonly knowledgeSuccesses: number;
+  readonly knowledgeFailures: number;
+  readonly turnCompleted: boolean;
+}
 interface CodeResult {
   readonly status: 'completed';
   readonly runId: string;
@@ -48,6 +62,69 @@ function rec(value: unknown): Readonly<Record<string, unknown>> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+function codexDiagnostic(
+  outcome: CodexRunDiagnostic['outcome'],
+  stdout: string,
+): CodexRunDiagnostic {
+  let agentMessages = 0;
+  let finalMessages = 0;
+  let commentaryMessages = 0;
+  let commandSuccesses = 0;
+  let commandFailures = 0;
+  let commandDeclines = 0;
+  let knowledgeSuccesses = 0;
+  let knowledgeFailures = 0;
+  let turnCompleted = false;
+  if (Buffer.byteLength(stdout) <= maxOutput) {
+    for (const line of stdout.trim().split('\n')) {
+      let event: Readonly<Record<string, unknown>>;
+      try {
+        event = rec(JSON.parse(line) as unknown);
+      } catch {
+        continue;
+      }
+      if (event.type === 'turn.completed') turnCompleted = true;
+      if (event.type !== 'item.completed') continue;
+      const item = rec(event.item);
+      if (item.type === 'agent_message') {
+        agentMessages += 1;
+        if (item.phase === 'final_answer') finalMessages += 1;
+        if (item.phase === 'commentary') commentaryMessages += 1;
+      }
+      if (item.type === 'command_execution') {
+        if (item.status === 'declined') commandDeclines += 1;
+        if (item.status === 'completed' && item.exit_code === 0)
+          commandSuccesses += 1;
+        if (
+          item.status === 'failed' ||
+          (typeof item.exit_code === 'number' && item.exit_code !== 0)
+        )
+          commandFailures += 1;
+      }
+      if (
+        item.type === 'mcp_tool_call' &&
+        item.server === 'rax_knowledge' &&
+        item.tool === 'search_knowledge'
+      ) {
+        if (item.status === 'completed') knowledgeSuccesses += 1;
+        if (item.status === 'failed') knowledgeFailures += 1;
+      }
+    }
+  }
+  return {
+    outcome,
+    agentMessages,
+    finalMessages,
+    commentaryMessages,
+    commandSuccesses,
+    commandFailures,
+    commandDeclines,
+    knowledgeSuccesses,
+    knowledgeFailures,
+    turnCompleted,
+  };
 }
 
 function parseOutput(
@@ -207,6 +284,14 @@ export function createOfficeCodeRunner(
         : '') +
       '\n' +
       JSON.stringify({ request });
+    const report = (outcome: CodexRunDiagnostic['outcome'], stdout = '') => {
+      if (options.engine !== 'codex' || !options.onCodexDiagnostic) return;
+      try {
+        options.onCodexDiagnostic(codexDiagnostic(outcome, stdout));
+      } catch {
+        // An observer must not affect execution or expose CLI data on failure.
+      }
+    };
     try {
       const args = [...config.args];
       const env: Record<string, string> = {
@@ -256,11 +341,16 @@ export function createOfficeCodeRunner(
         signal,
       );
       signal.throwIfAborted();
-      return result.status === 'ok'
-        ? parseOutput(options.engine, result.stdout)
-        : undefined;
+      if (result.status === 'failed') {
+        report('process_failed');
+        return undefined;
+      }
+      const parsed = parseOutput(options.engine, result.stdout);
+      report(parsed ? 'completed' : 'unusable_output', result.stdout);
+      return parsed;
     } catch {
       // Do not expose raw CLI output or environment on errors.
+      report('process_failed');
       return undefined;
     }
   };

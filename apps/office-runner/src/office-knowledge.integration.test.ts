@@ -13,7 +13,10 @@ import {
   runMigrations,
 } from '@rax-digital/persistence-postgres';
 
-import { createOfficeCodeRunner } from './office-code-runner.js';
+import {
+  createOfficeCodeRunner,
+  type CodexRunDiagnostic,
+} from './office-code-runner.js';
 import { issueOfficeKnowledgeCredential } from './office-knowledge-http.js';
 import { listenOfficeKnowledgeLoopback } from './office-knowledge-loopback.js';
 
@@ -291,6 +294,7 @@ context('Private MCP company library and Office grants on PostgreSQL', () => {
             : undefined;
         if (kind === 'knowledge' && !issued)
           throw new Error('Expected a scoped credential');
+        let diagnostic: CodexRunDiagnostic | undefined;
         const run = createOfficeCodeRunner({
           isolated: true,
           engine,
@@ -298,6 +302,13 @@ context('Private MCP company library and Office grants on PostgreSQL', () => {
           snapshotRoot: snapshot,
           apiKey: key,
           runtimePath: '/usr/local/bin:/usr/bin:/bin',
+          ...(engine === 'codex'
+            ? {
+                onCodexDiagnostic: (event: CodexRunDiagnostic) => {
+                  diagnostic = event;
+                },
+              }
+            : {}),
           ...(issued === undefined
             ? {}
             : {
@@ -312,22 +323,32 @@ context('Private MCP company library and Office grants on PostgreSQL', () => {
             ? 'Call the approved company knowledge search using the single term returns, and reply with the exact synthetic process code returned.'
             : 'Read calculator.ts in the snapshot. Quote its fixture verification marker, explain the bug in calculateFixtureTotal, and propose a correction without modifying any file.';
         const result = await run(request, AbortSignal.timeout(40_000));
-        expect(result?.status).toBe('completed');
-        // No model output or private credential in a failing assertion message.
-        expect(
-          Boolean(
-            result?.artifact.text.includes(
-              kind === 'knowledge' ? secret : 'RAX-CALC-7841',
-            ),
-          ),
-        ).toBe(true);
-        if (issued) {
-          const usage = await pool.query<{ read_attempts: number }>(
-            'SELECT read_attempts FROM office_knowledge_grants WHERE digest=$1',
-            [issued.fingerprint],
+        const hasMarker =
+          result?.artifact.text.includes(
+            kind === 'knowledge' ? secret : 'RAX-CALC-7841',
+          ) ?? false;
+        const usage = issued
+          ? await pool.query<{ read_attempts: number }>(
+              'SELECT read_attempts FROM office_knowledge_grants WHERE digest=$1',
+              [issued.fingerprint],
+            )
+          : undefined;
+        const knowledgeRead = (usage?.rows[0]?.read_attempts ?? 0) > 0;
+        if (engine === 'codex' && (!hasMarker || (issued && !knowledgeRead))) {
+          process.stdout.write(
+            JSON.stringify({
+              scenario: kind,
+              artifactHasMarker: hasMarker,
+              brokerReadAttempt: issued ? knowledgeRead : null,
+              cli: diagnostic ?? null,
+            }) + '\n',
           );
-          expect((usage.rows[0]?.read_attempts ?? 0) > 0).toBe(true);
         }
+        expect(result?.status).toBe('completed');
+        // No model output or private credential in assertion messages.
+        expect(hasMarker, 'result omitted the fixture marker').toBe(true);
+        if (issued)
+          expect(knowledgeRead, 'broker did not record a tool read').toBe(true);
       } finally {
         await jobs.cancel(tenant, job);
       }
