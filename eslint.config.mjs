@@ -93,4 +93,15 @@ export default tseslint.config(
       },
     },
   },
+  {
+    files: ['scripts/identify-office-runner-telegram{,.test}.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        fetch: 'readonly',
+        AbortSignal: 'readonly',
+      },
+    },
+  },
 );

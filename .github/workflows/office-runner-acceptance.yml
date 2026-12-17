@@ -1,0 +1,172 @@
+name: Office Runner Acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: 'Synthetic real-model and/or private Telegram acceptance'
+        type: choice
+        options:
+          - all
+          - models
+          - codex
+          - codex-code
+          - telegram
+        default: all
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: office-runner-acceptance
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    if: github.repository == 'radium0090/Compute-Gateway' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: office-runner-acceptance
+    env:
+      # Reviewed, immutable Office Runner preview. Never accept a dispatch ref
+      # or a secret capable of changing which source is executed.
+      RCG_ACCEPTANCE_SOURCE: 687111d0d5bf9132a2f644efc621b6d80b010e9d
+    services:
+      postgres:
+        image: postgres:16.10-bookworm
+        env:
+          POSTGRES_DB: rax_runner_acceptance
+          POSTGRES_USER: rcg
+          # Synthetic and confined to this ephemeral job, not an environment secret.
+          POSTGRES_PASSWORD: fixture-office-runner-only
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rcg -d rax_runner_acceptance"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - name: Check out the pinned synthetic acceptance suite
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RCG_ACCEPTANCE_SOURCE }}
+          persist-credentials: false
+      - name: Verify exact source
+        run: test "$(git rev-parse HEAD)" = "$RCG_ACCEPTANCE_SOURCE"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Install locked dependencies without live credentials
+        run: pnpm install --frozen-lockfile
+      - name: Build acceptance code without live credentials
+        run: pnpm build
+      - name: Verify project isolation and revocation with synthetic data
+        if: inputs.checks == 'all' || inputs.checks == 'models'
+        env:
+          RCG_TEST_DATABASE_URL: postgresql://rcg:fixture-office-runner-only@127.0.0.1:5432/rax_runner_acceptance
+        run: >-
+          pnpm test:integration
+          apps/office-runner/src/office-knowledge.integration.test.ts
+          packages/persistence-postgres/src/office-task.integration.test.ts
+      - name: Prepare the Codex read-only Linux sandbox without live credentials
+        if: inputs.checks != 'telegram'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The GitHub-hosted Ubuntu 24.04 runner restricts unprivileged user namespaces.
+          # Load the distribution's bwrap profile instead of disabling that restriction.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bubblewrap apparmor-profiles apparmor-utils
+          profile='/etc/apparmor.d/bwrap-userns-restrict'
+          if [[ ! -r "$profile" ]]; then
+            sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "$profile"
+          fi
+          sudo apparmor_parser -r "$profile"
+          test -x /usr/bin/bwrap
+      - name: Install verified native CLIs without live credentials
+        if: inputs.checks != 'telegram'
+        env:
+          RCG_ACCEPTANCE_CHECKS: ${{ inputs.checks }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/office-acceptance-tools"
+          snapshot="$RUNNER_TEMP/office-acceptance-snapshot"
+          install -d -m 0700 "$tools" "$snapshot"
+          fetch_cli() {
+            local package="$1" archive="$2" integrity="$3" actual
+            npm pack --ignore-scripts --silent --pack-destination "$tools" "$package"
+            actual="$(openssl dgst -sha512 -binary "$tools/$archive" | openssl base64 -A)"
+            test "sha512-$actual" = "$integrity"
+          }
+          install_cli_binary() {
+            local archive="$1" entry="$2" target="$3"
+            tar -xOzf "$tools/$archive" "$entry" > "$tools/$target"
+            chmod 0500 "$tools/$target"
+          }
+          codex_archive='openai-codex-0.178.0-linux-x64.tgz'
+          codex_bin_dir='package/vendor/x86_64-unknown-linux-musl/bin'
+          fetch_cli '@openai/codex@0.178.0-linux-x64' "$codex_archive" \
+            'sha512-B/+rnXGqC65TJO29PE38R2W/q+fdUe3l/+EMtStML5l2+0RHWO++8U2nOYMz26CYIeXO4b/m6eQluGbi9Upb+g=='
+          install_cli_binary "$codex_archive" "$codex_bin_dir/codex" codex
+          # The CLI looks for its matching Code Mode host beside its executable.
+          install_cli_binary "$codex_archive" "$codex_bin_dir/codex-code-mode-host" codex-code-mode-host
+          test -x "$tools/codex-code-mode-host"
+          install -m 0400 apps/office-runner/fixtures/approved-snapshot/calculator.ts "$snapshot/calculator.ts"
+          "$tools/codex" --version
+          if [[ "$RCG_ACCEPTANCE_CHECKS" == all || "$RCG_ACCEPTANCE_CHECKS" == models ]]; then
+            claude_archive='anthropic-ai-claude-code-linux-x64-2.1.351.tgz'
+            fetch_cli '@anthropic-ai/claude-code-linux-x64@2.1.351' "$claude_archive" \
+              'sha512-/P3ZLAFSDDfeEs2Uo3HSZ/g1RPOdNJ4Jl5n+aGNiFbvDyazzBlUj7AP+CX876oRwCgfTugSvRz5AG74gL7JdYg=='
+            install_cli_binary "$claude_archive" 'package/claude' claude
+            "$tools/claude" --version
+          fi
+      - name: Run both real CLIs against synthetic scoped MCP and code fixtures
+        if: inputs.checks == 'all' || inputs.checks == 'models'
+        env:
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RCG_OFFICE_RUNNER_LIVE: 'true'
+          RCG_TEST_DATABASE_URL: postgresql://rcg:fixture-office-runner-only@127.0.0.1:5432/rax_runner_acceptance
+          RCG_CODEX_BINARY: ${{ runner.temp }}/office-acceptance-tools/codex
+          RCG_CLAUDE_BINARY: ${{ runner.temp }}/office-acceptance-tools/claude
+          RCG_RUNNER_APPROVED_SNAPSHOT: ${{ runner.temp }}/office-acceptance-snapshot
+        run: |
+          test -n "$CODEX_API_KEY" && test -n "$ANTHROPIC_API_KEY" || {
+            printf '%s\n' 'Configure both test model credentials in office-runner-acceptance.' >&2
+            exit 1
+          }
+          pnpm test:integration apps/office-runner/src/office-knowledge.integration.test.ts
+      - name: Retry selected Codex fixtures with redacted diagnostics
+        if: inputs.checks == 'codex' || inputs.checks == 'codex-code'
+        env:
+          RCG_ACCEPTANCE_CHECKS: ${{ inputs.checks }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          RCG_OFFICE_RUNNER_LIVE: 'true'
+          RCG_TEST_DATABASE_URL: postgresql://rcg:fixture-office-runner-only@127.0.0.1:5432/rax_runner_acceptance
+          RCG_CODEX_BINARY: ${{ runner.temp }}/office-acceptance-tools/codex
+          RCG_RUNNER_APPROVED_SNAPSHOT: ${{ runner.temp }}/office-acceptance-snapshot
+        run: |
+          test -n "$CODEX_API_KEY" || {
+            printf '%s\n' 'Configure the test Codex credential in office-runner-acceptance.' >&2
+            exit 1
+          }
+          case "$RCG_ACCEPTANCE_CHECKS" in
+            codex) filter='runs real codex (knowledge|code) work' ;;
+            codex-code) filter='runs real codex code work' ;;
+            *) exit 1 ;;
+          esac
+          pnpm test:integration apps/office-runner/src/office-knowledge.integration.test.ts -t "$filter"
+      - name: Send only two private test-bot status notifications
+        if: inputs.checks == 'all' || inputs.checks == 'telegram'
+        env:
+          RCG_OFFICE_TELEGRAM_ACCEPTANCE: 'true'
+          RCG_TEST_TELEGRAM_BOT_TOKEN: ${{ secrets.RCG_TEST_TELEGRAM_BOT_TOKEN }}
+          RCG_TEST_TELEGRAM_CHAT_ID: ${{ secrets.RCG_TEST_TELEGRAM_CHAT_ID }}
+          RCG_TEST_TELEGRAM_BOT_USERNAME: ${{ vars.RCG_TEST_TELEGRAM_BOT_USERNAME }}
+          RCG_TEST_CONSOLE_ORIGIN: https://office-runner-acceptance.example.invalid
+        run: pnpm exec tsx scripts/verify-office-telegram-acceptance.ts
