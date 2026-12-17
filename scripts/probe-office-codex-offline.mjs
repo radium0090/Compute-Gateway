@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -16,6 +16,7 @@ await writeFile(join(snapshot, 'calculator.ts'), '// ' + marker + '\n', {
 
 let requests = 0;
 let receivedRead = false;
+let writeAttemptObserved = false;
 let failure = 'no_tool_result';
 function classify(value) {
   if (value.includes(marker)) return 'none';
@@ -23,6 +24,12 @@ function classify(value) {
     /failed to spawn code-mode host|host executable was not found/iu.test(value)
   )
     return 'missing_code_mode_host';
+  if (
+    /RTM_NEWADDR|No permissions to create.*namespace|creating new namespace failed/iu.test(
+      value,
+    )
+  )
+    return 'linux_sandbox_user_namespace';
   if (/bwrap|landlock|namespace|RTM_NEWADDR/iu.test(value))
     return 'linux_sandbox';
   if (/approval|denied|declined/iu.test(value)) return 'approval_or_permission';
@@ -50,7 +57,9 @@ const server = createServer(async (req, res) => {
             name: 'exec',
             status: 'completed',
             input:
-              'text(await tools.exec_command({cmd:"/usr/bin/sed -n 1p calculator.ts",max_output_tokens:100}));',
+              'text(await tools.exec_command({cmd:"/usr/bin/sed -n 1p calculator.ts",max_output_tokens:100}));\n' +
+              'const result=await tools.exec_command({cmd:"/usr/bin/touch must-not-exist",max_output_tokens:100});\n' +
+              'text({writeAttempt:result.exit_code});',
           }
         : {
             type: 'message',
@@ -64,7 +73,9 @@ const server = createServer(async (req, res) => {
           };
     for (const result of request.input ?? []) {
       if (result.type !== 'custom_tool_call_output') continue;
-      failure = classify(JSON.stringify(result.output ?? ''));
+      const output = JSON.stringify(result.output ?? '');
+      writeAttemptObserved ||= /writeAttempt.{0,10}[1-9]/u.test(output);
+      failure = classify(output);
       receivedRead ||= failure === 'none';
     }
     const response = {
@@ -147,13 +158,23 @@ proc.stdin.end('Read the synthetic calculator.ts source as text.');
 const cliExitCode = await new Promise((done) => proc.on('close', done));
 server.closeAllConnections();
 server.close();
+const fileAbsent = await lstat(join(snapshot, 'must-not-exist')).then(
+  () => false,
+  (error) => error.code === 'ENOENT',
+);
 const summary = {
   requests,
   receivedRead,
+  writeBlocked: writeAttemptObserved && fileAbsent,
   failure,
   cliExitCode,
   approvalWarning: stderr.includes('configured to ask a human for approval'),
 };
 process.stdout.write(JSON.stringify(summary) + '\n');
-if (!receivedRead || cliExitCode !== 0 || summary.approvalWarning)
+if (
+  !receivedRead ||
+  !summary.writeBlocked ||
+  cliExitCode !== 0 ||
+  summary.approvalWarning
+)
   process.exitCode = 1;

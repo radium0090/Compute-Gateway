@@ -32,5 +32,20 @@ jobs:
             chmod 0500 "$tools/$name"
           done
           "$tools/codex" --version
-      - name: Run a read through the Linux sandbox against a local fake Responses server
+      - name: Baseline with the runner defaults
+        continue-on-error: true
+        run: node scripts/probe-office-codex-offline.mjs "$RUNNER_TEMP/codex-offline-probe-bin/codex"
+      - name: Install the OS sandbox and load only its user namespace profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bubblewrap apparmor-profiles apparmor-utils
+          profile='/etc/apparmor.d/bwrap-userns-restrict'
+          if [[ ! -r "$profile" ]]; then
+            sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "$profile"
+          fi
+          sudo apparmor_parser -r "$profile"
+          test -x /usr/bin/bwrap
+      - name: Confirm sandboxed reads work and writes remain blocked
         run: node scripts/probe-office-codex-offline.mjs "$RUNNER_TEMP/codex-offline-probe-bin/codex"
