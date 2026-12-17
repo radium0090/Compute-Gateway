@@ -9,6 +9,7 @@ import {
   tenantId,
   type OfficeTaskJob,
   type OfficeTaskRepository,
+  type OfficeWorkflowRepository,
 } from '@rax-digital/domain';
 
 import { createOfficeTaskCipher } from './office-task-cipher.js';
@@ -79,6 +80,77 @@ function fixtures(withNotifier = false) {
 }
 
 describe('Office saved task endpoints and worker', () => {
+  it('records the selected workflow profile and exposes only scoped progress', async () => {
+    const { repository, cipher, execute } = fixtures();
+    const events = vi
+      .fn<OfficeWorkflowRepository['events']>()
+      .mockResolvedValue([
+        {
+          position: 0,
+          role: 'writer',
+          action: 'draft',
+          after: [],
+          status: 'working',
+          attempts: 1,
+          updatedAt: at,
+        },
+      ]);
+    const engine = vi
+      .fn<
+        NonNullable<
+          ConstructorParameters<typeof OfficeTasks>[6]
+        >['engine']['run']
+      >()
+      .mockResolvedValue({ text: 'Reviewed synthetic note.' });
+    const tasks = new OfficeTasks(
+      tenant,
+      repository,
+      cipher,
+      execute,
+      randomUUID,
+      undefined,
+      { engine: { run: engine }, progress: { events } },
+    );
+    expect(tasks.hasWorkflow()).toBe(true);
+    await tasks.enqueue(jobId, 'Draft a note', false);
+    expect(repository.enqueue.mock.calls[0]?.[4]).toBe('leader_workflow');
+    repository.claim.mockResolvedValueOnce({
+      job,
+      leaseId: randomUUID(),
+      kind: 'leader_workflow',
+      until: new Date(at.getTime() + 60_000),
+      payload: cipher.seal(tenant, jobId, 'request', 'Draft a note'),
+    });
+    await tasks.tick(new AbortController().signal);
+    expect(engine.mock.calls[0]?.[0].message).toBe('Draft a note');
+    expect(execute).not.toHaveBeenCalled();
+    repository.get.mockResolvedValueOnce({
+      job: { ...job, status: 'running' },
+      result: null,
+    });
+    const app = Fastify();
+    registerOfficeTaskRoutes(app, tasks, () => Promise.resolve(actor));
+    try {
+      const res = await app.inject({ url: base + '/' + jobId });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        steps: [
+          {
+            position: 0,
+            role: 'writer',
+            action: 'draft',
+            status: 'working',
+            tries: 1,
+          },
+        ],
+      });
+      expect(res.body).not.toContain('Draft a note');
+      expect(events).toHaveBeenCalledWith(tenant, jobId);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('scopes reads and mutations, returns only task metadata, and honors consent', async () => {
     const { tasks, cipher, repository } = fixtures();
     const app = Fastify();
@@ -196,6 +268,7 @@ describe('Office saved task endpoints and worker', () => {
     repository.claim.mockResolvedValueOnce({
       job,
       leaseId: randomUUID(),
+      kind: 'leader_text',
       until: new Date(at.getTime() + 60_000),
       payload: cipher.seal(tenant, jobId, 'request', 'Original prompt'),
     });

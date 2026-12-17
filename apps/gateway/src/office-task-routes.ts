@@ -80,6 +80,18 @@ export function registerOfficeTaskRoutes(
         return {
           task: format(saved.job),
           ...(saved.text === undefined ? {} : { text: saved.text }),
+          ...(saved.steps === undefined
+            ? {}
+            : {
+                steps: saved.steps.map((step) => ({
+                  position: step.position,
+                  role: step.role,
+                  action: step.action,
+                  after: step.after,
+                  status: step.status,
+                  tries: step.attempts,
+                })),
+              }),
         };
       },
     );

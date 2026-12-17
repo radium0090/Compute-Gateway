@@ -27,6 +27,7 @@ documents.
 | [0017](0017-xserver-single-host-deployment.md) | XServer single-host production deployment | Accepted |
 | [0018](0018-opt-in-office-materials.md) | Opt-in Office materials and semantic retrieval | Proposed |
 | [0019](0019-office-task-durability.md) | Durable Office tasks without default conversation storage | Proposed |
+| [0020](0020-office-isolated-agent-runtime.md) | Office step orchestration and isolated execution | Proposed |
 
 ## Format and lifecycle
 

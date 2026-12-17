@@ -4,6 +4,7 @@ export type OfficeTaskStatus =
   'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type OfficeTaskNotice =
   'off' | 'pending' | 'attempted' | 'delivered' | 'not_confirmed';
+export type OfficeTaskKind = 'leader_text' | 'leader_workflow';
 
 export interface OfficeTaskJob {
   readonly tenant: TenantId;
@@ -30,6 +31,7 @@ export type OfficeTaskAdmission =
 
 export interface OfficeTaskLease {
   readonly job: OfficeTaskJob;
+  readonly kind: OfficeTaskKind;
   readonly payload: Uint8Array;
   readonly leaseId: string;
   readonly until: Date;
@@ -57,6 +59,7 @@ export interface OfficeTaskRepository {
     id: string,
     payload: Uint8Array,
     notify: boolean,
+    kind?: OfficeTaskKind,
   ): Promise<OfficeTaskAdmission>;
   get(tenant: TenantId, id: string): Promise<OfficeTaskRecord | null>;
   list(tenant: TenantId): Promise<readonly OfficeTaskJob[]>;

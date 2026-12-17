@@ -76,7 +76,10 @@ export default tseslint.config(
   },
   {
     // The standalone importer runs directly with Node and build-only packages.
-    files: ['scripts/vendor-pixel-agents.mjs'],
+    files: [
+      'scripts/vendor-pixel-agents.mjs',
+      'scripts/verify-office-workflow-ui.mjs',
+    ],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { globals: { process: 'readonly', URL: 'readonly' } },
   },

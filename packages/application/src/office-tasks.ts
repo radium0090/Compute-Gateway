@@ -2,8 +2,11 @@ import type {
   OfficeTaskFinish,
   OfficeTaskNoticeAttempt,
   OfficeTaskRepository,
+  OfficeWorkflowRepository,
   TenantId,
 } from '@rax-digital/domain';
+
+import type { OfficeWorkflow } from './office-workflow.js';
 
 type Purpose = 'request' | 'result';
 export interface OfficeTaskCipher {
@@ -48,10 +51,18 @@ export class OfficeTasks {
     private readonly execute: Execute,
     private readonly createLeaseId: () => string,
     private readonly notifier?: OfficeTaskNotifier,
+    private readonly workflow?: {
+      readonly engine: Pick<OfficeWorkflow, 'run'>;
+      readonly progress: Pick<OfficeWorkflowRepository, 'events'>;
+    },
   ) {}
 
   public canNotify(): boolean {
     return this.notifier !== undefined;
+  }
+
+  public hasWorkflow(): boolean {
+    return this.workflow !== undefined;
   }
 
   public async enqueue(id: string, message: string, notify: boolean) {
@@ -60,12 +71,10 @@ export class OfficeTasks {
       return { status: 'invalid_request' as const };
     if (notify && !this.canNotify())
       return { status: 'notification_unavailable' as const };
-    return this.jobs.enqueue(
-      this.tenant,
-      id,
-      this.cipher.seal(this.tenant, id, 'request', text),
-      notify,
-    );
+    const payload = this.cipher.seal(this.tenant, id, 'request', text);
+    return this.workflow
+      ? this.jobs.enqueue(this.tenant, id, payload, notify, 'leader_workflow')
+      : this.jobs.enqueue(this.tenant, id, payload, notify);
   }
 
   public list() {
@@ -77,6 +86,9 @@ export class OfficeTasks {
     if (!saved) return null;
     return {
       job: saved.job,
+      ...(this.workflow === undefined
+        ? {}
+        : { steps: await this.workflow.progress.events(this.tenant, id) }),
       ...(saved.result === null
         ? {}
         : { text: this.cipher.open(this.tenant, id, 'result', saved.result) }),
@@ -126,7 +138,7 @@ export class OfficeTasks {
     const signal = AbortSignal.any([
       lifecycle,
       abort.signal,
-      AbortSignal.timeout(30_000),
+      AbortSignal.timeout(lease.kind === 'leader_workflow' ? 45_000 : 30_000),
     ]);
     try {
       const message = this.cipher.open(
@@ -135,12 +147,15 @@ export class OfficeTasks {
         'request',
         lease.payload,
       );
-      const result = await this.execute({
-        tenant: this.tenant,
-        operationId: id,
-        message,
-        signal,
-      });
+      const result =
+        lease.kind === 'leader_text'
+          ? await this.execute({
+              tenant: this.tenant,
+              operationId: id,
+              message,
+              signal,
+            })
+          : await this.workflow?.engine.run({ lease, message, signal });
       if (!signal.aborted && result?.text && result.text.length <= 7_000) {
         outcome = {
           status: 'completed',

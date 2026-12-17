@@ -74,6 +74,7 @@ export const RuntimeConfigSchema = Type.Object(
     officeConversationEnabled: Type.Boolean(),
     officePublicLookupEnabled: Type.Boolean(),
     officeBackgroundTasksEnabled: Type.Boolean(),
+    officeWorkflowEnabled: Type.Boolean(),
     officeTaskKey: Type.Optional(
       Type.String({ pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }),
     ),
@@ -198,6 +199,7 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
   officePublicLookupEnabled: 'RCG_OFFICE_PUBLIC_LOOKUP_ENABLED',
   officeBackgroundTasksEnabled: 'RCG_OFFICE_BACKGROUND_TASKS_ENABLED',
+  officeWorkflowEnabled: 'RCG_OFFICE_WORKFLOW_ENABLED',
   officeTaskKey: 'RCG_OFFICE_TASK_KEY',
   officeTaskTelegramToken: 'RCG_OFFICE_TASK_TELEGRAM_TOKEN',
   officePublicSearchKey: 'RCG_OFFICE_PUBLIC_SEARCH_KEY',
@@ -413,6 +415,10 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     ),
     officeBackgroundTasksEnabled: parseBoolean(
       source.RCG_OFFICE_BACKGROUND_TASKS_ENABLED,
+      false,
+    ),
+    officeWorkflowEnabled: parseBoolean(
+      source.RCG_OFFICE_WORKFLOW_ENABLED,
       false,
     ),
     ...(source.RCG_OFFICE_TASK_KEY === undefined
@@ -696,6 +702,14 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     !candidate.consoleOrigin?.startsWith('https://')
   )
     issues.push('Background Office Telegram requires an HTTPS Console origin');
+  if (
+    candidate.officeWorkflowEnabled &&
+    (!candidate.officeBackgroundTasksEnabled ||
+      !candidate.officeConversationEnabled)
+  )
+    issues.push(
+      'RCG_OFFICE_WORKFLOW_ENABLED requires explicit Office conversation and background task opt-in',
+    );
 
   if (
     candidate.officeConversationEnabled &&

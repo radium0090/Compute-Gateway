@@ -55,6 +55,7 @@ import {
   PostgresOfficeSemanticIndex,
   PostgresOfficeTrialRepository,
   PostgresOfficeTaskRepository,
+  PostgresOfficeWorkflowRepository,
   PostgresReadinessProbe,
   createPostgresPool,
   runMigrations,
@@ -75,6 +76,7 @@ import type { ReadinessProbe } from './health.js';
 import { createOfficeInformationWorker } from './office-information-worker.js';
 import { createOfficeTaskCipher } from './office-task-cipher.js';
 import { createOfficeTaskTelegramNotifier } from './office-task-telegram.js';
+import { createOfficeWorkflowRuntime } from './office-workflow-runtime.js';
 import {
   createOfficeBoundedCompletion,
   createOfficeModelWorker,
@@ -540,14 +542,20 @@ export async function runGateway(
         if (config.officeBackgroundTasksEnabled) {
           if (
             officeConversation === undefined ||
+            trialService === undefined ||
+            trialModel === undefined ||
             config.officeConversationTenantId === undefined ||
             config.officeTaskKey === undefined
           )
             throw new Error('The Office background task profile is incomplete');
+          const cipher = createOfficeTaskCipher(config.officeTaskKey);
+          const workflow = config.officeWorkflowEnabled
+            ? new PostgresOfficeWorkflowRepository(pool)
+            : undefined;
           officeTasks = new OfficeTasks(
             tenantId(config.officeConversationTenantId),
             new PostgresOfficeTaskRepository(pool),
-            createOfficeTaskCipher(config.officeTaskKey),
+            cipher,
             (input) => officeConversation.runSavedText(input),
             randomUUID,
             config.officeTaskTelegramToken === undefined
@@ -556,6 +564,23 @@ export async function runGateway(
                   config.consoleOrigin,
                   config.officeTaskTelegramToken,
                 ),
+            workflow === undefined
+              ? undefined
+              : {
+                  progress: workflow,
+                  engine: createOfficeWorkflowRuntime({
+                    store: workflow,
+                    cipher,
+                    active: async (tenant) =>
+                      (await trialService.status(tenant)).status === 'active',
+                    complete: (tenant, messages, tokens, signal) =>
+                      createOfficeBoundedCompletion(trialModel(tenant))(
+                        messages,
+                        tokens,
+                        signal,
+                      ),
+                  }),
+                },
           );
         }
         const officeAnswers =

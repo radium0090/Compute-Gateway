@@ -241,6 +241,9 @@ export function registerOfficeRoutes(
           ? {
               background_tasks: {
                 telegram_enabled: dependencies.tasks.canNotify(),
+                ...(dependencies.tasks.hasWorkflow()
+                  ? { workflow_enabled: true }
+                  : {}),
               },
             }
           : {}),

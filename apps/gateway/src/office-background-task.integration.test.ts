@@ -3,7 +3,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { OfficeTasks } from '@rax-digital/application';
+import {
+  OfficeTasks,
+  OfficeWorkflow,
+  officePlan,
+} from '@rax-digital/application';
 import {
   customerUserId,
   tenantId,
@@ -12,6 +16,7 @@ import {
 import {
   createPostgresPool,
   PostgresOfficeTaskRepository,
+  PostgresOfficeWorkflowRepository,
   runMigrations,
 } from '@rax-digital/persistence-postgres';
 
@@ -284,5 +289,120 @@ integration('Office Console detached text task', () => {
         [owner],
       );
     }
+  });
+
+  it('resumes a partially completed team workflow without redoing earlier steps', async () => {
+    const jobs = new PostgresOfficeTaskRepository(pool);
+    const work = new PostgresOfficeWorkflowRepository(pool);
+    const job = randomUUID();
+    const signal = new AbortController();
+    const calls: string[] = [];
+    const plan = vi.fn(() => Promise.resolve(officePlan('combined')));
+    const engine = new OfficeWorkflow(
+      work,
+      cipher,
+      {
+        permits: () => Promise.resolve(true),
+        execute: ({ step, inputs }) => {
+          calls.push(step.action);
+          if (step.action === 'draft' && !signal.signal.aborted) {
+            signal.abort();
+            return Promise.resolve(undefined);
+          }
+          if (step.action === 'draft')
+            expect(inputs.map(({ text }) => text)).toEqual([
+              'search_public',
+              'search_knowledge',
+            ]);
+          if (step.action === 'review') expect(inputs).toHaveLength(3);
+          return Promise.resolve(step.action);
+        },
+      },
+      plan,
+    );
+    const create = () =>
+      new OfficeTasks(
+        owner,
+        jobs,
+        cipher,
+        () => Promise.resolve(undefined),
+        randomUUID,
+        undefined,
+        { engine, progress: work },
+      );
+    const first = create();
+    expect(
+      await first.enqueue(job, 'Synthetic project request', false),
+    ).toMatchObject({ status: 'queued' });
+    await expect(first.tick(signal.signal)).rejects.toThrow();
+    expect((await work.events(owner, job)).map(({ status }) => status)).toEqual(
+      ['completed', 'completed', 'working', 'waiting'],
+    );
+    expect(await work.events(outsider, job)).toEqual([]);
+
+    await pool.query(
+      "UPDATE office_task_jobs SET lease_until=now()-interval '1 second' WHERE tenant_id=$1 AND id=$2",
+      [owner, job],
+    );
+    const reopened = create();
+    await reopened.tick(new AbortController().signal);
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(calls.slice(2)).toEqual(['draft', 'draft', 'review']);
+    const app = await server(reopened);
+    try {
+      const response = await app.inject({
+        url: base + '/' + job,
+        headers: { 'x-test-actor': 'owner' },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        task: { status: 'completed', tries: 2 },
+        steps: [
+          { role: 'researcher', status: 'completed', tries: 1 },
+          { role: 'researcher', status: 'completed', tries: 1 },
+          { role: 'writer', status: 'completed', tries: 2 },
+          { role: 'reviewer', status: 'completed', tries: 1 },
+        ],
+        text: 'review',
+      });
+      expect(response.body).not.toContain('run_lease_id');
+    } finally {
+      await app.close();
+    }
+    const counts = await pool.query<{ count: number }>(
+      'SELECT count(*)::int FROM office_trial_operations WHERE tenant_id=$1 AND operation_id=$2',
+      [owner, job],
+    );
+    expect(counts.rows[0]?.count).toBe(1);
+    await expect(reopened.remove(job)).resolves.toBe(true);
+    expect(await work.events(owner, job)).toEqual([]);
+  });
+
+  it('does not upgrade legacy text requests into agent workflows after configuration changes', async () => {
+    const jobs = new PostgresOfficeTaskRepository(pool);
+    const work = new PostgresOfficeWorkflowRepository(pool);
+    const job = randomUUID();
+    const text = 'Bounded legacy request';
+    expect(
+      await jobs.enqueue(
+        owner,
+        job,
+        cipher.seal(owner, job, 'request', text),
+        false,
+      ),
+    ).toMatchObject({ status: 'queued' });
+    const workflow = vi.fn();
+    const runtime = new OfficeTasks(
+      owner,
+      jobs,
+      cipher,
+      ({ message }) => Promise.resolve({ text: message }),
+      randomUUID,
+      undefined,
+      { engine: { run: workflow }, progress: work },
+    );
+    await runtime.tick(new AbortController().signal);
+    expect(workflow).not.toHaveBeenCalled();
+    expect(await runtime.get(job)).toMatchObject({ text, steps: [] });
   });
 });
