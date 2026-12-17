@@ -683,12 +683,19 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
   }
   if (
     candidate.officeBackgroundTasksEnabled &&
-    (candidate.officeTaskKey === undefined ||
+    (!candidate.officeConversationEnabled ||
+      candidate.officeTaskKey === undefined ||
       candidate.officeConversationTenantId === undefined)
   )
     issues.push(
-      'Background Office requires an independent RCG_OFFICE_TASK_KEY and a single RCG_OFFICE_CONVERSATION_TENANT_ID',
+      'RCG_OFFICE_BACKGROUND_TASKS_ENABLED requires an enabled Office conversation, an independent RCG_OFFICE_TASK_KEY, and a single RCG_OFFICE_CONVERSATION_TENANT_ID',
     );
+  if (
+    candidate.officeBackgroundTasksEnabled &&
+    candidate.officeTaskTelegramToken !== undefined &&
+    !candidate.consoleOrigin?.startsWith('https://')
+  )
+    issues.push('Background Office Telegram requires an HTTPS Console origin');
 
   if (
     candidate.officeConversationEnabled &&

@@ -271,6 +271,25 @@ describe('loadConfig', () => {
     };
     const hosted = loadConfig(hostedTrial);
     expect(hosted.officeTrialEnabled).toBe(true);
+    expect(hosted.officeBackgroundTasksEnabled).toBe(false);
+    const hostedBackground = {
+      ...hostedTrial,
+      RCG_OFFICE_CONVERSATION_ENABLED: 'true',
+      RCG_OFFICE_CONVERSATION_TENANT_ID: invitation,
+      RCG_OFFICE_BACKGROUND_TASKS_ENABLED: 'true',
+      RCG_OFFICE_TASK_KEY: Buffer.alloc(32, 7).toString('base64url'),
+    };
+    expect(loadConfig(hostedBackground).officeBackgroundTasksEnabled).toBe(
+      true,
+    );
+    for (const missing of [
+      { RCG_OFFICE_CONVERSATION_ENABLED: 'false' },
+      { RCG_OFFICE_CONVERSATION_TENANT_ID: undefined },
+      { RCG_OFFICE_TASK_KEY: undefined },
+    ])
+      expect(() => loadConfig({ ...hostedBackground, ...missing })).toThrow(
+        /RCG_OFFICE_BACKGROUND_TASKS_ENABLED/,
+      );
     expect(() =>
       loadConfig({ ...hostedTrial, RCG_OFFICE_MATERIALS_ENABLED: 'true' }),
     ).toThrow(/RCG_OFFICE_MATERIALS_ENABLED/);

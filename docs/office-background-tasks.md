@@ -11,6 +11,10 @@ and externally visible actions are not part of this background profile.
 
 ## Enable and verify
 
+- For the first hosted release, keep the task flag off during migration and
+  health checks. Enable only the enrolled tenant after the signed rollout,
+  retention and restore gates pass. This flag does not install a Runner or
+  grant access to uploaded materials.
 - Keep the approved Console trial and its single
   `RCG_OFFICE_CONVERSATION_TENANT_ID` binding.
 - Set `RCG_OFFICE_BACKGROUND_TASKS_ENABLED=true` after applying migration 0009.
