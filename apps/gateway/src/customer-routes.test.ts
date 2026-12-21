@@ -412,6 +412,9 @@ describe('customer and product routes', () => {
     );
     expect(preview.body).toContain('data-office-motion');
     expect(preview.body).toContain('data-office-approve');
+    expect(preview.body).toContain('id="use-cases"');
+    expect(preview.body).toContain('id="access"');
+    expect(preview.body).toContain('有料プランは準備中です');
     expect(preview.body).toContain('action="/api/inquiries"');
     expect(preview.body).not.toContain('href="/console/register');
     expect(preview.body).not.toContain('href="/console/login?product=office"');
@@ -456,12 +459,18 @@ describe('customer and product routes', () => {
       const app = await gateway(service(), registrationEnabled, workspaces);
       try {
         const landing = await app.inject('/ai-office');
+        expect(landing.statusCode).toBe(200);
+        expect(landing.body).toContain('href="#office-preview"');
+        expect(landing.body).toContain('href="#contact"');
         expect(landing.body).toContain('href="/console/login?product=office"');
+        expect(landing.body).not.toContain('<!-- office-login -->');
+        expect(landing.body).not.toContain('<!-- office-trial-status -->');
         if (registrationEnabled) {
           expect(landing.body).toContain(
             'href="/console/register?product=office"',
           );
           expect(landing.body).toContain('メール確認と承認後');
+          expect(landing.body).not.toContain('<!-- office-signup -->');
         } else {
           expect(landing.body).not.toContain('href="/console/register');
           expect(landing.body).toContain('現在、新規申込みは停止中です');

@@ -5,6 +5,15 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.6 - 2026-12-21
+
+- Clarify the two product paths on the public site: the Compute Gateway for
+  integrations and the AI Office for people and teams.
+- Refresh the Japanese Office landing page with clearer trial and Console
+  entry points, a labeled interactive demo, and separate guidance for
+  individual evaluation and business inquiries. Billing remains unavailable,
+  and registration continues to follow the existing deployment gate.
+
 ## 0.4.5 - 2026-12-16
 
 - Add an opt-in read-only information worker for the enrolled Office Console

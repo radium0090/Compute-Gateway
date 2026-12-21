@@ -327,17 +327,17 @@ export async function registerCustomerRoutes(
       if (dependencies.registrationEnabled) {
         page = page
           .replace(
-            '<a class="button" href="#office-preview">デモを試す</a>',
-            '<a class="button" href="/console/register?product=office">トライアルに申し込む</a><a class="button button-quiet" href="#office-preview">デモを見る</a>',
+            '<!-- office-signup -->',
+            '<a class="button office-trial-link" href="/console/register?product=office">トライアルに申し込む</a>',
           )
           .replace(
-            '先行公開準備中 · このデモに登録や API キーは不要です',
-            'メール確認と承認後、7日間・合計5回までお試しいただけます。API キーは不要です。',
+            '<!-- office-trial-status -->',
+            '<p class="hero-note office-trial-note">メール確認と承認後、7日間・合計5回までお試しいただけます。</p>',
           );
       } else {
         page = page.replace(
-          '先行公開準備中 · このデモに登録や API キーは不要です',
-          '現在、新規申込みは停止中です。このデモは登録なしでお試しいただけます。',
+          '<!-- office-trial-status -->',
+          '<p class="hero-note office-trial-note">現在、新規申込みは停止中です。このデモは登録なしでお試しいただけます。</p>',
         );
       }
     }

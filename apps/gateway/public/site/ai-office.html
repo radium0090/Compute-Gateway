@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="RAX AI Office は、リーダーに仕事を頼み、ピクセルオフィスで進捗を見守る AI チーム。先行トライアルでは、お問い合わせへの返信案づくりをお試しいただけます。"
+      content="リーダーに仕事を頼み、進捗と成果をオフィスで確認する RAX AI Office。登録不要の操作デモで、日中のお問い合わせから返信案ができるまでを体験できます。"
     />
-    <title>RAX AI Office — 小さな AI チームと、ひとつのオフィス。</title>
+    <title>RAX AI Office — リーダーに頼む。仕事が見える。</title>
     <link rel="stylesheet" href="/site/app.css" />
     <link rel="stylesheet" href="/site/ai-office.css" />
     <script type="module" src="/site/app.js"></script>
   </head>
   <body class="office-page">
+    <a class="site-skip" href="#top">本文へ移動</a>
     <header class="nav-shell">
       <nav class="nav" aria-label="メインナビゲーション">
         <a class="brand" href="/ai-office" aria-current="page">
@@ -20,34 +21,43 @@
           <span>RAX AI Office</span>
         </a>
         <div class="office-nav-links">
-          <a href="/" lang="en">Compute Gateway</a>
+          <a class="office-nav-section" href="#use-cases">活用例</a>
+          <a class="office-nav-section" href="#access">利用方法</a>
           <!-- office-login -->
-          <a class="button button-small" href="#contact">先行利用の相談</a>
+          <a class="button button-small office-nav-contact" href="#contact"
+            >導入相談</a
+          >
         </div>
       </nav>
     </header>
 
-    <main id="top">
+    <main id="top" tabindex="-1">
       <section class="section office-hero" aria-labelledby="office-title">
-        <div>
+        <div class="office-hero-copy">
           <p class="office-kicker">
-            <span aria-hidden="true"></span> RAX Digital / プロダクトプレビュー
+            <span aria-hidden="true"></span> RAX DIGITAL / AI OFFICE
           </p>
           <h1 id="office-title">
-            小さな AI チームと、<br /><span>ひとつのオフィス。</span>
+            リーダーに頼む。<br /><span>仕事が見える。</span>
           </h1>
           <p class="office-lede">
-            リーダーに頼むと、チームが仕事を始めます。誰が何をしているか、ピクセルオフィスでひと目で。まずは返信案づくりをお試しください。
+            いつもの言葉で仕事を頼み、ピクセルオフィスで進捗を見守る。まずは、日本語・中国語のお問い合わせに対する返信案づくりから。
           </p>
           <div class="hero-actions">
-            <a class="button" href="#office-preview">デモを試す</a>
-            <a class="button button-quiet" href="#contact"
-              >先行利用を相談する</a
+            <!-- office-signup -->
+            <a class="button office-demo-link" href="#office-preview"
+              >操作デモを見る</a
+            >
+            <a class="text-link office-contact-link" href="#contact"
+              >法人の導入相談 <span aria-hidden="true">↗</span></a
             >
           </div>
-          <p class="hero-note">
-            先行公開準備中 · このデモに登録や API キーは不要です
-          </p>
+          <!-- office-trial-status -->
+          <ul class="office-hero-details" aria-label="操作デモのご案内">
+            <li>デモは登録不要</li>
+            <li>API キー不要</li>
+            <li>実際のメールは送信されません</li>
+          </ul>
         </div>
 
         <section
@@ -55,7 +65,7 @@
           aria-labelledby="office-demo-title"
         >
           <header class="office-window-bar">
-            <h2 id="office-demo-title">ピクセルオフィスの見学</h2>
+            <h2 id="office-demo-title">仕事が見えるオフィス</h2>
             <span class="office-badge">シミュレーション</span>
           </header>
           <div class="office-campus" data-office-campus>
@@ -120,7 +130,51 @@
               </button>
             </div>
           </div>
+          <div class="office-preview-handoff">
+            <span class="office-preview-pixel" aria-hidden="true">R</span>
+            <div>
+              <strong>リーダーからの共有</strong>
+              <p>返信の下書きができました。内容を確認してください。</p>
+            </div>
+            <span class="office-preview-state">確認待ち</span>
+          </div>
         </section>
+      </section>
+
+      <section
+        class="section office-use-cases"
+        id="use-cases"
+        aria-labelledby="office-cases-title"
+      >
+        <div class="section-heading compact">
+          <p class="office-kicker">USE CASES / 活用例</p>
+          <h2 id="office-cases-title">まず、一つの業務から。</h2>
+          <p>現在のトライアルと、今後の利用イメージを分けて紹介します。</p>
+        </div>
+        <div class="office-principles-grid">
+          <article>
+            <p class="office-case-status office-case-current">先行トライアル</p>
+            <h3>問い合わせの返信案</h3>
+            <p>
+              日本語・中国語のお問い合わせを想定。返信案を確認し、必要なら修正してから持ち帰れます。
+            </p>
+            <a class="text-link" href="#office-preview">操作デモへ →</a>
+          </article>
+          <article>
+            <p class="office-case-status">開発中</p>
+            <h3>社内資料から調べる</h3>
+            <p>
+              許可された資料だけを参照し、出典つきの調査メモを返す流れを準備しています。
+            </p>
+          </article>
+          <article>
+            <p class="office-case-status">利用イメージ</p>
+            <h3>画像とショート動画の制作</h3>
+            <p>
+              商品画像のサイズ調整や字幕つき短尺動画などは今後の検討範囲です。現在のトライアルには含まれません。
+            </p>
+          </article>
+        </div>
       </section>
 
       <section
@@ -242,7 +296,7 @@
                 data-office-scene="review"
               >
                 <p class="office-scene-label">03 / 承認待ち</p>
-                <h3>人が確認してから社外へ</h3>
+                <h3>送信する前に、返信案を確認</h3>
                 <p>
                   返信案：「お問い合わせありがとうございます。納期を確認のうえ、改めてご連絡いたします。」
                 </p>
@@ -266,34 +320,31 @@
       </section>
 
       <section
-        class="section office-principles"
-        aria-labelledby="office-scope-title"
+        class="section office-principles office-access"
+        id="access"
+        aria-labelledby="office-access-title"
       >
         <div class="section-heading compact">
-          <p class="office-kicker">先行版で検証すること</p>
-          <h2 id="office-scope-title">最初はひと部屋、ひとつの仕事から。</h2>
+          <p class="office-kicker">ACCESS / ご利用方法</p>
+          <h2 id="office-access-title">個人で試す。チームで相談する。</h2>
+          <p>有料プランは準備中です。このページから課金は行われません。</p>
         </div>
-        <div class="office-principles-grid">
+        <div class="office-principles-grid office-access-grid">
           <article>
-            <p class="office-kicker">01 / はじめる</p>
-            <h3>テンプレートを選ぶ</h3>
+            <p class="office-kicker">個人・少人数</p>
+            <h3>登録なしで操作を体験</h3>
             <p>
-              サーバーの構築から始めるのではなく、仕事の種類と必要な役割を選ぶところから。
+              サンプルを使って、依頼から返信案の確認までを試せます。実際の顧客情報は不要です。
             </p>
+            <a class="text-link" href="#office-preview">操作デモを見る →</a>
           </article>
           <article>
-            <p class="office-kicker">02 / 見守る</p>
-            <h3>リーダーに頼む</h3>
+            <p class="office-kicker">企業・導入担当者</p>
+            <h3>まず一つの業務を相談</h3>
             <p>
-              誰が何を担当し、どこで確認を待っているかを、オフィスとリーダーとの会話で把握する。
+              利用人数、対象業務、資料の取り扱いを伺い、試せる範囲や導入方法をご案内します。
             </p>
-          </article>
-          <article>
-            <p class="office-kicker">03 / 確認する</p>
-            <h3>外への操作は人が決める</h3>
-            <p>
-              仕事に必要な範囲だけを許可する。先行版では返信案の作成・確認までを対象とし、自動送信は行いません。
-            </p>
+            <a class="text-link" href="#contact">導入について相談する →</a>
           </article>
         </div>
       </section>
