@@ -14,6 +14,7 @@
     <script type="module" src="/site/app.js"></script>
   </head>
   <body>
+    <a class="site-skip" href="#top">Skip to content</a>
     <header class="nav-shell">
       <nav class="nav" aria-label="Primary navigation">
         <a class="brand" href="#top" aria-label="RAX Compute Gateway home">
@@ -46,7 +47,7 @@
       </nav>
     </header>
 
-    <main id="top">
+    <main id="top" tabindex="-1">
       <section class="hero section">
         <div class="hero-copy">
           <p class="eyebrow">
@@ -66,10 +67,6 @@
           </div>
           <p class="hero-note">
             Apache-2.0 gateway · Self-host or request managed beta access
-          </p>
-          <p class="hero-note">
-            Looking for a managed AI team?
-            <a class="text-link" href="/ai-office">Explore AI Office</a>.
           </p>
         </div>
         <section
@@ -180,6 +177,23 @@
         <p>Deterministic fallback</p>
         <p>Agent tool calling</p>
       </section>
+
+      <aside
+        class="section product-bridge"
+        aria-labelledby="office-bridge-title"
+      >
+        <div>
+          <p class="eyebrow">For people and teams</p>
+          <h2 id="office-bridge-title">Looking for the AI Office?</h2>
+          <p>
+            AI Office is a separate workspace with a Leader chat and a pixel
+            office. Start with the Japanese product tour—no API key required.
+          </p>
+        </div>
+        <a class="button button-quiet" href="/ai-office"
+          >Explore RAX AI Office <span aria-hidden="true">↗</span></a
+        >
+      </aside>
 
       <section class="section narrative" id="product">
         <div class="section-heading">
