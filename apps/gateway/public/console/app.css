@@ -514,8 +514,8 @@ html[data-product='office'] .logo {
   padding: 6px;
   margin-block: 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #111729f2;
+  border-radius: 12px;
+  background: #151929;
 }
 
 .office-workspace-nav[hidden],
@@ -539,9 +539,9 @@ html[data-product='office'] .logo {
 }
 
 .office-workspace-nav a[aria-current='page'] {
-  background: #343162;
-  color: #eeeaff;
-  box-shadow: inset 0 -2px #ac96ff;
+  background: #28233e;
+  color: #e4d9ff;
+  box-shadow: inset 0 -2px #af9af4;
 }
 
 .office-workspace [data-office-page][hidden] {
@@ -640,15 +640,33 @@ html[data-product='office'] .logo {
 
 .office-live-room {
   margin: 0;
-  background:
-    linear-gradient(90deg, #ffffff09 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(#ffffff09 1px, transparent 1px) 0 0 / 16px 16px,
-    #17213a;
+  background: #151929;
 }
 
-.office-live-room #office-room-state {
-  color: #b9cbff;
+.office-room-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px 10px;
+  margin-bottom: 12px;
+}
+
+.office-room-header h2 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.office-room-header #office-room-state {
+  margin: 0;
+  color: #c4b8ee;
+  font-size: 0.8rem;
   font-weight: 650;
+}
+
+.office-chat-panel {
+  background:
+    radial-gradient(ellipse at 0 0, #2e284447, transparent 60%), #111522;
 }
 
 .office-pixel-room {
@@ -656,9 +674,10 @@ html[data-product='office'] .logo {
   place-items: center;
   min-height: 220px;
   overflow: hidden;
-  border: 1px solid #49527b;
-  border-radius: 10px;
-  background: #181827;
+  border: 1px solid #3e405a;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 40%, #2f2948, transparent 80%), #1a192b;
 }
 
 .office-pixel-room canvas {
@@ -708,12 +727,17 @@ html[data-product='office'] .logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #2c3048;
 }
 
 .office-chat-header h2,
 .office-chat-header p {
   margin: 0;
+}
+
+.office-chat-header h2 {
+  font-size: 1.15rem;
 }
 
 .office-avatar {
@@ -839,10 +863,14 @@ html[data-product='office'] .logo {
 .office-workspace .office-chat-panel .office-composer {
   margin: 0;
   padding: 10px;
-  border: 1px solid #73669c;
+  border: 1px solid #554b77;
   border-radius: 16px;
-  background: #191f34;
+  background: #1b1d2d;
   gap: 6px;
+}
+
+.office-workspace .office-chat-panel .office-composer:focus-within {
+  border-color: #a692dd;
 }
 
 .office-workspace .office-composer textarea {

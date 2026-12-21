@@ -5,6 +5,14 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.7 - 2026-12-21
+
+- Render a scripted, labeled AI Office walkthrough with the original Pixel
+  Agents map, characters and motion. Pause, replay, or inspect each stage
+  without account access; the demo never loads tenant data.
+- Refine the Office Console workroom without changing customer flows, animate
+  the Gateway routing simulation, and route managed access to a consultation.
+
 ## 0.4.6 - 2026-12-21
 
 - Clarify the two product paths on the public site: the Compute Gateway for
