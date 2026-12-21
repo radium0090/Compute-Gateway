@@ -133,6 +133,7 @@ export interface CustomerRouteDependencies {
   readonly office?: OfficePilot;
   readonly officeTrial?: OfficeTrialWorkspaces;
   readonly officeConversation?: import('@rax-digital/application').OfficeConversation;
+  readonly officeTasks?: import('@rax-digital/application').OfficeTasks;
   readonly officeConversationTenant?: TenantId;
   readonly officeGroupConnector?: import('./office-conversation-routes.js').OfficeGroupConnector;
   readonly officeMaterials?: OfficeMaterialsService;
@@ -485,6 +486,9 @@ export async function registerCustomerRoutes(
       ...(dependencies.officeConversation === undefined
         ? {}
         : { conversation: dependencies.officeConversation }),
+      ...(dependencies.officeTasks === undefined
+        ? {}
+        : { tasks: dependencies.officeTasks }),
       ...(dependencies.officeConversationTenant === undefined
         ? {}
         : { conversationTenant: dependencies.officeConversationTenant }),

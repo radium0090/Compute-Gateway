@@ -26,6 +26,7 @@ documents.
 | [0016](0016-hosted-customer-accounts-and-console.md) | Hosted customer accounts and self-service console | Accepted |
 | [0017](0017-xserver-single-host-deployment.md) | XServer single-host production deployment | Accepted |
 | [0018](0018-opt-in-office-materials.md) | Opt-in Office materials and semantic retrieval | Proposed |
+| [0019](0019-office-task-durability.md) | Durable Office tasks without default conversation storage | Proposed |
 
 ## Format and lifecycle
 
