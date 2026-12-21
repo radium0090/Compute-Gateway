@@ -41,7 +41,8 @@
             リーダーに頼む。<br /><span>仕事が見える。</span>
           </h1>
           <p class="office-lede">
-            いつもの言葉で仕事を頼み、ピクセルオフィスで進捗を見守る。まずは、日本語・中国語のお問い合わせに対する返信案づくりから。
+            チャットで仕事を依頼すると、AI
+            チームが作業を進めます。誰が何をしているかは、ピクセルオフィスで。判断が必要なところは、あなたに戻します。
           </p>
           <div class="hero-actions">
             <!-- office-signup -->
@@ -61,82 +62,65 @@
         </div>
 
         <section
-          class="office-preview office-network"
+          class="office-preview office-product-window"
           aria-labelledby="office-demo-title"
         >
           <header class="office-window-bar">
-            <h2 id="office-demo-title">仕事が見えるオフィス</h2>
+            <h2 id="office-demo-title">AI Office · サポートチーム</h2>
             <span class="office-badge">シミュレーション</span>
           </header>
-          <div class="office-campus" data-office-campus>
-            <svg
-              class="office-network-map"
-              viewBox="0 0 300 48"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path
-                d="M150 8v13M50 43V25l4-4h192l4 4v18M150 21v22"
-                fill="none"
-              />
-              <rect x="144" y="2" width="12" height="12" rx="2" />
-              <circle cx="50" cy="43" r="3" />
-              <circle cx="150" cy="43" r="3" />
-              <circle cx="250" cy="43" r="3" />
-            </svg>
-            <div class="office-campus-floor" id="office-campus-floor">
-              <article class="office-room office-room-service">
-                <h3>問い合わせ対応</h3>
-                <div class="office-room-scene" aria-hidden="true">
-                  <i class="office-room-furniture"></i>
-                  <i class="office-room-pixel"></i
-                  ><i class="office-room-pixel"></i>
-                  <i class="office-room-pixel"></i>
-                </div>
-                <p>返信案をレビュー中</p>
-              </article>
-              <article class="office-room office-room-dev">
-                <h3>開発チーム</h3>
-                <div class="office-room-scene" aria-hidden="true">
-                  <i class="office-room-furniture"></i>
-                  <i class="office-room-pixel"></i
-                  ><i class="office-room-pixel"></i>
-                  <i class="office-room-pixel"></i>
-                </div>
-                <p>変更をテスト中</p>
-              </article>
-              <article class="office-room office-room-creative">
-                <h3>制作スタジオ</h3>
-                <div class="office-room-scene" aria-hidden="true">
-                  <i class="office-room-furniture"></i>
-                  <i class="office-room-pixel"></i
-                  ><i class="office-room-pixel"></i>
-                  <i class="office-room-pixel"></i>
-                </div>
-                <p>絵コンテを作成中</p>
-              </article>
-            </div>
-            <div class="office-campus-note">
-              <p>将来の利用イメージ。実際に稼働中のチームではありません。</p>
-              <button
-                type="button"
-                data-office-motion
-                aria-controls="office-campus-floor"
-                aria-pressed="false"
+          <div class="office-demo-map" data-office-preview>
+            <div class="office-demo-stage">
+              <canvas
+                id="preview-pixel-map"
+                aria-label="ピクセルアートのオフィスで、デモの担当者が作業しています"
+                role="img"
                 hidden
+              ></canvas>
+              <p data-preview-fallback>
+                ピクセルオフィスを表示できない場合は、下の操作デモをご利用ください。
+              </p>
+            </div>
+            <div class="office-demo-toolbar" data-preview-controls hidden>
+              <div
+                class="office-demo-timeline"
+                role="group"
+                aria-label="デモの進捗"
               >
-                動きを止める
+                <button type="button" data-preview-step="0" aria-pressed="true">
+                  <span>01</span> 受付
+                </button>
+                <button
+                  type="button"
+                  data-preview-step="1"
+                  aria-pressed="false"
+                >
+                  <span>02</span> 作業中
+                </button>
+                <button
+                  type="button"
+                  data-preview-step="2"
+                  aria-pressed="false"
+                >
+                  <span>03</span> 確認待ち
+                </button>
+              </div>
+              <button type="button" class="office-demo-play" data-preview-play>
+                一時停止
               </button>
             </div>
+            <div
+              class="office-demo-status"
+              data-preview-status
+              aria-live="polite"
+              hidden
+            ></div>
           </div>
-          <div class="office-preview-handoff">
-            <span class="office-preview-pixel" aria-hidden="true">R</span>
-            <div>
-              <strong>リーダーからの共有</strong>
-              <p>返信の下書きができました。内容を確認してください。</p>
-            </div>
-            <span class="office-preview-state">確認待ち</span>
+          <div class="office-demo-credit">
+            <p>
+              サンプルの進捗を再生しています。実際の仕事や顧客情報は表示されません。
+            </p>
+            <a href="/site/pixel-agents/license">Pixel Agents（MIT）</a>
           </div>
         </section>
       </section>
@@ -327,7 +311,7 @@
         <div class="section-heading compact">
           <p class="office-kicker">ACCESS / ご利用方法</p>
           <h2 id="office-access-title">個人で試す。チームで相談する。</h2>
-          <p>有料プランは準備中です。このページから課金は行われません。</p>
+          <p>チームでの利用や費用は、お問い合わせください。</p>
         </div>
         <div class="office-principles-grid office-access-grid">
           <article>
@@ -344,7 +328,7 @@
             <p>
               利用人数、対象業務、資料の取り扱いを伺い、試せる範囲や導入方法をご案内します。
             </p>
-            <a class="text-link" href="#contact">導入について相談する →</a>
+            <a class="button" href="#contact">導入・費用について相談する</a>
           </article>
         </div>
       </section>

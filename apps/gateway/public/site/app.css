@@ -420,8 +420,7 @@ h1 span {
   margin: 0;
 }
 .narrative,
-.deploy,
-.plans {
+.deploy {
   padding: 130px 0;
 }
 .section-heading {
@@ -545,35 +544,34 @@ code {
   color: var(--cyan);
   font-weight: 700;
 }
-.plan-table {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  overflow: hidden;
-}
-.plan-row {
+.consultation {
   display: grid;
-  grid-template-columns: 1fr 1.5fr 1.2fr 0.8fr;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  padding: 23px 26px;
-  border-bottom: 1px solid var(--line);
+  gap: 22px 50px;
+  padding: clamp(22px, 6vw, 62px);
+  border: 1px solid #344661;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0%, #26385e9c, transparent 72%),
+    var(--panel);
+  scroll-margin-top: 100px;
 }
-.plan-row:last-child {
-  border: 0;
+.consultation h2 {
+  margin-bottom: 12px;
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  line-height: 1.13;
+  letter-spacing: -0.036em;
 }
-.plan-row span {
+.consultation p:last-child {
+  max-width: 56ch;
+  margin-bottom: 0;
   color: var(--muted);
 }
-.plan-row a {
-  color: var(--cyan);
-  font-weight: 700;
-  text-align: right;
-}
-.plan-head {
-  background: #0d1521;
-  color: #768ba2;
-  font-size: 0.72rem;
-  text-transform: uppercase;
+.consultation-actions {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
 }
 .contact {
   display: grid;
@@ -743,14 +741,8 @@ footer small {
     grid-template-columns: 1fr;
     gap: 40px;
   }
-  .plan-row {
-    grid-template-columns: 1fr 1fr;
-  }
-  .plan-head {
-    display: none;
-  }
-  .plan-row a {
-    text-align: left;
+  .consultation {
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 620px) {
@@ -779,10 +771,6 @@ footer small {
   .feature-grid article {
     min-height: 220px;
   }
-  .plan-row {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
   .contact {
     padding: 90px 0;
   }
@@ -792,6 +780,31 @@ footer small {
   footer div {
     justify-content: flex-start;
     flex-wrap: wrap;
+  }
+}
+/* Selecting a scenario replays one short trace; nothing pulses indefinitely. */
+@media (prefers-reduced-motion: no-preference) {
+  .lab-steps li {
+    position: relative;
+    animation: trace-response 430ms ease-out both;
+  }
+  .lab-steps li:nth-child(2) {
+    animation-delay: 75ms;
+  }
+  .lab-steps li:nth-child(3) {
+    animation-delay: 150ms;
+  }
+  @keyframes trace-response {
+    from {
+      opacity: 0.45;
+      background: #374d763f;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      background: transparent;
+      transform: translateY(0);
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {

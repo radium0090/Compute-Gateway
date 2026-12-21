@@ -1,4 +1,3 @@
-const base = '/console/pixel-agents';
 let resources;
 
 // The room is a view of real Office work, not a terminal or a model client.
@@ -38,11 +37,13 @@ export function projectOfficeActors({ solo, runState, responding }) {
 async function loadResources() {
   if (!resources) {
     resources = Promise.all([
-      import(`${base}/engine.js`),
-      fetch(`${base}/assets.json`).then((response) => {
-        if (!response.ok) throw new Error('Pixel Agents assets unavailable');
-        return response.json();
-      }),
+      import('./pixel-agents/engine.js'),
+      fetch(new URL('./pixel-agents/assets.json', import.meta.url)).then(
+        (response) => {
+          if (!response.ok) throw new Error('Pixel Agents assets unavailable');
+          return response.json();
+        },
+      ),
     ])
       .then(([engine, assets]) => {
         if (engine.pixelAgentsRevision !== assets.revision)
@@ -96,7 +97,10 @@ function frameOffice(layout, size, voidTile) {
 }
 
 /** Use the original Pixel Agents scene, sprites, state machine and game loop. */
-export async function mountPixelOffice(canvas) {
+export async function mountPixelOffice(
+  canvas,
+  { onTick, projectActors = projectOfficeActors, visibilityThreshold = 0 } = {},
+) {
   const { engine, layout } = await loadResources();
   if (!canvas.isConnected) return undefined;
   const zoom = 1;
@@ -114,6 +118,7 @@ export async function mountPixelOffice(canvas) {
   const rooms = new Map();
   let current;
   let visible = false;
+  let paused = false;
   let loop;
 
   function draw(context) {
@@ -147,7 +152,13 @@ export async function mountPixelOffice(canvas) {
   }
 
   function syncLoop() {
-    if (!visible || motion.matches || document.hidden || !canvas.isConnected) {
+    if (
+      !visible ||
+      paused ||
+      motion.matches ||
+      document.hidden ||
+      !canvas.isConnected
+    ) {
       loop?.stop();
       loop = undefined;
       if (visible) draw(ctx);
@@ -155,17 +166,25 @@ export async function mountPixelOffice(canvas) {
       loop = engine.startGameLoop(canvas, {
         update(delta) {
           if (!canvas.isConnected) dispose();
-          else current?.office.update(delta);
+          else {
+            current?.office.update(delta);
+            onTick?.(delta);
+          }
         },
         render: draw,
       });
     }
   }
 
-  const visibility = new IntersectionObserver(([entry]) => {
-    visible = Boolean(entry?.isIntersecting);
-    syncLoop();
-  });
+  const visibility = new IntersectionObserver(
+    ([entry]) => {
+      visible =
+        Boolean(entry?.isIntersecting) &&
+        entry.intersectionRatio >= visibilityThreshold;
+      syncLoop();
+    },
+    { threshold: visibilityThreshold },
+  );
 
   function dispose() {
     loop?.stop();
@@ -186,8 +205,12 @@ export async function mountPixelOffice(canvas) {
   visibility.observe(canvas);
 
   return {
+    setPaused(value) {
+      paused = value;
+      syncLoop();
+    },
     update(activity) {
-      const actors = projectOfficeActors(activity);
+      const actors = projectActors(activity);
       const roster = actors.map((actor) => actor.id).join(':');
       current = rooms.get(roster);
       if (!current) {

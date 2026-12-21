@@ -61,15 +61,21 @@ form?.addEventListener('submit', async (event) => {
   }
 });
 
-const campus = document.querySelector('[data-office-campus]');
-if (campus) {
-  const motion = campus.querySelector('[data-office-motion]');
-  motion.addEventListener('click', () => {
-    const paused = campus.toggleAttribute('data-paused');
-    motion.setAttribute('aria-pressed', String(paused));
-  });
-  campus.setAttribute('data-playing', '');
-  motion.hidden = false;
+const preview = document.querySelector('[data-office-preview]');
+if (preview) {
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      import('./office-preview.js')
+        .then(({ mountOfficePreview }) => mountOfficePreview(preview))
+        .catch(() => {
+          // The text fallback and the separate walkthrough stay usable.
+        });
+    },
+    { rootMargin: '160px' },
+  );
+  observer.observe(preview);
 }
 
 const officeDemo = document.querySelector('[data-office-demo]');

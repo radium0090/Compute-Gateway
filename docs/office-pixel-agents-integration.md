@@ -1,4 +1,4 @@
-# Reusing the Pixel Agents office in the RAX Console
+# Reusing the Pixel Agents office in RAX
 
 [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents) provides the
 original [Canvas renderer and office engine](https://github.com/pixel-agents-hq/pixel-agents/blob/746663cbc0a35ac7a9ed27b2e5f26f1ad5fe38bc/CONTRIBUTING.md#project-structure).
@@ -24,6 +24,12 @@ The owner confirmed reuse of the upstream material. The bundle ships only
 the default upstream office and wardrobe, not an existing private layout,
 an external asset pack, or additional fonts. The in-Console attribution links
 to the full MIT text.
+
+The public AI Office page reuses the same default layout, art and renderer
+through static `/site/` assets. Its three sample stages are scripted in the
+browser. Opening the demo does not call a model, create a task, or read any
+account or tenant data. It plays once while visible, with replay and pause
+controls; stages can also be selected without motion.
 
 ## Rebuild without executing the upstream project
 

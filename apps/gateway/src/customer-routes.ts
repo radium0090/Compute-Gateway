@@ -264,6 +264,8 @@ export async function registerCustomerRoutes(
     siteCss,
     officeCss,
     siteJs,
+    officePreviewJs,
+    officePixelJs,
     privacyHtml,
     serviceHtml,
     consoleHtml,
@@ -275,6 +277,14 @@ export async function registerCustomerRoutes(
     readFile(new URL('../public/site/app.css', import.meta.url), 'utf8'),
     readFile(new URL('../public/site/ai-office.css', import.meta.url), 'utf8'),
     readFile(new URL('../public/site/app.js', import.meta.url), 'utf8'),
+    readFile(
+      new URL('../public/site/office-preview.js', import.meta.url),
+      'utf8',
+    ),
+    readFile(
+      new URL('../public/console/office-pixel.js', import.meta.url),
+      'utf8',
+    ),
     readFile(new URL('../public/site/privacy.html', import.meta.url), 'utf8'),
     readFile(new URL('../public/site/service.html', import.meta.url), 'utf8'),
     readFile(new URL('../public/console/index.html', import.meta.url), 'utf8'),
@@ -352,6 +362,12 @@ export async function registerCustomerRoutes(
   app.get('/site/app.js', async (_request, reply) =>
     reply.type('text/javascript; charset=utf-8').send(siteJs),
   );
+  app.get('/site/office-preview.js', async (_request, reply) =>
+    reply.type('text/javascript; charset=utf-8').send(officePreviewJs),
+  );
+  // These are static, licensed renderer assets; the public demo never loads
+  // a Console session, a tenant layout, or a live activity endpoint.
+  registerPixelAssets('/site');
   app.get('/legal/privacy', async (_request, reply) =>
     reply.type('text/html; charset=utf-8').send(privacyHtml),
   );
@@ -420,42 +436,7 @@ export async function registerCustomerRoutes(
     app.get('/console/office-files.js', async (_request, reply) =>
       reply.type('text/javascript; charset=utf-8').send(officeFilesJs),
     );
-    const officePixelJs = await readFile(
-      new URL('../public/console/office-pixel.js', import.meta.url),
-      'utf8',
-    );
-    app.get('/console/office-pixel.js', async (_request, reply) =>
-      reply.type('text/javascript; charset=utf-8').send(officePixelJs),
-    );
-    const pixelRoot = new URL(
-      '../public/console/pixel-agents/',
-      import.meta.url,
-    );
-    app.get('/console/pixel-agents/engine.js', async (_request, reply) =>
-      reply
-        .type('text/javascript; charset=utf-8')
-        .send(createReadStream(new URL('engine.js', pixelRoot))),
-    );
-    app.get('/console/pixel-agents/assets.json', async (request, reply) => {
-      const packed = await readFile(new URL('assets.json.gz', pixelRoot));
-      reply.type('application/json').header('vary', 'Accept-Encoding');
-      if (
-        request.headers['accept-encoding']?.split(',').some((coding) => {
-          const [name, quality] = coding.trim().split(';');
-          return (
-            name?.trim().toLowerCase() === 'gzip' &&
-            (quality === undefined || Number(quality.trim().slice(2)) > 0)
-          );
-        })
-      )
-        return reply.header('content-encoding', 'gzip').send(packed);
-      return reply.send(Readable.from([packed]).pipe(createGunzip()));
-    });
-    app.get('/console/pixel-agents/license', async (_request, reply) =>
-      reply
-        .type('text/plain; charset=utf-8')
-        .send(createReadStream(new URL('LICENSE', pixelRoot))),
-    );
+    registerPixelAssets('/console');
     if (dependencies.officeMaterials !== undefined) {
       const materialsJs = await readFile(
         new URL('../public/console/office-materials.js', import.meta.url),
@@ -518,6 +499,41 @@ export async function registerCustomerRoutes(
         return null;
       },
     });
+  }
+
+  function registerPixelAssets(prefix: '/site' | '/console') {
+    app.get(`${prefix}/office-pixel.js`, async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(officePixelJs),
+    );
+    const pixelRoot = new URL(
+      '../public/console/pixel-agents/',
+      import.meta.url,
+    );
+    app.get(`${prefix}/pixel-agents/engine.js`, async (_request, reply) =>
+      reply
+        .type('text/javascript; charset=utf-8')
+        .send(createReadStream(new URL('engine.js', pixelRoot))),
+    );
+    app.get(`${prefix}/pixel-agents/assets.json`, async (request, reply) => {
+      const packed = await readFile(new URL('assets.json.gz', pixelRoot));
+      reply.type('application/json').header('vary', 'Accept-Encoding');
+      if (
+        request.headers['accept-encoding']?.split(',').some((coding) => {
+          const [name, quality] = coding.trim().split(';');
+          return (
+            name?.trim().toLowerCase() === 'gzip' &&
+            (quality === undefined || Number(quality.trim().slice(2)) > 0)
+          );
+        })
+      )
+        return reply.header('content-encoding', 'gzip').send(packed);
+      return reply.send(Readable.from([packed]).pipe(createGunzip()));
+    });
+    app.get(`${prefix}/pixel-agents/license`, async (_request, reply) =>
+      reply
+        .type('text/plain; charset=utf-8')
+        .send(createReadStream(new URL('LICENSE', pixelRoot))),
+    );
   }
 
   app.post<{ Body: BusinessInquiryRequest }>(

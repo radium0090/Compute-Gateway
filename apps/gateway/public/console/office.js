@@ -108,8 +108,10 @@ export async function showOffice(app, request, options = {}) {
           </section>
           <div class="office-results-column">
             <section class="panel office-panel office-live-room" aria-labelledby="office-room-title">
-              <h2 id="office-room-title" tabindex="-1">あなたのオフィス</h2>
-              <p id="office-room-state">依頼を待っています</p>
+              <header class="office-room-header">
+                <h2 id="office-room-title" tabindex="-1">あなたのオフィス</h2>
+                <p id="office-room-state">依頼を待っています</p>
+              </header>
               <div class="office-pixel-room">
                 <canvas id="office-pixel-map" aria-hidden="true" hidden></canvas>
                 <p class="office-pixel-fallback" id="office-pixel-status" role="status">オフィスを読み込み中…</p>

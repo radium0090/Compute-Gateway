@@ -363,6 +363,8 @@ describe('customer and product routes', () => {
     expect(response.body).toContain('href="/ai-office"');
     expect(response.body).not.toContain('href="/console/register"');
     expect(response.body).toContain('No live model calls or API key required.');
+    expect(response.body).toContain('Talk to RAX Digital');
+    expect(response.body).not.toContain('class="plan-table"');
     for (const scenario of ['lab-healthy', 'lab-limited', 'lab-interrupted']) {
       expect(response.body).toContain(`id="${scenario}"`);
     }
@@ -406,15 +408,13 @@ describe('customer and product routes', () => {
     expect(preview.headers['x-frame-options']).toBe('DENY');
     expect(preview.body).toContain('<html lang="ja">');
     expect(preview.body).toContain('シミュレーション');
-    expect(preview.body).toContain('実際に稼働中のチームではありません');
-    expect(preview.body.match(/<article class="office-room /gu)).toHaveLength(
-      3,
-    );
-    expect(preview.body).toContain('data-office-motion');
+    expect(preview.body).toContain('実際の仕事や顧客情報は表示されません');
+    expect(preview.body).toContain('id="preview-pixel-map"');
+    expect(preview.body.match(/data-preview-step=/gu)).toHaveLength(3);
     expect(preview.body).toContain('data-office-approve');
     expect(preview.body).toContain('id="use-cases"');
     expect(preview.body).toContain('id="access"');
-    expect(preview.body).toContain('有料プランは準備中です');
+    expect(preview.body).toContain('導入・費用について相談する');
     expect(preview.body).toContain('action="/api/inquiries"');
     expect(preview.body).not.toContain('href="/console/register');
     expect(preview.body).not.toContain('href="/console/login?product=office"');
@@ -443,6 +443,37 @@ describe('customer and product routes', () => {
     );
     expect(value.register).not.toHaveBeenCalled();
     await app.close();
+  });
+
+  it('serves the original Pixel Agents renderer and matching pack on the public site without an Office workspace', async () => {
+    const app = await gateway(service(), false);
+    try {
+      const preview = await app.inject('/site/office-preview.js');
+      expect(preview.statusCode).toBe(200);
+      expect(preview.body).toContain("from './office-pixel.js'");
+      const renderer = await app.inject('/site/office-pixel.js');
+      expect(renderer.body).toContain("import('./pixel-agents/engine.js')");
+      expect(renderer.body).not.toContain('/api/');
+      const engine = await app.inject('/site/pixel-agents/engine.js');
+      expect(engine.statusCode).toBe(200);
+      expect(engine.body).toContain('Copyright (c) 2026 Pablo De Lucca');
+      expect(engine.body).not.toContain('new WebSocket');
+      const { revision, characters, layout } = (
+        await app.inject('/site/pixel-agents/assets.json')
+      ).json<{ revision: string; characters: unknown[]; layout: unknown }>();
+      expect(revision).toBe('746663cbc0a35ac7a9ed27b2e5f26f1ad5fe38bc');
+      expect(engine.body).toContain(revision);
+      expect(characters.length).toBeGreaterThan(2);
+      expect(layout).toMatchObject({ cols: 21, rows: 22 });
+      const license = await app.inject('/site/pixel-agents/license');
+      expect(license.body).toContain('MIT License');
+      expect((await app.inject('/site/pixel-agents/terminal')).statusCode).toBe(
+        404,
+      );
+      expect((await app.inject('/console/office.js')).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
   });
 
   it.each([true, false])(
