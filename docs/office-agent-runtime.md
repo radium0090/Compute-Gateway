@@ -56,3 +56,5 @@ project. The public Gateway is still text-only. Follow the
 [isolated Runner acceptance runbook](runbooks/office-runner-acceptance.md)
 for real CLI/Telegram runs and the remaining service activation checks.
 Never publish the acceptance listener or connect it to a production database.
+
+For a single VPS, follow the [XServer release gates](runbooks/xserver-office-runner.md).

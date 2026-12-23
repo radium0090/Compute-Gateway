@@ -557,6 +557,39 @@ html[data-product='office'] .logo {
   margin-bottom: 6px;
 }
 
+.office-capabilities {
+  display: grid;
+  margin: 0;
+}
+
+.office-capabilities > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  align-items: baseline;
+  padding-block: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.office-capabilities dt {
+  font-weight: 650;
+}
+
+.office-capabilities dd {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.office-capabilities [data-office-capability] {
+  color: var(--cyan);
+  font-weight: 650;
+}
+
+.office-capabilities dd:last-child {
+  grid-column: 1 / -1;
+}
+
 .office-usage-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));

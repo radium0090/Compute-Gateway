@@ -19,15 +19,22 @@ const html =
 const fixture = `
 import { showOffice } from '/console/office.js';
 const app = document.querySelector('#app');
+const params = new URLSearchParams(location.search);
+const enabled = params.get('features') !== 'off';
 let calls = 0;
 let queued = false;
 let id;
 const base = '/console/api/office';
 const trial = {
   status: 'active', remaining: 9, operationLimit: 9, usedOperations: 0,
-  expiresAt: '2028-01-01T00:00:00Z', background_tasks: { workflow_enabled: true, telegram_enabled: false },
+  expiresAt: '2028-01-01T00:00:00Z',
+  ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true } } : {}),
 };
-const view = { fixtures: [], runs: [], remaining: 9, conversation_enabled: true, telegram: 'disabled' };
+const view = {
+  fixtures: [], runs: [], remaining: 9, conversation_enabled: enabled,
+  telegram: enabled ? 'unlinked' : 'disabled',
+  conversation_information: enabled ? { weather: true, web_search: false } : undefined,
+};
 const runSteps = [
   { position: 0, role: 'writer', action: 'draft', status: 'working', tries: 1 },
   { position: 1, role: 'reviewer', action: 'review', status: 'waiting', tries: 0 },
@@ -56,16 +63,27 @@ try {
   const composer = document.querySelector('#office-chat');
   const text = composer.elements.namedItem('message');
   assert(composer.querySelectorAll('textarea').length === 1, 'expected one composer');
-  document.querySelector('#office-background').open = true;
-  document.querySelector('#office-save-task').click();
-  text.value = 'Write a draft for the customer';
-  text.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  composer.requestSubmit();
-  await new Promise((resolve) => setTimeout(resolve, 3600));
-  assert(queued && calls >= 2, 'background work was not tracked');
-  assert(document.querySelector('.office-work-card')?.textContent.includes('完了'), 'missing foreground progress');
-  assert(document.querySelector('#office-chat-log').textContent.includes('Synthetic reviewed draft'), 'missing result');
-  assert(innerWidth === Number(new URLSearchParams(location.search).get('width')), 'unexpected viewport size');
+  document.querySelector('[data-office-view="settings"]').click();
+  const capability = (name) => document.querySelector('[data-office-capability="' + name + '"]').textContent;
+  assert(capability('lookup') === (enabled ? '気象庁の天気' : '未提供'), 'incorrect public information access');
+  assert(capability('background') === (enabled ? '利用可能' : '未提供'), 'incorrect background access');
+  assert(capability('team') === (enabled ? '利用可能' : '未提供'), 'incorrect team access');
+  assert(capability('notification') === (enabled ? 'Telegram の連携が必要' : '未提供'), 'unlinked bot cannot send notices');
+  assert(capability('materials') === '未提供', 'materials flag must be granted separately');
+  document.querySelector('[data-office-view="room"]').click();
+  assert(document.querySelector('#office-background').hidden !== enabled, 'background control disagrees with entitlement');
+  if (enabled) {
+    document.querySelector('#office-background').open = true;
+    document.querySelector('#office-save-task').click();
+    text.value = 'Write a draft for the customer';
+    text.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    composer.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve, 3600));
+    assert(queued && calls >= 2, 'background work was not tracked');
+    assert(document.querySelector('.office-work-card')?.textContent.includes('完了'), 'missing foreground progress');
+    assert(document.querySelector('#office-chat-log').textContent.includes('Synthetic reviewed draft'), 'missing result');
+  }
+  assert(innerWidth === Number(params.get('width')), 'unexpected viewport size');
   assert(document.documentElement.scrollWidth <= innerWidth + 1, 'page overflows viewport');
   document.documentElement.dataset.test = 'passed';
 } catch (error) {
@@ -97,6 +115,8 @@ const server = createServer((request, response) => {
     const path = url.pathname;
     if (path === '/') {
       const desktop = url.searchParams.get('width') === '1440';
+      const features =
+        url.searchParams.get('features') === 'off' ? 'off' : 'on';
       const [width, height] = desktop ? [1440, 940] : [390, 844];
       const runner = `<!doctype html><html><script>
         addEventListener('message', (event) => {
@@ -104,7 +124,7 @@ const server = createServer((request, response) => {
           document.documentElement.dataset.test = event.data.test;
           if (event.data.problem) document.documentElement.dataset.problem = event.data.problem;
         });
-      </script><iframe title="Office preview" width="${width}" height="${height}" src="/console/office?width=${width}"></iframe></html>`;
+      </script><iframe title="Office preview" width="${width}" height="${height}" src="/console/office?width=${width}&amp;features=${features}"></iframe></html>`;
       return response
         .writeHead(200, { 'content-type': 'text/html' })
         .end(runner);
@@ -132,7 +152,11 @@ try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const run = promisify(execFile);
-  for (const size of ['1440,940', '390,844']) {
+  for (const [size, features] of [
+    ['1440,940', 'on'],
+    ['390,844', 'on'],
+    ['390,844', 'off'],
+  ]) {
     const { stdout } = await run(
       chrome,
       [
@@ -144,7 +168,12 @@ try {
         '--window-size=' + size,
         '--virtual-time-budget=9000',
         '--dump-dom',
-        'http://127.0.0.1:' + String(port) + '/?width=' + size.split(',')[0],
+        'http://127.0.0.1:' +
+          String(port) +
+          '/?width=' +
+          size.split(',')[0] +
+          '&features=' +
+          features,
       ],
       { maxBuffer: 400_000, timeout: 25_000 },
     );
@@ -152,11 +181,16 @@ try {
       throw new Error(
         'Console UI smoke failed at ' +
           size +
+          ' (features ' +
+          features +
+          ')' +
           ': ' +
           (stdout.match(/data-problem="([^"]+)"/u)?.[1] ??
             'fixture did not settle'),
       );
-    process.stdout.write('Console UI smoke passed at ' + size + '\n');
+    process.stdout.write(
+      'Console UI smoke passed at ' + size + ' (features ' + features + ')\n',
+    );
   }
 } finally {
   await new Promise((resolve) => server.close(resolve));

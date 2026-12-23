@@ -149,8 +149,19 @@ export async function showOffice(app, request, options = {}) {
       </section>
       <section class="office-subpage" data-office-page="settings" hidden aria-labelledby="office-settings-title">
         <h2 id="office-settings-title" tabindex="-1">オフィス設定</h2>
-        <p class="office-assist">外部チャットの連携と、オフィスで使える機能を確認します。</p>
+        <p class="office-assist">このアカウントで使える機能と、データの扱いを確認します。</p>
         <p class="notice" id="office-mode">固定サンプルのみを処理します。モデル、外部ツール、メール送信は使用しません。</p>
+        <section class="panel office-panel" aria-labelledby="office-capabilities-title">
+          <h2 id="office-capabilities-title">リーダーができること</h2>
+          <dl class="office-capabilities">
+            <div><dt>会話と下書き</dt><dd data-office-capability="conversation"></dd><dd>質問、文章の作成・修正。通常の会話は保存しません。</dd></div>
+            <div><dt>バックグラウンドの作業</dt><dd data-office-capability="background"></dd><dd>依頼ごとに保存を選ぶと、ページを閉じても続きます。</dd></div>
+            <div><dt>担当者への分担</dt><dd data-office-capability="team"></dd><dd>保存した文章作成の依頼は、必要に応じて下書きとレビューに分けます。</dd></div>
+            <div><dt>公開情報の参照</dt><dd data-office-capability="lookup"></dd><dd>通常の会話で使える公開情報です。メールや個人アカウントにはアクセスしません。</dd></div>
+            <div><dt>資料庫</dt><dd data-office-capability="materials"></dd><dd>別の資料庫ページで管理します。通常の会話に自動で資料を渡しません。</dd></div>
+            <div><dt>作業の Telegram 通知</dt><dd data-office-capability="notification"></dd><dd>保存した依頼で選択できます。通知に依頼や結果の本文は含めません。</dd></div>
+          </dl>
+        </section>
         <details class="panel office-panel office-disclosure">
           <summary>サンプルから選んで試す</summary>
           <form id="office-assign" class="form">
@@ -222,6 +233,12 @@ export async function showOffice(app, request, options = {}) {
   const savedSteps = root.querySelector('#office-saved-steps');
   const savedDownload = root.querySelector('#office-saved-download');
   const tasksFeedback = root.querySelector('#office-tasks-feedback');
+  const capabilityLabels = new Map(
+    [...root.querySelectorAll('[data-office-capability]')].map((entry) => [
+      entry.dataset.officeCapability,
+      entry,
+    ]),
+  );
   let taskCapabilities;
   let pendingSaved;
   let savedBusy = false;
@@ -467,9 +484,45 @@ export async function showOffice(app, request, options = {}) {
       fixtures.find((fixture) => fixture.id === select.value)?.inquiry ?? '';
   }
 
+  function renderCapabilities() {
+    // These labels only describe permissions returned for this session.
+    // They do not change capabilities or authorize any action.
+    const backgroundAvailable =
+      conversationEnabled && Boolean(taskCapabilities);
+    const lookup = [
+      conversationEnabled && conversationInformation?.weather && '気象庁の天気',
+      conversationEnabled &&
+        conversationInformation?.web_search &&
+        '公開ウェブ検索',
+    ]
+      .filter(Boolean)
+      .join(' / ');
+    const status = {
+      conversation: conversationEnabled ? '利用可能' : 'サンプルのみ',
+      background: backgroundAvailable ? '利用可能' : '未提供',
+      team:
+        backgroundAvailable && taskCapabilities.workflow_enabled
+          ? '利用可能'
+          : '未提供',
+      lookup: lookup || '未提供',
+      materials: library.hidden ? '未提供' : '利用可能',
+      notification:
+        backgroundAvailable && taskCapabilities.telegram_enabled
+          ? telegramState === 'linked'
+            ? '利用可能'
+            : 'Telegram の連携が必要'
+          : '未提供',
+    };
+    for (const [capability, label] of capabilityLabels) {
+      if (label.textContent !== status[capability])
+        label.textContent = status[capability];
+    }
+  }
+
   function render() {
     select.disabled = mutating;
     renderComposer();
+    renderCapabilities();
     telegram.hidden = telegramState === 'disabled';
     syncNavigation();
     linkButton.hidden =
