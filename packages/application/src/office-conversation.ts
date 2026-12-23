@@ -17,6 +17,16 @@ interface ContextTurn {
   readonly text: string;
 }
 
+interface ConversationTurn {
+  readonly tenant: TenantId;
+  readonly operationId: string;
+  readonly message: string;
+  readonly history: readonly ContextTurn[];
+  readonly attachment?: OfficeChatAttachment;
+  readonly consoleLookup?: boolean;
+  readonly signal: AbortSignal;
+}
+
 type ConversationResult =
   | OfficePublicReply
   | {
@@ -83,15 +93,7 @@ export class OfficeConversation {
       : { weather: true, web_search: this.information.webSearchEnabled };
   }
 
-  public async respond(input: {
-    readonly tenant: TenantId;
-    readonly operationId: string;
-    readonly message: string;
-    readonly history: readonly ContextTurn[];
-    readonly attachment?: OfficeChatAttachment;
-    readonly consoleLookup?: boolean;
-    readonly signal: AbortSignal;
-  }): Promise<ConversationResult> {
+  public async respond(input: ConversationTurn): Promise<ConversationResult> {
     if (input.signal.aborted || input.message.trim() === '')
       return { status: 'unavailable' };
     const attachment =
@@ -101,6 +103,30 @@ export class OfficeConversation {
     if (attachment === null) return { status: 'invalid_attachment' };
     const claim = await this.trials.claim(input.tenant, input.operationId);
     if (claim !== 'admitted') return { status: claim };
+    return this.answer(input, attachment);
+  }
+
+  /** Only the Office task worker can call this after acquiring a persisted
+   * lease. Its operation was charged atomically with enqueue. */
+  public async runSavedText(
+    input: Pick<
+      ConversationTurn,
+      'tenant' | 'operationId' | 'message' | 'signal'
+    >,
+  ): Promise<OfficePublicReply | undefined> {
+    if (
+      input.signal.aborted ||
+      (await this.trials.status(input.tenant)).status !== 'active'
+    )
+      return undefined;
+    const reply = await this.answer({ ...input, history: [] });
+    return reply.status === 'answered' ? reply : undefined;
+  }
+
+  private async answer(
+    input: ConversationTurn,
+    attachment?: NonNullable<ReturnType<typeof safeAttachment>>,
+  ): Promise<ConversationResult> {
     this.activeTurns.set(
       input.tenant,
       (this.activeTurns.get(input.tenant) ?? 0) + 1,

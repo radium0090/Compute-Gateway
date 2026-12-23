@@ -72,3 +72,9 @@ export {
   type OfficePublicRequest,
   type ScopedOfficePublicInformation,
 } from './office-public-information.js';
+export {
+  OfficeTasks,
+  type OfficeTaskCipher,
+  type OfficeTaskNotifier,
+} from './office-tasks.js';
+export * from './office-workflow.js';

@@ -14,6 +14,7 @@ import {
   OfficePilot,
   OfficeGroundedAnswers,
   OfficeSemanticService,
+  OfficeTasks,
   OfficeTrialService,
 } from '@rax-digital/application';
 import {
@@ -53,6 +54,8 @@ import {
   PostgresOfficeMaterialRepository,
   PostgresOfficeSemanticIndex,
   PostgresOfficeTrialRepository,
+  PostgresOfficeTaskRepository,
+  PostgresOfficeWorkflowRepository,
   PostgresReadinessProbe,
   createPostgresPool,
   runMigrations,
@@ -71,6 +74,9 @@ import { buildGateway } from './app.js';
 import { ResendCustomerMailer } from './customer-mailer.js';
 import type { ReadinessProbe } from './health.js';
 import { createOfficeInformationWorker } from './office-information-worker.js';
+import { createOfficeTaskCipher } from './office-task-cipher.js';
+import { createOfficeTaskTelegramNotifier } from './office-task-telegram.js';
+import { createOfficeWorkflowRuntime } from './office-workflow-runtime.js';
 import {
   createOfficeBoundedCompletion,
   createOfficeModelWorker,
@@ -532,6 +538,51 @@ export async function runGateway(
                   : undefined,
               )
             : undefined;
+        let officeTasks: OfficeTasks | undefined;
+        if (config.officeBackgroundTasksEnabled) {
+          if (
+            officeConversation === undefined ||
+            trialService === undefined ||
+            trialModel === undefined ||
+            config.officeConversationTenantId === undefined ||
+            config.officeTaskKey === undefined
+          )
+            throw new Error('The Office background task profile is incomplete');
+          const cipher = createOfficeTaskCipher(config.officeTaskKey);
+          const workflow = config.officeWorkflowEnabled
+            ? new PostgresOfficeWorkflowRepository(pool)
+            : undefined;
+          officeTasks = new OfficeTasks(
+            tenantId(config.officeConversationTenantId),
+            new PostgresOfficeTaskRepository(pool),
+            cipher,
+            (input) => officeConversation.runSavedText(input),
+            randomUUID,
+            config.officeTaskTelegramToken === undefined
+              ? undefined
+              : createOfficeTaskTelegramNotifier(
+                  config.consoleOrigin,
+                  config.officeTaskTelegramToken,
+                ),
+            workflow === undefined
+              ? undefined
+              : {
+                  progress: workflow,
+                  engine: createOfficeWorkflowRuntime({
+                    store: workflow,
+                    cipher,
+                    active: async (tenant) =>
+                      (await trialService.status(tenant)).status === 'active',
+                    complete: (tenant, messages, tokens, signal) =>
+                      createOfficeBoundedCompletion(trialModel(tenant))(
+                        messages,
+                        tokens,
+                        signal,
+                      ),
+                  }),
+                },
+          );
+        }
         const officeAnswers =
           config.officeGroundedAnswersEnabled &&
           officeSemantic !== undefined &&
@@ -601,6 +652,7 @@ export async function runGateway(
           ...(officeSemantic === undefined ? {} : { officeSemantic }),
           ...(officeAnswers === undefined ? {} : { officeAnswers }),
           ...(officeConversation === undefined ? {} : { officeConversation }),
+          ...(officeTasks === undefined ? {} : { officeTasks }),
           ...(config.officeConversationTenantId === undefined
             ? {}
             : {

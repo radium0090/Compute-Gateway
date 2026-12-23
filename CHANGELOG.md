@@ -5,6 +5,18 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.8 - 2026-12-23
+
+- Show the current account's Office capabilities in Settings. Unsupported
+  actions are not offered as connectable tools.
+- Add opt-in background text jobs for an enrolled Office, with durable
+  progress, cancellation, deletion, and optional private Telegram status
+  receipts. An optional text-only workflow can split a request into draft
+  and review steps. Ordinary conversation is not retained by default.
+- Include the isolated Runner and private knowledge adapters for separate
+  acceptance; no general-purpose CLI execution or external account
+  integration is enabled by this release.
+
 ## 0.4.7 - 2026-12-21
 
 - Render a scripted, labeled AI Office walkthrough with the original Pixel

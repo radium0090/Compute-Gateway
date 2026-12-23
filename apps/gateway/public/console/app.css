@@ -557,6 +557,39 @@ html[data-product='office'] .logo {
   margin-bottom: 6px;
 }
 
+.office-capabilities {
+  display: grid;
+  margin: 0;
+}
+
+.office-capabilities > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  align-items: baseline;
+  padding-block: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.office-capabilities dt {
+  font-weight: 650;
+}
+
+.office-capabilities dd {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.office-capabilities [data-office-capability] {
+  color: var(--cyan);
+  font-weight: 650;
+}
+
+.office-capabilities dd:last-child {
+  grid-column: 1 / -1;
+}
+
 .office-usage-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
@@ -915,6 +948,48 @@ html[data-product='office'] .logo {
 .office-reply-status {
   color: var(--muted);
   font-size: 0.85rem;
+}
+.office-background summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--muted);
+  padding-block: 6px;
+}
+.office-work-card {
+  max-width: min(100%, 36rem);
+  padding: 12px;
+  margin-block: 4px 8px;
+  border: 1px solid #65578d;
+  border-radius: 14px;
+  background: #191f34;
+}
+.office-work-card > button {
+  margin-top: 10px;
+}
+.office-work-steps {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+.office-work-steps[hidden] {
+  display: none;
+}
+.office-work-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 15px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #101729;
+}
+.office-work-steps li small {
+  color: var(--muted);
+}
+.office-work-steps li.is-working small {
+  color: #dad0ff;
 }
 #office-compose-feedback {
   color: #f6c7ff;

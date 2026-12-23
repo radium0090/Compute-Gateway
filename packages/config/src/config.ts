@@ -73,6 +73,14 @@ export const RuntimeConfigSchema = Type.Object(
     officeTrialEnabled: Type.Boolean(),
     officeConversationEnabled: Type.Boolean(),
     officePublicLookupEnabled: Type.Boolean(),
+    officeBackgroundTasksEnabled: Type.Boolean(),
+    officeWorkflowEnabled: Type.Boolean(),
+    officeTaskKey: Type.Optional(
+      Type.String({ pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }),
+    ),
+    officeTaskTelegramToken: Type.Optional(
+      Type.String({ pattern: '^[0-9]{5,20}:[A-Za-z0-9_-]{20,100}$' }),
+    ),
     officePublicSearchKey: Type.Optional(
       Type.String({ pattern: '^[A-Za-z0-9_-]{16,200}$' }),
     ),
@@ -190,6 +198,10 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
   officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
   officePublicLookupEnabled: 'RCG_OFFICE_PUBLIC_LOOKUP_ENABLED',
+  officeBackgroundTasksEnabled: 'RCG_OFFICE_BACKGROUND_TASKS_ENABLED',
+  officeWorkflowEnabled: 'RCG_OFFICE_WORKFLOW_ENABLED',
+  officeTaskKey: 'RCG_OFFICE_TASK_KEY',
+  officeTaskTelegramToken: 'RCG_OFFICE_TASK_TELEGRAM_TOKEN',
   officePublicSearchKey: 'RCG_OFFICE_PUBLIC_SEARCH_KEY',
   officeConversationTenantId: 'RCG_OFFICE_CONVERSATION_TENANT_ID',
   officeGroupConnector:
@@ -401,6 +413,20 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       source.RCG_OFFICE_PUBLIC_LOOKUP_ENABLED,
       false,
     ),
+    officeBackgroundTasksEnabled: parseBoolean(
+      source.RCG_OFFICE_BACKGROUND_TASKS_ENABLED,
+      false,
+    ),
+    officeWorkflowEnabled: parseBoolean(
+      source.RCG_OFFICE_WORKFLOW_ENABLED,
+      false,
+    ),
+    ...(source.RCG_OFFICE_TASK_KEY === undefined
+      ? {}
+      : { officeTaskKey: source.RCG_OFFICE_TASK_KEY }),
+    ...(source.RCG_OFFICE_TASK_TELEGRAM_TOKEN === undefined
+      ? {}
+      : { officeTaskTelegramToken: source.RCG_OFFICE_TASK_TELEGRAM_TOKEN }),
     ...(source.RCG_OFFICE_PUBLIC_SEARCH_KEY === undefined
       ? {}
       : { officePublicSearchKey: source.RCG_OFFICE_PUBLIC_SEARCH_KEY }),
@@ -661,6 +687,30 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
   ) {
     issues.push('RCG_OFFICE_TRIAL_MODEL requires RCG_OFFICE_TRIAL_ENABLED');
   }
+  if (
+    candidate.officeBackgroundTasksEnabled &&
+    (!candidate.officeConversationEnabled ||
+      candidate.officeTaskKey === undefined ||
+      candidate.officeConversationTenantId === undefined)
+  )
+    issues.push(
+      'RCG_OFFICE_BACKGROUND_TASKS_ENABLED requires an enabled Office conversation, an independent RCG_OFFICE_TASK_KEY, and a single RCG_OFFICE_CONVERSATION_TENANT_ID',
+    );
+  if (
+    candidate.officeBackgroundTasksEnabled &&
+    candidate.officeTaskTelegramToken !== undefined &&
+    !candidate.consoleOrigin?.startsWith('https://')
+  )
+    issues.push('Background Office Telegram requires an HTTPS Console origin');
+  if (
+    candidate.officeWorkflowEnabled &&
+    (!candidate.officeBackgroundTasksEnabled ||
+      !candidate.officeConversationEnabled)
+  )
+    issues.push(
+      'RCG_OFFICE_WORKFLOW_ENABLED requires explicit Office conversation and background task opt-in',
+    );
+
   if (
     candidate.officeConversationEnabled &&
     (!candidate.officeTrialEnabled || candidate.officeTrialModel === undefined)

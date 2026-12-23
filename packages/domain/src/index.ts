@@ -133,3 +133,22 @@ export {
   type OfficeSemanticHit,
   type OfficeSemanticIndex,
 } from './office-semantic.js';
+export type {
+  OfficeTaskAdmission,
+  OfficeTaskFinish,
+  OfficeTaskJob,
+  OfficeTaskKind,
+  OfficeTaskLease,
+  OfficeTaskNotice,
+  OfficeTaskNoticeAttempt,
+  OfficeTaskRecord,
+  OfficeTaskRepository,
+  OfficeTaskStatus,
+} from './office-task.js';
+export * from './office-workflow.js';
+export type {
+  OfficeKnowledgeEvidence,
+  OfficeKnowledgeGrantRepository,
+  OfficeKnowledgeReadScope,
+  OfficeKnowledgeScope,
+} from './office-knowledge-grant.js';
