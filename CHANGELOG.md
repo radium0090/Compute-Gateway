@@ -5,6 +5,8 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.9 - 2026-12-24
+
 - Add private, opt-in Leader chat history with cross-device continuation,
   search and deletion. Existing chat stays ephemeral by default; the
   Telegram history command opens an authenticated Console link.
