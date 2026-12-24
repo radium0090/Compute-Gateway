@@ -228,8 +228,14 @@ if [[ "$verification_phase" == launched ]]; then
   # Migrations must remain compatible with the preceding image so the running
   # Gateway can serve during migration and can be restored without data loss.
   # The migration CLI validates shared production.env but does not get the
-  # gateway-only Office model or Telegram profile. Disable chat only here.
-  compose run --rm --no-deps -T --pull never -e RCG_OFFICE_CONVERSATION_ENABLED=false migrate </dev/null
+  # gateway-only Office model or Telegram profile. Disable these dependent
+  # features only for the one-shot migration, never for the live Gateway.
+  compose run --rm --no-deps -T --pull never \
+    -e RCG_OFFICE_CONVERSATION_ENABLED=false \
+    -e RCG_OFFICE_CHAT_HISTORY_ENABLED=false \
+    -e RCG_OFFICE_BACKGROUND_TASKS_ENABLED=false \
+    -e RCG_OFFICE_WORKFLOW_ENABLED=false \
+    migrate </dev/null
 fi
 
 # A failed read-only check must not restart the previous deployment. Arm
