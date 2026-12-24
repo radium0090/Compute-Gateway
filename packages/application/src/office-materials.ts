@@ -23,6 +23,82 @@ export interface OfficeMaterialCitation {
   readonly excerpt: string;
 }
 
+// ICU segmentation avoids sending the whole chat question as an exact match
+// for Japanese/Chinese, where terms often have no surrounding spaces.
+const segmenter = new Intl.Segmenter('und', { granularity: 'word' });
+const filler = new Set([
+  'about',
+  'does',
+  'from',
+  'please',
+  'tell',
+  'that',
+  'the',
+  'what',
+  'when',
+  'where',
+  'which',
+  'with',
+  'would',
+  'これ',
+  'こと',
+  'について',
+  'ください',
+  'です',
+  'ます',
+  '教える',
+  '教え',
+  '知り',
+  'たい',
+  '教えて',
+  '教えてください',
+  '請問',
+  '请问',
+  '什么',
+  '怎么',
+  '如何',
+  '告诉',
+  '多少',
+  '一下',
+  '請告訴',
+  '请告诉',
+  '是的',
+  'どれ',
+  'くらい',
+]);
+
+function evidenceTerms(phrase: string): readonly string[] {
+  const query = phrase.trim().toLowerCase();
+  if (!query || query.length > 120 || hasOfficeTextControls(query)) return [];
+  const terms = new Set<string>();
+  const compounds = new Set<string>();
+  let previous = '';
+  for (const { isWordLike, segment } of segmenter.segment(query)) {
+    if (!isWordLike || filler.has(segment) || !/\p{L}/u.test(segment)) {
+      previous = '';
+      continue;
+    }
+    const pair = previous + segment;
+    // Some ICU dictionaries split compound terms such as 退货. Keep the
+    // adjacent pair, but don't join across whitespace or punctuation.
+    if (
+      previous &&
+      /^\p{Script=Han}{2}$/u.test(pair) &&
+      /^\p{Script=Han}$/u.test(previous) &&
+      /^\p{Script=Han}$/u.test(segment)
+    )
+      compounds.add(pair);
+    if (segment.length >= 2) terms.add(segment);
+    previous = segment;
+  }
+  const keywords = [
+    ...compounds,
+    ...[...terms].sort((a, b) => b.length - a.length),
+  ];
+  if (keywords.length === 0) return [];
+  return [...new Set([query, ...keywords])].slice(0, 5);
+}
+
 /** Explicit uploads only. Neither the search phrase nor the results are persisted. */
 export class OfficeMaterialsService {
   public constructor(
@@ -110,5 +186,11 @@ export class OfficeMaterialsService {
       const excerpt = value.slice(start, start + 240);
       return [{ id: file.id, title: file.title, line: line + 1, excerpt }];
     });
+  }
+
+  /** Locate evidence for an explicit Leader request without using a model. */
+  public async locate(tenant: TenantId, phrase: string) {
+    const terms = evidenceTerms(phrase);
+    return terms.length === 0 ? [] : this.repository.evidence(tenant, terms);
   }
 }

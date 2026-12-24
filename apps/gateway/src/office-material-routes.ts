@@ -26,6 +26,13 @@ const base = '/console/api/office/materials';
 const config = {
   rateLimit: { max: 60, timeWindow: '1 minute', groupId: 'office-materials' },
 };
+const searchConfig = {
+  rateLimit: {
+    max: 20,
+    timeWindow: '1 minute',
+    groupId: 'office-material-search',
+  },
+};
 const errors = {
   full: [409, 'The Office materials storage limit was reached.'],
   invalid: [400, 'Upload a supported UTF-8 text document.'],
@@ -53,6 +60,10 @@ export function registerOfficeMaterialRoutes(
   hostedTenant?: TenantId,
 ): void {
   app.register((scope, _options, done) => {
+    scope.addHook('onRequest', (_request, reply, next) => {
+      reply.header('cache-control', 'no-store');
+      next();
+    });
     // PostgreSQL errors can contain a failing row. Never log those details
     // from routes that handle workspace content, even on constraint failures.
     scope.setErrorHandler((error, request, reply) => {
@@ -171,13 +182,7 @@ export function registerOfficeMaterialRoutes(
     scope.post<{ Body: OfficeMaterialSearch }>(
       `${base}/search`,
       {
-        config: {
-          rateLimit: {
-            max: 20,
-            timeWindow: '1 minute',
-            groupId: 'office-material-search',
-          },
-        },
+        config: searchConfig,
         bodyLimit: 2048,
         schema: { body: OfficeMaterialSearchSchema },
       },
@@ -186,6 +191,20 @@ export function registerOfficeMaterialRoutes(
         return id === undefined
           ? reply
           : { results: await materials.search(id, request.body.phrase) };
+      },
+    );
+    scope.post<{ Body: OfficeMaterialSearch }>(
+      `${base}/locate`,
+      {
+        config: searchConfig,
+        bodyLimit: 2048,
+        schema: { body: OfficeMaterialSearchSchema },
+      },
+      async (request, reply) => {
+        const id = await tenant(request, reply, true, true);
+        return id === undefined
+          ? reply
+          : { results: await materials.locate(id, request.body.phrase) };
       },
     );
     scope.get<{ Params: { id: string } }>(

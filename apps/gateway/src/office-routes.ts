@@ -116,6 +116,11 @@ export function registerOfficeRoutes(
     readonly semantic?: OfficeSemanticService;
     readonly answers?: OfficeGroundedAnswers;
     readonly conversation?: OfficeConversation;
+    readonly chatHistory?: import('@rax-digital/application').OfficeChatHistory;
+    readonly chatRetention?: Pick<
+      import('@rax-digital/domain').OfficeChatHistoryRepository,
+      'purgeExpired'
+    >;
     readonly tasks?: import('@rax-digital/application').OfficeTasks;
     readonly conversationTenant?: TenantId;
     readonly connector?: OfficeGroupConnector;
@@ -133,6 +138,31 @@ export function registerOfficeRoutes(
   },
 ): void {
   const { pilot, trials, authorize } = dependencies;
+  if (dependencies.chatRetention !== undefined) {
+    const store = dependencies.chatRetention;
+    let timer: NodeJS.Timeout | undefined;
+    let purging: Promise<void> | undefined;
+    const purge = () => {
+      purging ??= store
+        .purgeExpired()
+        .catch(() => {
+          app.log.warn('Office chat expiration cleanup failed');
+        })
+        .finally(() => {
+          purging = undefined;
+        });
+    };
+    app.addHook('onReady', (done) => {
+      purge();
+      timer = setInterval(purge, 60_000);
+      timer.unref();
+      done();
+    });
+    app.addHook('onClose', async () => {
+      clearInterval(timer);
+      await purging;
+    });
+  }
   const conversationAvailable = (tenant: TenantId) =>
     dependencies.conversationTenant === undefined ||
     dependencies.conversationTenant === tenant;
@@ -159,6 +189,9 @@ export function registerOfficeRoutes(
           origin: dependencies.origin,
           workspaces: trials,
           bindings: dependencies.bindings,
+          ...(dependencies.chatHistory === undefined
+            ? {}
+            : { historyTenant: dependencies.chatHistory.tenant }),
         });
   const base = '/console/api/office';
   const config = {
@@ -218,6 +251,7 @@ export function registerOfficeRoutes(
           return null;
         },
         dependencies.connector,
+        dependencies.chatHistory,
       );
     if (dependencies.materials !== undefined)
       registerOfficeMaterialRoutes(
@@ -237,6 +271,9 @@ export function registerOfficeRoutes(
       return {
         ...(await trials.status(actor.tenantId)),
         telegram,
+        ...(dependencies.chatHistory?.tenant === actor.tenantId
+          ? { chat_history_available: true }
+          : {}),
         ...(dependencies.tasks?.tenant === actor.tenantId
           ? {
               background_tasks: {

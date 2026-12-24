@@ -19,6 +19,7 @@ export {
 } from './postgres.js';
 export { PostgresOfficeTrialRepository } from './office-trial-repository.js';
 export { PostgresOfficeTaskRepository } from './office-task-repository.js';
+export { PostgresOfficeChatHistory } from './office-chat-history.js';
 export { PostgresOfficeMaterialRepository } from './office-material-repository.js';
 export { PostgresOfficeSemanticIndex } from './office-semantic-repository.js';
 export { PostgresOfficeWorkflowRepository } from './office-workflow-repository.js';

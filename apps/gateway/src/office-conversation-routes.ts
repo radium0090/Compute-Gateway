@@ -6,9 +6,12 @@ import {
   officeChatAttachmentLimits,
   type CustomerPrincipal,
   type OfficeChatAttachment,
+  type OfficeChatHistory,
   type OfficeConversation,
 } from '@rax-digital/application';
 import type { TenantId } from '@rax-digital/domain';
+
+import { registerOfficeChatHistoryRoutes } from './office-chat-history-routes.js';
 
 export interface OfficeGroupConnector {
   readonly tenantId: TenantId;
@@ -76,6 +79,7 @@ export function registerOfficeConversationRoutes(
     mutation: boolean,
   ) => Promise<CustomerPrincipal | null>,
   connector?: OfficeGroupConnector,
+  archive?: OfficeChatHistory,
 ): void {
   app.register((scope, _opts, done) => {
     scope.addHook('onRequest', (_request, reply, next) => {
@@ -106,6 +110,11 @@ export function registerOfficeConversationRoutes(
         consoleLookup?: boolean;
       },
       thread?: { thread_id: string; reply_to: string },
+      durable?: {
+        actor: CustomerPrincipal;
+        generation: string;
+        archive: OfficeChatHistory;
+      },
     ) {
       if (input.message.trim() === '')
         return reply.code(400).send({ error: { code: 'invalid_request' } });
@@ -113,22 +122,44 @@ export function registerOfficeConversationRoutes(
       const close = () => {
         abort.abort();
       };
-      reply.raw.once('close', close);
+      // Once the user opts into history, finish the bounded model call if
+      // the page closes. This does not enqueue a job or retry on restart.
+      if (!durable) reply.raw.once('close', close);
       try {
         const result = await conversation.respond({
           ...input,
           history: input.history ?? [],
           signal: abort.signal,
         });
-        if (result.status === 'answered')
+        if (result.status === 'answered') {
+          const saved =
+            durable === undefined
+              ? undefined
+              : await durable.archive.save(
+                  durable.actor,
+                  durable.generation,
+                  input.operationId,
+                  input.message,
+                  result,
+                );
+          if (reply.raw.destroyed) {
+            reply.hijack();
+            return;
+          }
           return await reply.send({
             ...thread,
             text: result.text,
             operation_id: input.operationId,
+            ...(saved === undefined ? {} : { saved }),
             ...(result.sources === undefined
               ? {}
               : { sources: result.sources }),
           });
+        }
+        if (reply.raw.destroyed) {
+          reply.hijack();
+          return;
+        }
         const status = {
           duplicate: 409,
           exhausted: 429,
@@ -189,20 +220,48 @@ export function registerOfficeConversationRoutes(
       async (request, reply) => {
         const actor = await authorize(request, reply, true);
         if (actor === null) return reply;
-        return answer(request, reply, {
-          tenant: actor.tenantId,
-          consoleLookup: true,
-          operationId: request.body.operation_id,
-          message: request.body.message,
-          ...(request.body.history === undefined
-            ? {}
-            : { history: request.body.history }),
-          ...(request.body.attachment === undefined
-            ? {}
-            : { attachment: request.body.attachment }),
-        });
+        const storage =
+          archive?.tenant === actor.tenantId ? archive : undefined;
+        const prepared =
+          request.body.attachment === undefined
+            ? await storage?.prepare(actor)
+            : undefined;
+        return answer(
+          request,
+          reply,
+          {
+            tenant: actor.tenantId,
+            consoleLookup: true,
+            operationId: request.body.operation_id,
+            message: request.body.message,
+            ...(prepared !== undefined
+              ? { history: prepared.history }
+              : request.body.history === undefined
+                ? {}
+                : { history: request.body.history }),
+            ...(request.body.attachment === undefined
+              ? {}
+              : { attachment: request.body.attachment }),
+          },
+          undefined,
+          prepared && storage
+            ? { actor, generation: prepared.generation, archive: storage }
+            : undefined,
+        );
       },
     );
+
+    if (archive !== undefined)
+      registerOfficeChatHistoryRoutes(
+        scope,
+        archive,
+        async (request, reply, mutation) => {
+          const actor = await authorize(request, reply, mutation);
+          if (actor === null || actor.tenantId === archive.tenant) return actor;
+          reply.code(404).send({ error: { code: 'unavailable' } });
+          return null;
+        },
+      );
 
     if (connector !== undefined) {
       const keyHash = Buffer.from(connector.keyHash, 'hex');

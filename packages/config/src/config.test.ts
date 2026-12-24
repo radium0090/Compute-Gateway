@@ -272,6 +272,7 @@ describe('loadConfig', () => {
     const hosted = loadConfig(hostedTrial);
     expect(hosted.officeTrialEnabled).toBe(true);
     expect(hosted.officeBackgroundTasksEnabled).toBe(false);
+    expect(hosted.officeChatHistoryEnabled).toBe(false);
     const hostedBackground = {
       ...hostedTrial,
       RCG_OFFICE_CONVERSATION_ENABLED: 'true',
@@ -282,6 +283,20 @@ describe('loadConfig', () => {
     expect(loadConfig(hostedBackground).officeBackgroundTasksEnabled).toBe(
       true,
     );
+    const hostedChat = {
+      ...hostedBackground,
+      RCG_OFFICE_CHAT_HISTORY_ENABLED: 'true',
+      RCG_OFFICE_CHAT_HISTORY_KEY: Buffer.alloc(32, 8).toString('base64url'),
+    };
+    expect(loadConfig(hostedChat).officeChatHistoryEnabled).toBe(true);
+    for (const missing of [
+      { RCG_OFFICE_CHAT_HISTORY_KEY: undefined },
+      { RCG_OFFICE_CHAT_HISTORY_KEY: hostedBackground.RCG_OFFICE_TASK_KEY },
+      { RCG_OFFICE_CONVERSATION_TENANT_ID: undefined },
+    ])
+      expect(() => loadConfig({ ...hostedChat, ...missing })).toThrow(
+        /RCG_OFFICE_CHAT_HISTORY_ENABLED/,
+      );
     for (const missing of [
       { RCG_OFFICE_CONVERSATION_ENABLED: 'false' },
       { RCG_OFFICE_CONVERSATION_TENANT_ID: undefined },

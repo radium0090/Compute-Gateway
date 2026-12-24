@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import {
   officeTrialPlanCode,
   type OfficeMaterial,
+  type OfficeMaterialEvidence,
   type OfficeMaterialLimits,
   type OfficeMaterialRepository,
   type OfficeMaterialSummary,
@@ -56,6 +57,44 @@ export class PostgresOfficeMaterialRepository implements OfficeMaterialRepositor
     return rows.map(material);
   }
 
+  public async evidence(tenant: TenantId, terms: readonly string[]) {
+    if (terms.length === 0) return [];
+    // Scope before matching. Return at most three small, line-anchored
+    // excerpts, never full documents or a title-only match as evidence.
+    const { rows } = await this.pool.query<OfficeMaterialEvidence>(
+      `WITH scoped AS MATERIALIZED (
+        SELECT id, title, project, created_at,
+          replace(replace(content, E'\\r\\n', E'\\n'), E'\\r', E'\\n') AS body
+        FROM office_materials WHERE tenant_id = $1
+      ), folded AS MATERIALIZED (
+        SELECT *, lower(body) AS searchable FROM scoped
+      ), ranked AS (
+        SELECT id, title, project, body, created_at, hit.exact_at, hit.hits,
+          COALESCE(hit.exact_at, hit.first_at) AS match_at
+        FROM folded
+        CROSS JOIN LATERAL (
+          SELECT
+            (array_agg(pos ORDER BY ord) FILTER (WHERE pos > 0))[1] AS first_at,
+            min(NULLIF(pos, 0)) FILTER (WHERE ord = 1) AS exact_at,
+            count(*) FILTER (WHERE pos > 0) AS hits
+          FROM unnest($2::text[]) WITH ORDINALITY AS terms(term, ord)
+          CROSS JOIN LATERAL (SELECT strpos(searchable, term) AS pos) AS found
+        ) AS hit
+        WHERE hit.first_at IS NOT NULL
+        ORDER BY (hit.exact_at IS NOT NULL) DESC, hit.hits DESC, created_at DESC, id DESC
+        LIMIT 3
+      )
+      SELECT id, title, project,
+        1 + char_length(prefix) - char_length(replace(prefix, E'\\n', '')) AS line,
+        reverse(split_part(reverse(right(prefix, 48)), E'\\n', 1)) ||
+        split_part(substring(body FROM match_at FOR 192), E'\\n', 1) AS excerpt
+      FROM ranked
+      CROSS JOIN LATERAL (SELECT left(body, match_at - 1) AS prefix) AS snippet
+      ORDER BY (exact_at IS NOT NULL) DESC, hits DESC, created_at DESC, id DESC`,
+      [tenant, terms],
+    );
+    return rows;
+  }
   public async add(
     tenant: TenantId,
     document: OfficeMaterial,

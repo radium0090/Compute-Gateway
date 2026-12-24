@@ -41,6 +41,21 @@ Chinese samples. Neither is enabled for production.
 See [AI Office product UX acceptance](ai-office-product-ux.md) for the next
 customer experience. It describes release criteria, not current features.
 
+If an active Office trial has the materials library explicitly enabled,
+**資料を調べる** in the Leader composer searches that tenant’s stored documents
+for terms from a question (up to 120 characters). It returns up to three
+original excerpts with file names and line numbers. Opening a source checks
+library access again. It does not send the phrase or documents to a model,
+consume a trial request, or save the lookup as chat history or a task. This
+is keyword lookup, not semantic retrieval or a model-generated summary.
+
+An enrolled Office can expose **会話履歴** separately from the main Leader
+screen. A customer must turn on saving before ordinary text exchanges are
+encrypted and stored. History can be searched or deleted across devices. It
+does not retain attachments or add chat content to the Gateway data plane.
+See [private chat history](adr/0021-private-office-chat-history.md) and the
+[planned binary file formats](office-library-file-formats.md).
+
 ## Runtime configuration
 
 Enable the Console only when all of these values are available:

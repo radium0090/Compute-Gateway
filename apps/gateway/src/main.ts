@@ -10,6 +10,7 @@ import {
   DemoClaimService,
   ListModelsService,
   OfficeConversation,
+  OfficeChatHistory,
   OfficeMaterialsService,
   OfficePilot,
   OfficeGroundedAnswers,
@@ -55,6 +56,7 @@ import {
   PostgresOfficeSemanticIndex,
   PostgresOfficeTrialRepository,
   PostgresOfficeTaskRepository,
+  PostgresOfficeChatHistory,
   PostgresOfficeWorkflowRepository,
   PostgresReadinessProbe,
   createPostgresPool,
@@ -538,6 +540,24 @@ export async function runGateway(
                   : undefined,
               )
             : undefined;
+        const chatHistoryStore =
+          config.officeChatHistoryKey === undefined
+            ? undefined
+            : new PostgresOfficeChatHistory(pool);
+        const officeChatHistory =
+          config.officeChatHistoryEnabled &&
+          chatHistoryStore !== undefined &&
+          config.officeChatHistoryKey !== undefined &&
+          config.officeConversationTenantId !== undefined
+            ? new OfficeChatHistory(
+                chatHistoryStore,
+                createOfficeTaskCipher(
+                  config.officeChatHistoryKey,
+                  'rax-office-chat',
+                ),
+                tenantId(config.officeConversationTenantId),
+              )
+            : undefined;
         let officeTasks: OfficeTasks | undefined;
         if (config.officeBackgroundTasksEnabled) {
           if (
@@ -652,6 +672,10 @@ export async function runGateway(
           ...(officeSemantic === undefined ? {} : { officeSemantic }),
           ...(officeAnswers === undefined ? {} : { officeAnswers }),
           ...(officeConversation === undefined ? {} : { officeConversation }),
+          ...(officeChatHistory === undefined ? {} : { officeChatHistory }),
+          ...(chatHistoryStore === undefined
+            ? {}
+            : { officeChatRetention: chatHistoryStore }),
           ...(officeTasks === undefined ? {} : { officeTasks }),
           ...(config.officeConversationTenantId === undefined
             ? {}

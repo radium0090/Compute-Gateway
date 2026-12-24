@@ -16,7 +16,7 @@ const first = tenantId('fixture-tenant-one');
 const second = tenantId('fixture-tenant-two');
 const secret = 'local-webhook-unit-test-secret-not-a-bot-token';
 
-function fixture() {
+function fixture(historyTenant?: TenantId) {
   let now = 1_800_000_000_000;
   const state = new Map<TenantId, OfficeTrial>();
   const operations = new Map<TenantId, Set<string>>();
@@ -87,6 +87,7 @@ function fixture() {
     origin: 'https://office.example.test',
     workspaces,
     bindings: repository,
+    ...(historyTenant === undefined ? {} : { historyTenant }),
     clock: () => now,
   });
   let nextId = 10;
@@ -121,6 +122,35 @@ function fixture() {
 }
 
 describe('standard Office trial Telegram', () => {
+  it('links to the authenticated history screen without sharing old messages or using quota', async () => {
+    const { workspaces, telegram, update, codeFor } = fixture(first);
+    try {
+      await workspaces.open(first);
+      await workspaces.open(second);
+      await expect(
+        telegram.update(update(42, '/history')),
+      ).resolves.toBeUndefined();
+      await telegram.confirm(first, await codeFor(first, 42));
+      await telegram.confirm(second, await codeFor(second, 57));
+      const reply = await telegram.update(update(42, '/history'));
+      expect(reply?.text).toBe(
+        '<b>RAX AI Office</b>\n\nWeb 版の会話履歴は Console にログインして確認してください。\nhttps://office.example.test/console/office?product=office&amp;view=history',
+      );
+      await expect(workspaces.status(first)).resolves.toMatchObject({
+        remaining: 5,
+      });
+      expect(
+        (await telegram.update(update(57, '/history')))?.text,
+      ).not.toContain('view=history');
+      await telegram.unlink(first);
+      await expect(
+        telegram.update(update(42, '/history')),
+      ).resolves.toBeUndefined();
+    } finally {
+      await workspaces.close();
+    }
+  });
+
   it('uses the confirmed tenant for a draft and rejects replays, suspension and unlinking', async () => {
     const { eligible, workspaces, telegram, update, codeFor } = fixture();
     try {

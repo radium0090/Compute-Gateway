@@ -5,6 +5,12 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+- Add private, opt-in Leader chat history with cross-device continuation,
+  search and deletion. Existing chat stays ephemeral by default; the
+  Telegram history command opens an authenticated Console link.
+- Find cited text-library excerpts directly from the Leader composer,
+  without sending documents to a model or consuming trial requests.
+
 ## 0.4.8 - 2026-12-23
 
 - Show the current account's Office capabilities in Settings. Unsupported

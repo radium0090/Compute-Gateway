@@ -21,7 +21,18 @@ import { showOffice } from '/console/office.js';
 const app = document.querySelector('#app');
 const params = new URLSearchParams(location.search);
 const enabled = params.get('features') !== 'off';
+const knowledge = params.get('features') === 'knowledge';
+const archive = params.get('features') === 'archive';
+let archiveEnabled = false;
+let transcript = [];
+const source = {
+  id: '00000000-0000-4000-8000-000000000001', title: '対応ルール.txt',
+  project: 'サポート', line: 2, excerpt: '退货需在七日内申请。<b>原文</b>',
+};
 let calls = 0;
+let reads = 0;
+let writes = 0;
+let lookups = 0;
 let queued = false;
 let id;
 const base = '/console/api/office';
@@ -29,6 +40,8 @@ const trial = {
   status: 'active', remaining: 9, operationLimit: 9, usedOperations: 0,
   expiresAt: '2028-01-01T00:00:00Z',
   ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true } } : {}),
+  ...(knowledge ? { materials_enabled: true, materials_hosted: true } : {}),
+  ...(archive ? { chat_history_available: true } : {}),
 };
 const view = {
   fixtures: [], runs: [], remaining: 9, conversation_enabled: enabled,
@@ -42,6 +55,47 @@ const runSteps = [
 async function request(path, options) {
   if (path === base + '/trial') return trial;
   if (path === base) return view;
+  const history = base + '/conversation/history';
+  if (archive && path === history) {
+    if (options?.method === 'PUT') {
+      if (!options.mutation) throw new Error('Missing opt-in CSRF');
+      archiveEnabled = JSON.parse(options.body).enabled;
+      if (!archiveEnabled) transcript = [];
+      return null;
+    }
+    return { enabled: archiveEnabled, turns: transcript, more: false, retention: { page: 12 } };
+  }
+  if (archive && path === history + '/search') {
+    if (!options.mutation || options.method !== 'POST') throw new Error('Search phrase must stay out of the URL');
+    return { enabled: archiveEnabled, turns: transcript.filter(t => t.message.includes(JSON.parse(options.body).query)), more: false, retention: { page: 12 } };
+  }
+  if (archive && path.startsWith(history + '/') && options?.method === 'DELETE') {
+    if (!options.mutation) throw new Error('Missing delete CSRF');
+    transcript = transcript.filter(t => history + '/' + t.id !== path);
+    return null;
+  }
+  if (archive && path === base + '/conversation') {
+    const input = JSON.parse(options.body);
+    transcript = [{ id: input.operation_id, message: input.message, answer: '保存される回答 <b>本文</b>', created_at: '2026-12-21T00:00:00.000Z' }];
+    return { saved: true, text: transcript[0].answer };
+  }
+  if (knowledge && path === base + '/materials/locate') {
+    const payload = JSON.parse(options.body);
+    if (options.method !== 'POST' || !options.mutation || Object.keys(payload).length !== 1)
+      throw new Error('Lookup must send only a same-origin phrase');
+    ++lookups;
+    return { results: payload.phrase === '怎么申请退货？' ? [source] : [] };
+  }
+  if (knowledge && path === base + '/materials') return {
+    files: [], usedBytes: 0,
+    limits: { maxBytes: 10485760, maxFileBytes: 2097152, maxFiles: 25 },
+    extensions: ['.txt'],
+  };
+  if (knowledge && path === base + '/materials/' + source.id) {
+    ++reads;
+    return { ...source, content: '概要\x5cn' + source.excerpt, bytes: 64 };
+  }
+  if (options?.method === 'POST') ++writes;
   if (path === base + '/tasks' && options?.method === 'POST') {
     const body = JSON.parse(options.body);
     if (!body.allow_store || body.message !== 'Write a draft for the customer') throw new Error('Bad admission');
@@ -69,10 +123,63 @@ try {
   assert(capability('background') === (enabled ? '利用可能' : '未提供'), 'incorrect background access');
   assert(capability('team') === (enabled ? '利用可能' : '未提供'), 'incorrect team access');
   assert(capability('notification') === (enabled ? 'Telegram の連携が必要' : '未提供'), 'unlinked bot cannot send notices');
-  assert(capability('materials') === '未提供', 'materials flag must be granted separately');
+  assert(capability('materials') === (knowledge ? '利用可能' : '未提供'), 'materials flag must be granted separately');
   document.querySelector('[data-office-view="room"]').click();
   assert(document.querySelector('#office-background').hidden !== enabled, 'background control disagrees with entitlement');
-  if (enabled) {
+  const locate = document.querySelector('#office-locate');
+  assert(locate.hidden !== knowledge, 'composer must respect materials entitlement');
+  if (archive) {
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 180));
+    const link = document.querySelector('[data-office-view="history"]');
+    assert(!link.hidden, 'archive not navigable');
+    link.click();
+    await wait();
+    const btn = document.querySelector('#office-history-toggle');
+    assert(!archiveEnabled && btn.textContent.includes('有効'), 'history must opt in');
+    btn.click();
+    await wait();
+    assert(archiveEnabled, 'history opt-in did not apply');
+    document.querySelector('[data-office-view="room"]').click();
+    text.value = '日本語の案内';
+    text.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    composer.requestSubmit();
+    await wait();
+    assert(transcript.length === 1, 'normal chat not saved');
+    await showOffice(app, request);
+    assert(document.querySelector('#office-chat-log').textContent.includes('保存される回答'), 'reopening Office did not restore the transcript');
+    assert(!document.querySelector('#office-chat-log b'), 'archived reply must not become HTML');
+    document.querySelector('[data-office-view="history"]').click();
+    await wait();
+    const search = document.querySelector('[data-office-page="history"] form');
+    search.elements.namedItem('query').value = '案内';
+    search.requestSubmit();
+    await wait();
+    assert(document.querySelector('.office-transcript li')?.textContent.includes('日本語の案内'), 'search result missing');
+    window.confirm = () => true;
+    document.querySelector('.office-transcript li button').click();
+    await wait();
+    assert(!document.querySelector('.office-transcript li') && !document.querySelector('#office-chat-log').textContent.includes('保存される回答'), 'deleting the entry left its content in view');
+  } else if (knowledge) {
+    const delay = () => new Promise((resolve) => setTimeout(resolve, 350));
+    const search = async (value) => {
+      text.value = value;
+      text.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      locate.click();
+      await delay();
+    };
+    assert(locate.disabled, 'an empty composer must not search');
+    await search('怎么申请退货？');
+    const citation = document.querySelector('.office-library-evidence');
+    assert(citation?.textContent.includes('対応ルール.txt · 2 行目'), 'citation did not identify the line');
+    assert(citation?.textContent.includes(source.excerpt) && !citation.querySelector('b'), 'excerpt must stay plain text');
+    assert(document.documentElement.scrollWidth <= innerWidth + 1, 'citation overflows mobile');
+    await search('社外規約の記録');
+    assert(document.querySelector('#office-chat-log').textContent.includes('一致する資料は見つかりませんでした'), 'missing explicit empty state');
+    citation.querySelector('button').click();
+    await delay();
+    assert(reads === 1 && lookups === 2 && writes === 0, 'source must be fetched fresh without sending the chat');
+    assert(document.querySelector('#materials-open mark')?.textContent.includes(source.excerpt), 'source line not highlighted');
+  } else if (enabled) {
     document.querySelector('#office-background').open = true;
     document.querySelector('#office-save-task').click();
     text.value = 'Write a draft for the customer';
@@ -101,6 +208,8 @@ const served = new Map([
   ...[
     'office.js',
     'office-files.js',
+    'office-materials.js',
+    'office-chat-history.js',
     'office-pixel.js',
     'pixel-agents/engine.js',
   ].map((name) => ['/console/' + name, [name, 'text/javascript']]),
@@ -115,8 +224,10 @@ const server = createServer((request, response) => {
     const path = url.pathname;
     if (path === '/') {
       const desktop = url.searchParams.get('width') === '1440';
-      const features =
-        url.searchParams.get('features') === 'off' ? 'off' : 'on';
+      const requested = url.searchParams.get('features');
+      const features = ['off', 'knowledge', 'archive'].includes(requested)
+        ? requested
+        : 'on';
       const [width, height] = desktop ? [1440, 940] : [390, 844];
       const runner = `<!doctype html><html><script>
         addEventListener('message', (event) => {
@@ -156,6 +267,8 @@ try {
     ['1440,940', 'on'],
     ['390,844', 'on'],
     ['390,844', 'off'],
+    ['390,844', 'knowledge'],
+    ['390,844', 'archive'],
   ]) {
     const { stdout } = await run(
       chrome,

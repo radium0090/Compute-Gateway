@@ -250,7 +250,6 @@ describeIntegration('standard Office trial with PostgreSQL', () => {
           ({ line, excerpt }) => line === 2 && excerpt === '納期を確認します。',
         ),
       ).toBe(true);
-      // The Leader's materials mode reuses this endpoint, not the run/claim path.
       expect((await snapshot(first.headers)).json()).toMatchObject({
         runs: [],
         remaining: 5,
@@ -287,9 +286,66 @@ describeIntegration('standard Office trial with PostgreSQL', () => {
           })
         ).statusCode,
       ).toBe(204);
-      expect((await upload(first.headers, 26, '新しい資料')).statusCode).toBe(
-        201,
-      );
+      const quote = '退货需在收到货品后七日内申请。';
+      const reference = await upload(first.headers, 26, `概要\r\n\r\n${quote}`);
+      expect(reference.statusCode).toBe(201);
+      const referenceId = reference.json<{ id: string }>().id;
+      const other = await post(library, second.headers, {
+        title: '退货.txt',
+        content: '別のお客様の資料。',
+      });
+      expect(other.statusCode).toBe(201);
+      const locate = (headers: Record<string, string>, phrase: string) =>
+        post(`${library}/locate`, headers, { phrase });
+      const zh = await locate(first.headers, '外地客户怎么申请退货？');
+      expect(zh.statusCode).toBe(200);
+      expect(zh.json()).toEqual({
+        results: [
+          {
+            id: referenceId,
+            title: 'サンプル26.txt',
+            project: '',
+            line: 3,
+            excerpt: quote,
+          },
+        ],
+      });
+      const ja = await locate(first.headers, '納期はどれくらいですか？');
+      expect(ja.statusCode).toBe(200);
+      const excerpts = ja.json<{
+        results: { line: number; excerpt: string }[];
+      }>().results;
+      expect(excerpts).toHaveLength(3);
+      for (const passage of excerpts)
+        expect(passage).toMatchObject({
+          line: 2,
+          excerpt: '納期を確認します。',
+        });
+      expect(
+        (await locate(second.headers, '外地客户怎么申请退货？')).json(),
+      ).toEqual({ results: [] });
+      expect((await snapshot(first.headers)).json()).toMatchObject({
+        runs: [],
+        remaining: 5,
+      });
+      const otherId = other.json<{ id: string }>().id;
+      for (const [id, headers] of [
+        [otherId, second.headers],
+        [referenceId, first.headers],
+      ] as const) {
+        expect(
+          (
+            await app.inject({
+              method: 'DELETE',
+              url: `${library}/${id}`,
+              headers,
+            })
+          ).statusCode,
+        ).toBe(204);
+      }
+      expect(
+        (await locate(first.headers, '外地客户怎么申请退货？')).json(),
+      ).toEqual({ results: [] });
       const large = 'x'.repeat(2 * 1024 * 1024);
       const bytes = await Promise.all(
         Array.from({ length: 6 }, (_, n) => upload(second.headers, n, large)),
