@@ -40,6 +40,7 @@ import {
 } from '@rax-digital/application';
 
 import { registerOfficeRoutes } from './office-routes.js';
+import { registerPricing } from './pricing-routes.js';
 import type { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
 const sessionCookieName = '__Host-rcg_customer_session';
@@ -330,6 +331,11 @@ export async function registerCustomerRoutes(
     }
   });
 
+  await registerPricing(
+    app,
+    Boolean(dependencies.officeTrial && dependencies.registrationEnabled),
+    Boolean(dependencies.officeTrial),
+  );
   app.get('/', async (_request, reply) =>
     reply.type('text/html; charset=utf-8').send(siteHtml),
   );

@@ -30,10 +30,16 @@ accepted Architecture Decision Record (ADR) supersedes them.
 > demo and paid subscriptions are not open.
 
 The hosted Office trial covers predefined Japanese and Chinese inquiry
-scenarios. The next Office patch introduces the original Pixel Agents workroom;
+scenarios. The Office includes a Pixel Agents workroom;
 free-form conversation and text attachments can be enrolled for a designated
 trial tenant. See the [customer Console](docs/customer-console.md) for what is
 available and what still requires activation.
+
+The [AI Office pricing preview](https://gateway.rax-digital.com/site/pricing?lang=en&currency=USD)
+compares proposed plans and estimates recurring add-ons in JPY or USD.
+It does not take payments or change trial entitlements. The server-side
+[preview catalog](packages/application/src/office-pricing.ts) is not a source
+of authorization. Metered tools and top-ups are excluded from estimates.
 
 ## MVP capabilities
 

@@ -561,7 +561,7 @@
   }
 }
 
-@media (max-width: 390px) {
+@media (max-width: 510px) {
   .office-nav-links:has(.office-login) .office-nav-contact {
     display: none;
   }

@@ -1,4 +1,11 @@
 export {
+  officePlans,
+  officeExtras,
+  proposedFeatures,
+  includesPlannedFeature,
+  previewOfficePlan,
+} from './office-pricing.js';
+export {
   CreateChatCompletionService,
   type ChatCompletionFailure,
   type ChatCompletionResilienceOptions,

@@ -355,11 +355,46 @@ describe('customer and product routes', () => {
     await app.close();
   });
 
+  it('renders a read-only localized price estimate without customer data', async () => {
+    const app = await gateway();
+    try {
+      const price = await app.inject(
+        '/site/pricing?lang=en&currency=USD&plan=Team&agent=2',
+      );
+      expect(price.statusCode).toBe(200);
+      expect(price.headers['content-security-policy']).toContain(
+        "default-src 'none'",
+      );
+      expect(price.body).toContain('Coming Soon');
+      expect(price.body).toContain('$117</output>');
+      expect(price.body).toContain('/ai-office#contact');
+      expect(price.body).not.toContain('/console/register');
+      expect(price.body).not.toContain('stripe.com');
+      const zh = await app.inject('/site/pricing?lang=zh&plan=Scale&noAds=1');
+      expect(zh.body).toContain('不适用或无效的加购已重置');
+      expect(zh.body).toContain('¥89,800</output>');
+      const invalid = await app.inject(
+        '/site/pricing?plan=%22%3E%3Csvg%3E&agent=999&lang=constructor',
+      );
+      expect(invalid.body).not.toContain('<svg>');
+      expect(invalid.body).toContain('料金プラン');
+      expect(invalid.body).toContain('¥14,800</output>');
+      for (const ext of ['css', 'js'])
+        expect((await app.inject('/site/pricing.' + ext)).statusCode).toBe(200);
+      expect(
+        (await app.inject({ method: 'POST', url: '/site/pricing' })).statusCode,
+      ).toBeGreaterThanOrEqual(400);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('serves the product site with a restrictive policy', async () => {
     const app = await gateway();
     const response = await app.inject({ method: 'GET', url: '/' });
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('One API for your agents.');
+    expect(response.body).toContain('/site/pricing?lang=en');
     expect(response.body).toContain('href="/ai-office"');
     expect(response.body).not.toContain('href="/console/register"');
     expect(response.body).toContain('No live model calls or API key required.');
@@ -490,6 +525,15 @@ describe('customer and product routes', () => {
       const app = await gateway(service(), registrationEnabled, workspaces);
       try {
         const landing = await app.inject('/ai-office');
+        expect(landing.body).toContain('href="/site/pricing"');
+        const pricing = await app.inject('/site/pricing');
+        expect(pricing.body.includes('/console/register?product=office')).toBe(
+          registrationEnabled,
+        );
+        expect(pricing.body).toContain('/console/login?product=office');
+        expect(pricing.body).toContain(
+          registrationEnabled ? '7日間、合計5回' : '/ai-office#office-preview',
+        );
         expect(landing.statusCode).toBe(200);
         expect(landing.body).toContain('href="#office-preview"');
         expect(landing.body).toContain('href="#contact"');
