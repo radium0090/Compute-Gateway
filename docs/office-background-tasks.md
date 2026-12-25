@@ -6,8 +6,10 @@ task and quota charge are committed, not after the answer is computed.
 The user can close the browser, later open **作業履歴**, and check progress,
 download the result, cancel active work, or delete the task. Input is cleared
 at termination; stored results are available for up to seven days. Ordinary
-chat remains ephemeral. Earlier conversation turns, attachments, live tools,
-and externally visible actions are not part of this background profile.
+chat is ephemeral unless the Console customer opts into
+[separate history storage](adr/0021-private-office-chat-history.md). Earlier
+conversation turns, attachments, live tools, and externally visible actions
+are not part of this background profile.
 
 ## Enable and verify
 

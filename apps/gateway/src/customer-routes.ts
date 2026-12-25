@@ -133,6 +133,11 @@ export interface CustomerRouteDependencies {
   readonly office?: OfficePilot;
   readonly officeTrial?: OfficeTrialWorkspaces;
   readonly officeConversation?: import('@rax-digital/application').OfficeConversation;
+  readonly officeChatHistory?: import('@rax-digital/application').OfficeChatHistory;
+  readonly officeChatRetention?: Pick<
+    import('@rax-digital/domain').OfficeChatHistoryRepository,
+    'purgeExpired'
+  >;
   readonly officeTasks?: import('@rax-digital/application').OfficeTasks;
   readonly officeConversationTenant?: TenantId;
   readonly officeGroupConnector?: import('./office-conversation-routes.js').OfficeGroupConnector;
@@ -437,6 +442,15 @@ export async function registerCustomerRoutes(
     app.get('/console/office-files.js', async (_request, reply) =>
       reply.type('text/javascript; charset=utf-8').send(officeFilesJs),
     );
+    if (dependencies.officeChatHistory !== undefined) {
+      const js = await readFile(
+        new URL('../public/console/office-chat-history.js', import.meta.url),
+        'utf8',
+      );
+      app.get('/console/office-chat-history.js', async (_request, reply) =>
+        reply.type('text/javascript; charset=utf-8').send(js),
+      );
+    }
     registerPixelAssets('/console');
     if (dependencies.officeMaterials !== undefined) {
       const materialsJs = await readFile(
@@ -467,6 +481,12 @@ export async function registerCustomerRoutes(
       ...(dependencies.officeConversation === undefined
         ? {}
         : { conversation: dependencies.officeConversation }),
+      ...(dependencies.officeChatHistory === undefined
+        ? {}
+        : { chatHistory: dependencies.officeChatHistory }),
+      ...(dependencies.officeChatRetention === undefined
+        ? {}
+        : { chatRetention: dependencies.officeChatRetention }),
       ...(dependencies.officeTasks === undefined
         ? {}
         : { tasks: dependencies.officeTasks }),

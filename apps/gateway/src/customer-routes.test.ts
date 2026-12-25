@@ -566,12 +566,14 @@ describe('customer and product routes', () => {
     const file = '00000000-0000-4000-8000-000000000123';
     const add = vi.fn(() => Promise.resolve('saved' as const));
     const list = vi.fn(() => Promise.resolve([]));
+    const evidence = vi.fn(() => Promise.resolve([]));
     const materials = new OfficeMaterialsService(
       {
         list,
         add,
         find: () => Promise.resolve(null),
         match: () => Promise.resolve([]),
+        evidence,
         remove: () => Promise.resolve(false),
       },
       () => file,
@@ -639,6 +641,17 @@ describe('customer and product routes', () => {
       expect(
         (
           await denied.inject({
+            url: `${url}/locate`,
+            method: 'POST',
+            headers,
+            payload: { phrase: '納期' },
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(evidence).not.toHaveBeenCalled();
+      expect(
+        (
+          await denied.inject({
             url,
             method: 'POST',
             headers,
@@ -681,11 +694,23 @@ describe('customer and product routes', () => {
     const { content, ...publicFields } = source;
     const add = vi.fn(() => Promise.resolve('saved' as const));
     const match = vi.fn(() => Promise.resolve([source]));
+    const evidence = vi.fn(() =>
+      Promise.resolve([
+        {
+          id,
+          title: source.title,
+          project: '',
+          line: 2,
+          excerpt: '納期を確認します。',
+        },
+      ]),
+    );
     const materials = new OfficeMaterialsService(
       {
         list: () => Promise.resolve([publicFields]),
         find: () => Promise.resolve(source),
         match,
+        evidence,
         add,
         remove: () => Promise.reject(new Error(content)),
       },
@@ -822,6 +847,44 @@ describe('customer and product routes', () => {
       expect(found.json()).toMatchObject({
         results: [{ id, line: 2, excerpt: '納期を確認します。' }],
       });
+      const locate = (
+        headers: Record<string, string>,
+        phrase = '納期はいつですか？',
+      ) =>
+        app.inject({
+          method: 'POST',
+          url: `${url}/locate`,
+          headers,
+          payload: { phrase },
+        });
+      expect((await locate({ origin, cookie })).statusCode).toBe(401);
+      expect(
+        (await locate({ ...auth, origin: 'https://outside.example.test' }))
+          .statusCode,
+      ).toBe(403);
+      expect((await locate(auth, '日'.repeat(121))).statusCode).toBe(400);
+      expect(evidence).not.toHaveBeenCalled();
+      const localEvidence = await locate(auth);
+      expect(localEvidence.statusCode).toBe(200);
+      expect(localEvidence.headers['cache-control']).toBe('no-store');
+      expect(localEvidence.json()).toEqual({
+        results: [
+          {
+            id,
+            title: source.title,
+            project: '',
+            line: 2,
+            excerpt: '納期を確認します。',
+          },
+        ],
+      });
+      expect(evidence).toHaveBeenCalledWith(
+        actor.tenantId,
+        expect.arrayContaining(['納期']),
+      );
+      expect(embed).not.toHaveBeenCalled();
+      expect(claim).not.toHaveBeenCalled();
+      expect(generate).not.toHaveBeenCalled();
       expect(
         (await app.inject({ url: `${url}/${id}`, headers: { cookie } })).json(),
       ).toMatchObject({ content });
@@ -954,6 +1017,8 @@ describe('customer and product routes', () => {
         return Promise.reject(new OfficeEmbeddingUnavailable('connection'));
       });
       expect((await semanticAsk()).statusCode).toBe(403);
+      expect((await locate(auth)).statusCode).toBe(403);
+      expect(evidence).toHaveBeenCalledOnce();
       expect(match).not.toHaveBeenCalled();
     } finally {
       await app.close();

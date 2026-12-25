@@ -9,14 +9,15 @@ const headerSize = 1 + nonceSize + tagSize;
 
 /** Use an independent operator-held 256-bit key. Changing it without
  * migrating rows intentionally prevents existing tasks from being read. */
-export function createOfficeTaskCipher(encodedKey: string): OfficeTaskCipher {
+export function createOfficeTaskCipher(
+  encodedKey: string,
+  namespace: 'rax-office-task' | 'rax-office-chat' = 'rax-office-task',
+): OfficeTaskCipher {
   const key = Buffer.from(encodedKey, 'base64url');
   if (key.length !== 32 || key.toString('base64url') !== encodedKey)
     throw new Error('Invalid Office task encryption key');
   const aad = (tenant: string, id: string, purpose: string) =>
-    Buffer.from(
-      JSON.stringify(['rax-office-task', version, tenant, id, purpose]),
-    );
+    Buffer.from(JSON.stringify([namespace, version, tenant, id, purpose]));
   return {
     seal(tenant, id, purpose, text) {
       const nonce = randomBytes(nonceSize);

@@ -47,6 +47,7 @@ export class OfficeTrialTelegram {
       readonly origin: string;
       readonly workspaces: OfficeTrialWorkspaces;
       readonly bindings: OfficeTrialBindingRepository;
+      readonly historyTenant?: TenantId;
       readonly clock?: () => number;
     },
   ) {
@@ -141,6 +142,24 @@ export class OfficeTrialTelegram {
       return;
     if (this.seen.has(update.id) || this.seen.size >= 512) return;
     this.seen.set(update.id, update.sentAt + updateLifetime);
+    if (
+      update.text.trim() === '/history' &&
+      this.options.historyTenant === tenant
+    ) {
+      if ((await this.options.bindings.tenantForChat(update.chat)) !== tenant)
+        return;
+      const url = new URL(
+        '/console/office?product=office&view=history',
+        this.options.origin,
+      );
+      // The binding proves the trial tenant, not the signed-in Console user.
+      // Never include transcript text, a bearer credential, or a user ID.
+      return officeTelegramResponse(
+        this.options.origin,
+        update.chat,
+        `Web 版の会話履歴は Console にログインして確認してください。\n${url.href}`,
+      );
+    }
     const workspace = await this.options.workspaces.workspace(tenant);
     if (
       workspace === undefined ||

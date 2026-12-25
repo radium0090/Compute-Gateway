@@ -17,7 +17,7 @@ const states = {
 };
 const working = (run) =>
   run?.status === 'drafting' || run?.status === 'reviewing';
-const views = ['room', 'tasks', 'library', 'settings', 'usage'];
+const views = ['room', 'history', 'tasks', 'library', 'settings', 'usage'];
 
 function currentView() {
   const view = new URLSearchParams(location.search).get('view');
@@ -45,6 +45,7 @@ export async function showOffice(app, request, options = {}) {
       <p id="office-feedback" role="status"></p>
       <nav class="office-workspace-nav" id="office-navigation" aria-label="オフィス内の移動" hidden>
         <a data-office-view="room" href="/console/office">オフィス</a>
+        <a data-office-view="history" href="/console/office?view=history" hidden>会話履歴</a>
         <a data-office-view="tasks" href="/console/office?view=tasks" hidden>作業履歴</a>
         <a data-office-view="library" href="/console/office?view=library" hidden>資料庫</a>
         <a data-office-view="settings" href="/console/office?view=settings">設定</a>
@@ -92,6 +93,7 @@ export async function showOffice(app, request, options = {}) {
               <textarea name="message" aria-label="リーダーへのメッセージ" aria-describedby="office-composer-note" placeholder="リーダーにメッセージを送る…" rows="2" maxlength="2000" required></textarea>
               <div class="office-composer-actions">
                 <button class="button secondary" id="office-attach" type="button" aria-describedby="office-attachment-info" hidden>＋ 添付</button>
+                <button class="button secondary" id="office-locate" type="button" aria-describedby="office-locate-note" hidden>資料を調べる</button>
                 <button class="button" type="submit">送る ↑</button>
               </div>
               <div id="office-attachment" class="office-attachment" hidden>
@@ -108,6 +110,7 @@ export async function showOffice(app, request, options = {}) {
                 <label class="check"><input type="checkbox" id="office-save-task">ページを閉じても続ける（作業と結果を7日間保存）</label>
                 <label class="check" id="office-notify-option" hidden><input type="checkbox" id="office-notify-task">完了・失敗を Telegram に通知する</label>
               </details>
+              <p class="office-assist" id="office-locate-note" hidden>「資料を調べる」は資料庫だけを検索します。AI モデルに送られず、利用枠も使いません。</p>
               <p class="office-assist" id="office-composer-note"></p>
               <p id="office-compose-feedback" class="office-assist" role="status"></p>
             </form>
@@ -135,6 +138,26 @@ export async function showOffice(app, request, options = {}) {
           </div>
         </div>
       </div>
+      <section class="office-subpage" data-office-page="history" hidden aria-labelledby="office-history-title">
+        <h2 id="office-history-title" tabindex="-1">会話履歴</h2>
+        <section class="panel office-panel">
+          <p>通常のテキスト会話を暗号化して保存し、別の端末からも続けられます。直近200件・最長30日。添付付きの会話、資料検索、作業依頼は対象外です。保存は初期状態ではオフです。</p>
+          <div class="office-controls">
+            <button type="button" class="button secondary" id="office-history-toggle" disabled>読み込み中…</button>
+            <button type="button" class="button secondary" id="office-history-clear" hidden>履歴をすべて削除</button>
+          </div>
+          <form class="form" hidden>
+            <label>会話を検索<input name="query" maxlength="120" autocomplete="off"></label>
+            <button type="submit" class="button secondary">検索</button>
+          </form>
+          <p role="status"></p>
+          <ol class="office-transcript"></ol>
+          <div class="office-controls">
+            <button type="button" class="button secondary" id="office-history-prev" hidden>前のページ</button>
+            <button type="button" class="button secondary" id="office-history-next" hidden>次のページ</button>
+          </div>
+        </section>
+      </section>
       <section class="office-subpage" data-office-page="tasks" hidden aria-labelledby="office-tasks-title">
         <h2 id="office-tasks-title" tabindex="-1">バックグラウンドの作業</h2>
         <p class="office-assist">この画面を閉じても処理は続きます。結果は7日以内に確認・保存してください。</p>
@@ -154,11 +177,11 @@ export async function showOffice(app, request, options = {}) {
         <section class="panel office-panel" aria-labelledby="office-capabilities-title">
           <h2 id="office-capabilities-title">リーダーができること</h2>
           <dl class="office-capabilities">
-            <div><dt>会話と下書き</dt><dd data-office-capability="conversation"></dd><dd>質問、文章の作成・修正。通常の会話は保存しません。</dd></div>
+            <div><dt>会話と下書き</dt><dd data-office-capability="conversation"></dd><dd>質問、文章の作成・修正。利用可能な場合は「会話履歴」で保存を管理できます。</dd></div>
             <div><dt>バックグラウンドの作業</dt><dd data-office-capability="background"></dd><dd>依頼ごとに保存を選ぶと、ページを閉じても続きます。</dd></div>
             <div><dt>担当者への分担</dt><dd data-office-capability="team"></dd><dd>保存した文章作成の依頼は、必要に応じて下書きとレビューに分けます。</dd></div>
             <div><dt>公開情報の参照</dt><dd data-office-capability="lookup"></dd><dd>通常の会話で使える公開情報です。メールや個人アカウントにはアクセスしません。</dd></div>
-            <div><dt>資料庫</dt><dd data-office-capability="materials"></dd><dd>別の資料庫ページで管理します。通常の会話に自動で資料を渡しません。</dd></div>
+            <div><dt>資料庫</dt><dd data-office-capability="materials"></dd><dd>利用可能な場合は、会話欄の「資料を調べる」で出典を探せます。通常の会話に自動で資料を渡しません。</dd></div>
             <div><dt>作業の Telegram 通知</dt><dd data-office-capability="notification"></dd><dd>保存した依頼で選択できます。通知に依頼や結果の本文は含めません。</dd></div>
           </dl>
         </section>
@@ -210,6 +233,8 @@ export async function showOffice(app, request, options = {}) {
   const chat = root.querySelector('#office-chat');
   const message = chat.elements.namedItem('message');
   const chatSubmit = chat.querySelector('button[type="submit"]');
+  const locate = root.querySelector('#office-locate');
+  const locateNote = root.querySelector('#office-locate-note');
   const attachmentBox = chat.querySelector('#office-attachment');
   const attachmentInput = chat.querySelector('#office-attachment-file');
   const attachmentPick = chat.querySelector('#office-attach');
@@ -283,14 +308,19 @@ export async function showOffice(app, request, options = {}) {
   let trialUsage;
   let pixelScene;
   let pixelRequested = false;
-  let libraryReady = false;
+  let libraryView;
+  let libraryLookupEnabled = false;
   const conversationHistory = [];
+  let historyAvailable = false;
+  let historyEnabled = false;
+  let historyView;
   let conversationEnabled = false;
   let conversationInformation;
   let attachmentLimits;
   let attached;
   let readingAttachment = false;
   let conversationActive = false;
+  let locating = false;
   let pendingConversation;
   const state = root.querySelector('#office-state');
   const roomState = root.querySelector('#office-room-state');
@@ -315,7 +345,7 @@ export async function showOffice(app, request, options = {}) {
     pixelScene?.update({
       solo: !run,
       runState: run?.status,
-      responding: chatBusy || conversationActive,
+      responding: chatBusy || locating || conversationActive,
       steps: trackedWork?.steps,
     });
   }
@@ -341,6 +371,7 @@ export async function showOffice(app, request, options = {}) {
   function syncNavigation(focus = false) {
     const available = {
       room: workspaceReady,
+      history: historyAvailable,
       settings: workspaceReady,
       tasks: Boolean(taskCapabilities),
       usage: workspaceReady || Boolean(trialUsage),
@@ -364,6 +395,7 @@ export async function showOffice(app, request, options = {}) {
         page.querySelector('[tabindex="-1"]')?.focus({ preventScroll: true });
     }
     if (visible === 'room') loadPixelScene();
+    if (visible === 'history' && focus) void refreshChatHistory();
     if (visible === 'tasks' && focus) void loadSavedTasks();
   }
 
@@ -401,19 +433,38 @@ export async function showOffice(app, request, options = {}) {
       telegramState !== 'linked';
     notifyTask.disabled = mutating || notifyOption.hidden;
     const isSaved = !background.hidden && saveTask.checked;
+    const query = message.value.trim();
+    locate.hidden = !libraryLookupEnabled;
+    locateNote.hidden = locate.hidden;
+    locate.disabled =
+      mutating ||
+      readingAttachment ||
+      Boolean(attached) ||
+      isSaved ||
+      !query ||
+      query.length > 120;
+    locateNote.textContent =
+      query.length > 120
+        ? '資料を調べる質問は120文字までです。キーワードを短くしてください。'
+        : '「資料を調べる」は資料庫だけを検索します。AI モデルに送られず、利用枠も使いません。';
     composerNote.textContent = isSaved
       ? (taskCapabilities?.workflow_enabled
           ? 'リーダーが必要に応じて担当を分けます。この依頼だけを暗号化して保存します。'
           : 'この依頼だけを暗号化して保存します。') +
         ' 添付・過去の会話・外部操作は対象外です。利用枠を1回使います。'
       : conversationEnabled
-        ? '送信すると利用枠を1回使います。会話は保存されず、メールも送信されません。'
+        ? historyEnabled && !attached
+          ? '送信すると利用枠を1回使います。このやり取りは会話履歴に保存されます。'
+          : '送信すると利用枠を1回使います。このやり取りは保存されず、メールも送信されません。'
         : 'サンプル試用 · 外部への送信はありません。';
     chatSubmit.disabled =
       mutating || readingAttachment || !message.value.trim();
     chatSubmit.textContent = chatBusy ? '回答待ち…' : '送る ↑';
     chatEmpty.hidden = log.childElementCount > 0 || Boolean(run);
-    replyStatus.hidden = !chatBusy;
+    replyStatus.hidden = !chatBusy && !locating;
+    replyStatus.textContent = locating
+      ? '資料庫を検索中…'
+      : 'リーダーが回答を作成中…';
     attachmentPick.hidden = !conversationEnabled || !attachmentLimits;
     attachmentBox.hidden =
       attachmentPick.hidden ||
@@ -560,8 +611,9 @@ export async function showOffice(app, request, options = {}) {
     progress.dataset.state = run?.status ?? 'idle';
     root.querySelector('#office-pinned').hidden = pinnedId === null;
     const nextState = states[run?.status] ?? '依頼を待っています';
-    const roomLabel =
-      chatBusy || conversationActive
+    const roomLabel = locating
+      ? '資料庫を検索中'
+      : chatBusy || conversationActive
         ? 'リーダーが回答を作成中'
         : trackedWork?.status === 'running'
           ? 'チームが作業中'
@@ -577,7 +629,7 @@ export async function showOffice(app, request, options = {}) {
       const complete = run?.stages.includes(stage.dataset.stage) ?? false;
       stage.dataset.complete = String(complete);
       const active =
-        ((chatBusy || conversationActive) &&
+        ((chatBusy || locating || conversationActive) &&
           stage.dataset.stage === 'leader') ||
         (run?.status === 'drafting' && stage.dataset.stage === 'draft') ||
         (run?.status === 'reviewing' && stage.dataset.stage === 'review');
@@ -624,7 +676,7 @@ export async function showOffice(app, request, options = {}) {
       conversationInformation = data.conversation_information;
       if (conversationEnabled) {
         root.querySelector('#office-mode').textContent =
-          'メッセージと直近のやり取りは回答モデルへ送信されます。会話は保存されず、メールは送信されません。' +
+          'メッセージと直近のやり取りは回答モデルへ送信されます。メールは送信されません。' +
           (conversationInformation?.weather
             ? ' 天気は気象庁の公開情報を読み取ります。'
             : '') +
@@ -668,10 +720,11 @@ export async function showOffice(app, request, options = {}) {
     if (mutating) return;
     mutating = true;
     chatBusy = path === '/chat' || path === '/conversation';
+    locating = path === '/materials/locate';
     ++version;
     clearTimeout(poll);
     render();
-    if (chatBusy) thread.scrollTop = thread.scrollHeight;
+    if (chatBusy || locating) thread.scrollTop = thread.scrollHeight;
     feedback.textContent = '';
     try {
       const response = await request(`${endpoint}${path}`, {
@@ -688,6 +741,7 @@ export async function showOffice(app, request, options = {}) {
     } finally {
       mutating = false;
       chatBusy = false;
+      locating = false;
       await refresh();
     }
   }
@@ -698,6 +752,7 @@ export async function showOffice(app, request, options = {}) {
     const name = document.createElement('strong');
     name.textContent = author;
     line.append(name, document.createTextNode(text));
+    if (options.savedId) line.dataset.savedId = options.savedId;
     if (Array.isArray(options.sources)) {
       const citations = document.createElement('span');
       citations.className = 'office-answer-sources';
@@ -735,11 +790,119 @@ export async function showOffice(app, request, options = {}) {
       );
       line.append(download);
     }
+    if (options.detached) return line;
     log.append(line);
     while (log.childElementCount > 16) log.firstElementChild.remove();
     thread.scrollTop = thread.scrollHeight;
     return line;
   }
+
+  function showRecentHistory(data) {
+    if (historyEnabled !== data.enabled) conversationHistory.length = 0;
+    historyEnabled = data.enabled;
+    if (!mutating) {
+      const saved = document.createDocumentFragment();
+      for (const turn of [...data.turns.slice(0, 8)].reverse()) {
+        const options = { detached: true, savedId: turn.id };
+        saved.append(
+          addMessage('あなた', turn.message, options),
+          addMessage('リーダー', turn.answer, {
+            ...options,
+            download: true,
+            sources: turn.sources,
+          }),
+        );
+      }
+      for (const entry of log.querySelectorAll('[data-saved-id]'))
+        entry.remove();
+      log.prepend(saved);
+      while (log.childElementCount > 16) log.firstElementChild.remove();
+      thread.scrollTop = thread.scrollHeight;
+    }
+    renderComposer();
+  }
+
+  async function refreshChatHistory() {
+    if (!historyAvailable || !root.isConnected) return;
+    if (historyView) {
+      await (await historyView)?.refresh();
+      return;
+    }
+    const page = root.querySelector('[data-office-page="history"]');
+    historyView = import('./office-chat-history.js')
+      .then(({ showChatHistory }) =>
+        showChatHistory(page, request, showRecentHistory),
+      )
+      .catch(() => {
+        page.querySelector('[role="status"]').textContent =
+          '会話履歴を開けませんでした。ページを再読み込みしてください。';
+      });
+    await historyView;
+  }
+
+  function showLibraryEvidence(results) {
+    if (!Array.isArray(results) || results.length === 0) {
+      addMessage(
+        'リーダー',
+        '一致する資料は見つかりませんでした。資料の本文にありそうな言葉で調べてください。',
+      );
+      return;
+    }
+    const reply = addMessage(
+      'リーダー',
+      '関連する資料の抜粋です。正しい内容か、出典で確認できます。',
+    );
+    const list = document.createElement('span');
+    list.className = 'office-library-evidence';
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', '資料庫の出典');
+    for (const source of results.slice(0, 3)) {
+      const item = document.createElement('span');
+      const caption = document.createElement('span');
+      caption.textContent = source.project
+        ? `${source.project} / ${source.title} · ${source.line} 行目`
+        : `${source.title} · ${source.line} 行目`;
+      const text = document.createElement('span');
+      text.textContent = source.excerpt;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button secondary';
+      button.textContent = '出典を開く';
+      button.addEventListener('click', async () => {
+        if (library.hidden || !libraryView) return;
+        goTo('library');
+        const view = await libraryView;
+        await view?.openFile(source.id, source.line, source.excerpt);
+      });
+      item.append(caption, text, button);
+      list.append(item);
+    }
+    reply.append(list);
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  locate.addEventListener('click', async () => {
+    if (locate.hidden || locate.disabled || mutating) return;
+    const phrase = message.value.trim();
+    if (!phrase || phrase.length > 120) return;
+    // No history, attachments or operation ID are passed to conversation
+    // or durable job endpoints by this read-only action.
+    addMessage('あなた · 資料検索', phrase);
+    message.value = '';
+    composeFeedback.textContent = '';
+    await mutate(
+      '/materials/locate',
+      { phrase },
+      {
+        onResult: (data) => showLibraryEvidence(data.results),
+        onError: () => {
+          restoreUnanswered(phrase);
+          composeFeedback.textContent =
+            '資料庫を検索できませんでした。利用権限をご確認ください。';
+        },
+      },
+    );
+  });
 
   function showOutgoing(operation, text, attachment) {
     if (lastDisplayedOperation !== operation)
@@ -1034,16 +1197,24 @@ export async function showOffice(app, request, options = {}) {
           ...(selection === undefined ? {} : { attachment: selection.request }),
         };
       }
-      showOutgoing(pendingConversation.operation_id, text, selection?.file);
+      const operation = pendingConversation.operation_id;
+      showOutgoing(operation, text, selection?.file);
+      const submitted = log.lastElementChild;
       await mutate('/conversation', pendingConversation, {
         onResult: (response) => {
           addMessage('リーダー', response.text, {
             download: true,
             sources: response.sources,
+            ...(response.saved ? { savedId: operation } : {}),
           });
+          if (response.saved && submitted)
+            submitted.dataset.savedId = operation;
+          if (response.saved === false)
+            composeFeedback.textContent =
+              '会話履歴の設定が変更されたため、このやり取りは保存されませんでした。';
           // The reply may quote the attachment. Do not add either side of
           // that turn to the context automatically sent on later messages.
-          if (!selection) {
+          if (!selection && !historyEnabled && response.saved === undefined) {
             conversationHistory.push(
               { role: 'member', text },
               { role: 'leader', text: response.text.slice(0, 2000) },
@@ -1141,6 +1312,12 @@ export async function showOffice(app, request, options = {}) {
       remaining = trial.remaining;
     }
     taskCapabilities = trial.background_tasks;
+    historyAvailable =
+      trial.chat_history_available === true &&
+      ['active', 'expired'].includes(trial.status);
+    if (historyAvailable) await refreshChatHistory();
+    libraryLookupEnabled =
+      trial.status === 'active' && trial.materials_enabled === true;
     if (activeView === 'tasks') void loadSavedTasks();
     if (
       trial.materials_enabled &&
@@ -1148,9 +1325,8 @@ export async function showOffice(app, request, options = {}) {
     ) {
       library.hidden = false;
       syncNavigation();
-      if (!libraryReady) {
-        libraryReady = true;
-        void import('./office-materials.js')
+      if (!libraryView) {
+        libraryView = import('./office-materials.js')
           .then(({ showMaterials }) =>
             showMaterials(library, request, trial.status === 'active', {
               hosted: trial.materials_hosted === true,

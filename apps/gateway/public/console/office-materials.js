@@ -450,4 +450,5 @@ export async function showMaterials(root, request, canUpload, options = {}) {
     downloadOfficeFile(current.content, current.title);
   });
   await attempt(refresh);
+  return { openFile };
 }

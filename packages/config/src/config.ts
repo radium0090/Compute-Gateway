@@ -72,6 +72,10 @@ export const RuntimeConfigSchema = Type.Object(
     consoleResendApiKey: Type.Optional(Type.String({ minLength: 1 })),
     officeTrialEnabled: Type.Boolean(),
     officeConversationEnabled: Type.Boolean(),
+    officeChatHistoryEnabled: Type.Boolean(),
+    officeChatHistoryKey: Type.Optional(
+      Type.String({ pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }),
+    ),
     officePublicLookupEnabled: Type.Boolean(),
     officeBackgroundTasksEnabled: Type.Boolean(),
     officeWorkflowEnabled: Type.Boolean(),
@@ -197,6 +201,8 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   officePilotTenantId: 'RCG_OFFICE_PILOT_TENANT_ID',
   officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
   officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
+  officeChatHistoryEnabled: 'RCG_OFFICE_CHAT_HISTORY_ENABLED',
+  officeChatHistoryKey: 'RCG_OFFICE_CHAT_HISTORY_KEY',
   officePublicLookupEnabled: 'RCG_OFFICE_PUBLIC_LOOKUP_ENABLED',
   officeBackgroundTasksEnabled: 'RCG_OFFICE_BACKGROUND_TASKS_ENABLED',
   officeWorkflowEnabled: 'RCG_OFFICE_WORKFLOW_ENABLED',
@@ -409,6 +415,13 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       source.RCG_OFFICE_CONVERSATION_ENABLED,
       false,
     ),
+    officeChatHistoryEnabled: parseBoolean(
+      source.RCG_OFFICE_CHAT_HISTORY_ENABLED,
+      false,
+    ),
+    ...(source.RCG_OFFICE_CHAT_HISTORY_KEY === undefined
+      ? {}
+      : { officeChatHistoryKey: source.RCG_OFFICE_CHAT_HISTORY_KEY }),
     officePublicLookupEnabled: parseBoolean(
       source.RCG_OFFICE_PUBLIC_LOOKUP_ENABLED,
       false,
@@ -686,6 +699,18 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     !candidate.officeTrialEnabled
   ) {
     issues.push('RCG_OFFICE_TRIAL_MODEL requires RCG_OFFICE_TRIAL_ENABLED');
+  }
+  if (
+    candidate.officeChatHistoryEnabled &&
+    (!candidate.officeConversationEnabled ||
+      candidate.officeChatHistoryKey === undefined ||
+      candidate.officeConversationTenantId === undefined ||
+      candidate.officeChatHistoryKey === candidate.officeTaskKey ||
+      candidate.officeChatHistoryKey === candidate.consoleSessionPepper)
+  ) {
+    issues.push(
+      'RCG_OFFICE_CHAT_HISTORY_ENABLED requires an enabled Office conversation, an independent RCG_OFFICE_CHAT_HISTORY_KEY, and a single RCG_OFFICE_CONVERSATION_TENANT_ID',
+    );
   }
   if (
     candidate.officeBackgroundTasksEnabled &&

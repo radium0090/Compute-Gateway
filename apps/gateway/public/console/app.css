@@ -917,6 +917,7 @@ html[data-product='office'] .logo {
 
 .office-composer-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -1026,6 +1027,68 @@ html[data-product='office'] .logo {
   font-size: 0.8rem;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.office-library-evidence {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  white-space: normal;
+}
+
+.office-library-evidence > span {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.office-library-evidence > span > span:first-child {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.office-library-evidence button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.office-transcript {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+
+.office-transcript li {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+
+.office-transcript li p {
+  margin: 0;
+}
+
+.office-transcript time {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.office-transcript li p {
+  white-space: pre-wrap;
+}
+
+.office-transcript button {
+  justify-self: start;
+  min-height: 44px;
 }
 
 .office-answer-sources {

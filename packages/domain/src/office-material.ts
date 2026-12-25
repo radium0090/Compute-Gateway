@@ -18,10 +18,22 @@ export interface OfficeMaterial extends OfficeMaterialSummary {
   readonly content: string;
 }
 
+export interface OfficeMaterialEvidence {
+  readonly id: string;
+  readonly title: string;
+  readonly project: string;
+  readonly line: number;
+  readonly excerpt: string;
+}
+
 export interface OfficeMaterialRepository {
   list(tenant: TenantId): Promise<readonly OfficeMaterialSummary[]>;
   find(tenant: TenantId, id: string): Promise<OfficeMaterial | null>;
   match(tenant: TenantId, phrase: string): Promise<readonly OfficeMaterial[]>;
+  evidence(
+    tenant: TenantId,
+    terms: readonly string[],
+  ): Promise<readonly OfficeMaterialEvidence[]>;
   add(
     tenant: TenantId,
     material: OfficeMaterial,

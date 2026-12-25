@@ -124,6 +124,7 @@ export type {
   OfficeMaterial,
   OfficeMaterialLimits,
   OfficeMaterialRepository,
+  OfficeMaterialEvidence,
   OfficeMaterialSummary,
 } from './office-material.js';
 export {
@@ -152,3 +153,9 @@ export type {
   OfficeKnowledgeReadScope,
   OfficeKnowledgeScope,
 } from './office-knowledge-grant.js';
+export type {
+  OfficeChatOwner,
+  OfficeChatPreference,
+  OfficeSealedChatTurn,
+  OfficeChatHistoryRepository,
+} from './office-chat-history.js';

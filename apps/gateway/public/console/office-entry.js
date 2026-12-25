@@ -22,6 +22,10 @@ const passwordField =
 /** Keep the ordinary Office onboarding separate from developer API-key management. */
 export async function showOfficeEntry(app, request, saveSession) {
   const query = new URLSearchParams(location.search);
+  const historyView = query.get('view') === 'history';
+  const signedInDestination = historyView
+    ? workspace + '&view=history'
+    : workspace;
   const token = query.get('token');
   const path = location.pathname;
   document.documentElement.lang = 'ja';
@@ -92,7 +96,7 @@ export async function showOfficeEntry(app, request, saveSession) {
       async ({ email, password }) => {
         const result = await post('/console/api/login', { email, password });
         saveSession(result.csrf_token);
-        location.replace(workspace);
+        location.replace(signedInDestination);
       },
     );
   }
@@ -102,7 +106,11 @@ export async function showOfficeEntry(app, request, saveSession) {
       await request('/console/api/session');
     } catch (error) {
       if (error.status === 401) {
-        history.replaceState({}, '', login);
+        history.replaceState(
+          {},
+          '',
+          historyView ? login + '&view=history' : login,
+        );
         return loginView();
       }
       view(

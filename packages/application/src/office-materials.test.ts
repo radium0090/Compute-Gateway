@@ -22,6 +22,9 @@ function fixture() {
   const match = vi.fn<OfficeMaterialRepository['match']>(() =>
     Promise.resolve([]),
   );
+  const evidence = vi.fn<OfficeMaterialRepository['evidence']>(() =>
+    Promise.resolve([]),
+  );
   const list = vi.fn<OfficeMaterialRepository['list']>(() =>
     Promise.resolve([]),
   );
@@ -30,13 +33,14 @@ function fixture() {
       add,
       list,
       match,
+      evidence,
       find: () => Promise.resolve(null),
       remove: () => Promise.resolve(false),
     },
     () => id,
     () => createdAt,
   );
-  return { add, match, list, service };
+  return { add, evidence, match, list, service };
 }
 
 describe('Office materials', () => {
@@ -129,5 +133,51 @@ describe('Office materials', () => {
     ]);
     expect(match).toHaveBeenCalledWith(owner, '納期');
     expect(await service.search(owner, ' ')).toEqual([]);
+  });
+
+  it.each([
+    ['保証期間はどれくらいですか？', ['保証', '期間']],
+    ['外地客户怎么申请退货？', ['退货', '申请']],
+    ['What is the return policy?', ['return', 'policy']],
+  ])(
+    'looks for evidence for %s within the requesting tenant',
+    async (phrase, terms) => {
+      const { evidence, match, service } = fixture();
+      const result = {
+        id,
+        title: '規約.md',
+        project: '営業',
+        line: 3,
+        excerpt: 'Original excerpt',
+      };
+      evidence.mockResolvedValue([result]);
+      expect(await service.locate(owner, phrase)).toEqual([result]);
+      expect(evidence).toHaveBeenCalledWith(
+        owner,
+        expect.arrayContaining(terms),
+      );
+      const keywords = evidence.mock.calls[0]?.[1] ?? [];
+      expect(keywords[0]).toBe(phrase.toLowerCase());
+      expect(keywords.length).toBeLessThanOrEqual(5);
+      expect(new Set(keywords).size).toBe(keywords.length);
+      expect(keywords).not.toContain('どれ');
+      expect(keywords).not.toContain('怎么');
+      expect(match).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not scan documents for blank, filler-only or invalid phrases', async () => {
+    const { evidence, service } = fixture();
+    for (const phrase of [
+      ' ',
+      '请问？',
+      'about',
+      '￥！？',
+      '納期\u0000',
+      'あ'.repeat(121),
+    ]) {
+      expect(await service.locate(owner, phrase)).toEqual([]);
+    }
+    expect(evidence).not.toHaveBeenCalled();
   });
 });
