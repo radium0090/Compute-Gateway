@@ -5,6 +5,12 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.4.10 - 2026-12-25
+
+- Preview AI Office plans in Japanese, Chinese and English, compare future
+  features and estimate monthly extras in JPY or USD. No checkout, account
+  changes, entitlement enforcement or billing is enabled by this preview.
+
 ## 0.4.9 - 2026-12-24
 
 - Add private, opt-in Leader chat history with cross-device continuation,
