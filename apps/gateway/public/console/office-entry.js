@@ -1,3 +1,4 @@
+import { languagePicker, translateShell, tr } from './office-locale.js';
 const login = '/console/login?product=office';
 const register = '/console/register?product=office';
 const workspace = '/console/office?product=office';
@@ -41,12 +42,15 @@ export async function showOfficeEntry(app, request, saveSession) {
         <p class="eyebrow">RAX AI Office</p><h2 id="office-entry-title" tabindex="-1">${title}</h2>
         <p class="sub">${copy}</p>${content}<p class="form-status" id="office-entry-status" role="status" tabindex="-1"></p>${footer}
       </section></main></div>`;
-    app.querySelector('#office-entry-title').focus({ preventScroll: true });
+    translateShell(app);
+    if (!token) languagePicker(app.querySelector('.card'));
+    if (document.activeElement !== document.body)
+      app.querySelector('#office-entry-title').focus({ preventScroll: true });
   }
 
   function status(message, failed = false) {
     const output = app.querySelector('#office-entry-status');
-    output.textContent = message;
+    output.textContent = tr(message);
     output.classList.toggle('error', failed);
     if (failed) output.focus();
   }
@@ -63,6 +67,7 @@ export async function showOfficeEntry(app, request, saveSession) {
     const entry = app.querySelector('#office-entry-form');
     if (!entry) return;
     entry.innerHTML = `${fields}<button type="submit" class="button">${button}</button>`;
+    translateShell(entry);
     entry.addEventListener('submit', async (event) => {
       event.preventDefault();
       const submit = entry.querySelector('button');

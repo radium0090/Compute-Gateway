@@ -5,6 +5,12 @@ import {
 } from './office-files.js';
 
 const endpoint = '/console/api/office';
+import {
+  language,
+  languagePicker,
+  tr,
+  translateShell,
+} from './office-locale.js';
 const states = {
   drafting: '下書き作成中',
   reviewing: 'レビュー中',
@@ -129,6 +135,7 @@ export async function showOffice(app, request, options = {}) {
                 <a class="office-pixel-attribution" href="/console/pixel-agents/license" target="_blank" rel="noopener">Pixel Agents · MIT</a>
                 <a class="office-chat-shortcut" href="#office-chat-title">会話へ ↓</a>
               </div>
+              <aside id="office-sponsor" hidden></aside>
               <ol class="office-stage-list" aria-label="メンバーの作業状況">
                 <li data-stage="leader"><span>リーダー</span><small>待機中</small></li>
                 <li data-stage="draft"><span>下書き担当</span><small>待機中</small></li>
@@ -230,6 +237,8 @@ export async function showOffice(app, request, options = {}) {
   root.querySelector('#office-logout')?.addEventListener('click', () => {
     options.onLogout().catch(() => {});
   });
+  translateShell(root);
+  if (options.onLogout) languagePicker(root.querySelector('.workspace-head'));
   const chat = root.querySelector('#office-chat');
   const message = chat.elements.namedItem('message');
   const chatSubmit = chat.querySelector('button[type="submit"]');
@@ -457,9 +466,11 @@ export async function showOffice(app, request, options = {}) {
           ? '送信すると利用枠を1回使います。このやり取りは会話履歴に保存されます。'
           : '送信すると利用枠を1回使います。このやり取りは保存されず、メールも送信されません。'
         : 'サンプル試用 · 外部への送信はありません。';
+    composerNote.textContent = tr(composerNote.textContent);
+    taskHint.textContent = tr(taskHint.textContent);
     chatSubmit.disabled =
       mutating || readingAttachment || !message.value.trim();
-    chatSubmit.textContent = chatBusy ? '回答待ち…' : '送る ↑';
+    chatSubmit.textContent = tr(chatBusy ? '回答待ち…' : '送る ↑');
     chatEmpty.hidden = log.childElementCount > 0 || Boolean(run);
     replyStatus.hidden = !chatBusy && !locating;
     replyStatus.textContent = locating
@@ -565,8 +576,8 @@ export async function showOffice(app, request, options = {}) {
           : '未提供',
     };
     for (const [capability, label] of capabilityLabels) {
-      if (label.textContent !== status[capability])
-        label.textContent = status[capability];
+      if (label.textContent !== tr(status[capability]))
+        label.textContent = tr(status[capability]);
     }
   }
 
@@ -595,9 +606,10 @@ export async function showOffice(app, request, options = {}) {
     const telegramStatus = root.querySelector('#office-telegram-state');
     const label = labels[telegramState] ?? '';
     if (telegramStatus.textContent !== label)
-      telegramStatus.textContent = label;
+      telegramStatus.textContent = tr(label);
     submit.disabled = mutating || working(run) || (remaining === 0 && !pending);
-    root.querySelector('#office-budget').textContent = `${remaining} 回`;
+    root.querySelector('#office-budget').textContent =
+      language === 'ja' ? `${remaining} 回` : String(remaining);
     root.querySelector('#office-used').textContent = trialUsage
       ? `${trialUsage.usedOperations} / ${trialUsage.operationLimit}`
       : '—';
@@ -647,6 +659,10 @@ export async function showOffice(app, request, options = {}) {
           : run?.status !== 'awaiting_approval';
       button.disabled = mutating;
     }
+    for (const label of root.querySelectorAll(
+      '#office-room-state,[data-stage] small,#office-reply-status',
+    ))
+      label.textContent = tr(label.textContent);
     updatePixelScene();
   }
 
@@ -676,12 +692,16 @@ export async function showOffice(app, request, options = {}) {
       conversationInformation = data.conversation_information;
       if (conversationEnabled) {
         root.querySelector('#office-mode').textContent =
-          'メッセージと直近のやり取りは回答モデルへ送信されます。メールは送信されません。' +
+          tr(
+            'メッセージと直近のやり取りは回答モデルへ送信されます。メールは送信されません。',
+          ) +
           (conversationInformation?.weather
-            ? ' 天気は気象庁の公開情報を読み取ります。'
+            ? tr(' 天気は気象庁の公開情報を読み取ります。')
             : '') +
           (conversationInformation?.web_search
-            ? ' 「ウェブで検索：検索語」と送ると、後ろの検索語だけが Brave Search に送られます。機密情報は含めないでください。'
+            ? tr(
+                ' 「ウェブで検索：検索語」と送ると、後ろの検索語だけが Brave Search に送られます。機密情報は含めないでください。',
+              )
             : '');
       } else if (data.execution_mode === 'gateway_model') {
         root.querySelector('#office-mode').textContent =
@@ -750,7 +770,7 @@ export async function showOffice(app, request, options = {}) {
     const line = document.createElement('p');
     line.dataset.author = author.startsWith('あなた') ? 'customer' : 'leader';
     const name = document.createElement('strong');
-    name.textContent = author;
+    name.textContent = tr(author);
     line.append(name, document.createTextNode(text));
     if (options.savedId) line.dataset.savedId = options.savedId;
     if (Array.isArray(options.sources)) {
@@ -782,13 +802,15 @@ export async function showOffice(app, request, options = {}) {
       download.className = 'button secondary office-message-download';
       download.textContent = options.attachment
         ? `ダウンロード: ${options.attachment.name}`
-        : '回答をダウンロード';
+        : tr('回答をダウンロード');
       download.addEventListener('click', () =>
         options.attachment
           ? downloadOfficeFile(options.attachment, options.attachment.name)
           : downloadOfficeFile(text, 'rax-office-reply.txt'),
       );
       line.append(download);
+      if (options.download && !options.attachment && conversationEnabled)
+        line.append(taskButton('続けて編集', () => continueWork(text)));
     }
     if (options.detached) return line;
     log.append(line);
@@ -956,11 +978,12 @@ export async function showOffice(app, request, options = {}) {
         const label = document.createElement('span');
         const state = document.createElement('small');
         const ended = !['queued', 'running'].includes(status);
-        label.textContent = stepLabels[step.action] || 'ステップ';
-        state.textContent =
+        label.textContent = tr(stepLabels[step.action] || 'ステップ');
+        state.textContent = tr(
           ended && ['waiting', 'working'].includes(step.status)
             ? '停止'
-            : stepStates[step.status] || '状態不明';
+            : stepStates[step.status] || '状態不明',
+        );
         item.classList.toggle(
           'is-working',
           !ended && step.status === 'working',
@@ -974,9 +997,36 @@ export async function showOffice(app, request, options = {}) {
   function setSavedResult(text, steps, status) {
     savedText.textContent = text || '';
     savedDownload.hidden = !text;
+    resume.hidden = !text || !conversationEnabled;
     showSteps(savedSteps, steps, status);
     savedResult.hidden = !text && savedSteps.hidden;
   }
+  function continueWork(text) {
+    if (mutating || message.value.trim() || attached || readingAttachment) {
+      window.alert(tr('入力欄を上書きせずに、先に下書きを保存してください。'));
+      return;
+    }
+    const prefix = tr('以下の内容を修正してください：') + '\n\n';
+    const length = message.maxLength - prefix.length;
+    if (
+      text.length > length &&
+      !window.confirm(tr('長い結果は先頭部分だけを入力します。続けますか？'))
+    )
+      return;
+    saveTask.checked = false;
+    notifyTask.checked = false;
+    message.value =
+      prefix + text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
+    message.dispatchEvent(new Event('input', { bubbles: true }));
+    goTo('room');
+    message.focus();
+    message.setSelectionRange(0, prefix.length - 2);
+  }
+  const resume = taskButton('続けて編集', () =>
+    continueWork(savedText.textContent),
+  );
+  resume.hidden = true;
+  savedDownload.after(resume);
   savedDownload.addEventListener('click', () => {
     if (savedText.textContent)
       downloadOfficeFile(savedText.textContent, 'rax-office-result.txt');
@@ -986,18 +1036,46 @@ export async function showOffice(app, request, options = {}) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'button secondary';
-    button.textContent = label;
+    button.textContent = tr(label);
     button.addEventListener('click', action);
     return button;
+  }
+
+  // Restore progress from the authorized task list, never by re-submitting a prompt.
+  // Do not auto-open completed results from an earlier visit.
+  async function reconnectWork() {
+    if (
+      !taskCapabilities ||
+      trackedWork ||
+      !conversationEnabled ||
+      !workspaceReady ||
+      activeView !== 'room'
+    )
+      return;
+    try {
+      const { tasks } = await request(endpoint + '/tasks');
+      if (!root.isConnected || trackedWork || mutating || activeView !== 'room')
+        return;
+      const task = tasks.find(
+        (t) => t.status === 'running' || t.status === 'queued',
+      );
+      if (task)
+        trackWork(
+          task.id,
+          addMessage('リーダー', tr('前回の作業を引き続き表示します。')),
+        );
+    } catch {
+      // Optional recovery must not block a new conversation.
+    }
   }
 
   function trackWork(id, anchor) {
     const card = document.createElement('section');
     card.className = 'office-work-card';
-    card.setAttribute('aria-label', 'チームの作業');
+    card.setAttribute('aria-label', tr('チームの作業'));
     const state = document.createElement('strong');
     state.setAttribute('role', 'status');
-    state.textContent = '作業を受け付けました';
+    state.textContent = tr('作業を受け付けました');
     const steps = document.createElement('ol');
     steps.className = 'office-work-steps';
     steps.hidden = true;
@@ -1038,15 +1116,16 @@ export async function showOffice(app, request, options = {}) {
       active.steps = ['queued', 'running'].includes(active.status)
         ? result.steps
         : [];
-      const label = taskLabels[active.status] || '状態不明';
+      const label = tr(taskLabels[active.status] || '状態不明');
       if (active.state.textContent !== label) active.state.textContent = label;
       showSteps(active.list, result.steps, active.status);
       if (active.status === 'completed' && result.text)
         addMessage('リーダー', result.text, { download: true });
       render();
     } catch {
-      active.state.textContent =
-        '接続を確認しています。作業履歴からも確認できます。';
+      active.state.textContent = tr(
+        '接続を確認しています。作業履歴からも確認できます。',
+      );
     } finally {
       active.pending = false;
     }
@@ -1060,7 +1139,7 @@ export async function showOffice(app, request, options = {}) {
       const rows = data.tasks;
       tasksFeedback.textContent = rows.length
         ? ''
-        : '保存した作業はありません。';
+        : tr('保存した作業はありません。');
       const entries = [];
       for (const task of rows) {
         const item = document.createElement('li');
@@ -1069,7 +1148,7 @@ export async function showOffice(app, request, options = {}) {
           timeStyle: 'short',
         }).format(new Date(task.created_at));
         item.textContent =
-          (taskLabels[task.status] || '状態不明') +
+          tr(taskLabels[task.status] || '状態不明') +
           ' · ' +
           expiry +
           (noticeLabels[task.notification] || '');
@@ -1166,7 +1245,9 @@ export async function showOffice(app, request, options = {}) {
           notifyTask.checked = false;
           const notice = addMessage(
             'リーダー',
-            'バックグラウンドで作業を始めます。ページを閉じてもかまいません。',
+            tr(
+              'バックグラウンドで作業を始めます。ページを閉じてもかまいません。',
+            ),
           );
           if (data?.task?.id) trackWork(data.task.id, notice);
           else notice.append(taskButton('作業履歴を見る', () => goTo('tasks')));
@@ -1299,6 +1380,28 @@ export async function showOffice(app, request, options = {}) {
     await mutate('/telegram/link', undefined, { method: 'DELETE' });
   });
 
+  async function loadSponsor() {
+    const box = root.querySelector('#office-sponsor');
+    try {
+      const { placement } = await request(endpoint + '/sponsor/' + language);
+      if (!placement || !box.isConnected) return;
+      const link = document.createElement('a');
+      const target = new URL(placement.destination);
+      if (target.protocol !== 'https:' || target.username || target.password)
+        return;
+      link.href = target.href;
+      link.rel = 'noopener noreferrer sponsored';
+      link.target = '_blank';
+      link.textContent = placement.headline;
+      box.replaceChildren(
+        tr('スポンサー') + ' · ' + placement.advertiser + ' · ',
+        link,
+      );
+      box.hidden = false;
+    } catch {
+      /* Optional placements never block a workspace. */
+    }
+  }
   async function openWorkspace() {
     let trial;
     try {
@@ -1345,16 +1448,20 @@ export async function showOffice(app, request, options = {}) {
       expired: 'トライアル期間が終了しました。',
     };
     if (trial.status === 'active') {
+      if (options.onLogout) void loadSponsor();
       trialPanel.hidden = true;
       feedback.textContent = '';
-      return refresh();
+      await refresh();
+      void reconnectWork();
+      return;
     }
     trialPanel.hidden = false;
     render();
     trialStart.hidden = trial.status !== 'eligible';
     trialUnlink.hidden = trial.telegram !== 'linked';
-    root.querySelector('#office-trial-status').textContent =
-      copy[trial.status] ?? '';
+    root.querySelector('#office-trial-status').textContent = tr(
+      copy[trial.status] ?? '',
+    );
   }
 
   trialStart.addEventListener('click', async () => {

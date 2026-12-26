@@ -1,0 +1,457 @@
+// Only product UI literals are localized, never customer messages or document text.
+const labels = new Map([
+  [
+    '前回の作業を引き続き表示します。',
+    ['已接回进行中的任务。', 'Reconnected to work in progress.'],
+  ],
+  [
+    '未完了・内容を見直してください',
+    ['未完成，请检查任务内容', 'Incomplete · review the request'],
+  ],
+  ['中止済み', ['已停止', 'Stopped']],
+  ['リーダー · 回答', ['负责人 · 回答', 'Lead · Answer']],
+  ['ライター · 下書き', ['撰稿人 · 起草', 'Writer · Draft']],
+  ['レビュアー · 確認', ['审核员 · 核对', 'Reviewer · Verify']],
+  ['リサーチャー · 資料を確認', ['研究员 · 检索资料', 'Researcher · Library']],
+  [
+    'リサーチャー · 公開情報を確認',
+    ['研究员 · 公开信息', 'Researcher · Public sources'],
+  ],
+  ['エンジニア · コード', ['工程师 · 代码', 'Engineer · Code']],
+  ['作業を受け付けました', ['任务已接收', 'Task received']],
+  ['作業履歴を見る', ['查看任务记录', 'View tasks']],
+  ['チームの作業', ['团队进度', 'Team progress']],
+  ['未完了', ['未完成', 'Incomplete']],
+  ['状態不明', ['状态未知', 'Unknown']],
+  [
+    'バックグラウンドで作業を始めます。ページを閉じてもかまいません。',
+    [
+      '任务已在后台启动，可以关闭网页。',
+      'Work started in the background. You can close this page.',
+    ],
+  ],
+  [
+    'メッセージと直近のやり取りは回答モデルへ送信されます。メールは送信されません。',
+    [
+      '消息和近期对话会发送给回答模型，不会发送邮件。',
+      'The model receives your message and recent context. No email is sent.',
+    ],
+  ],
+  [
+    '天気は気象庁の公開情報を読み取ります。',
+    [
+      '天气数据来自日本气象厅。',
+      'Weather data comes from the Japan Meteorological Agency.',
+    ],
+  ],
+  [
+    '「ウェブで検索：検索語」と送ると、後ろの検索語だけが Brave Search に送られます。機密情報は含めないでください。',
+    [
+      '发送「ウェブで検索：关键词」只会把关键词交给 Brave Search，请勿包含敏感信息。',
+      'Send “ウェブで検索：query” to share just the query with Brave Search. Do not include sensitive information.',
+    ],
+  ],
+  [
+    '接続を確認しています。作業履歴からも確認できます。',
+    [
+      '正在重新连接，也可以查看任务记录。',
+      'Reconnecting. You can also check the task list.',
+    ],
+  ],
+  [
+    'リーダーが必要に応じて担当を分けます。この依頼だけを暗号化して保存します。 添付・過去の会話・外部操作は対象外です。利用枠を1回使います。',
+    [
+      '按需分工，仅加密保存本次任务。不含附件、历史或外部操作。使用 1 次额度。',
+      'Delegates as needed. Only this task is saved encrypted. Excludes files, prior chats and external actions. Uses 1 request.',
+    ],
+  ],
+  [
+    'この依頼だけを暗号化して保存します。 添付・過去の会話・外部操作は対象外です。利用枠を1回使います。',
+    [
+      '仅加密保存本次任务。不含附件、历史或外部操作。使用 1 次额度。',
+      'Only this task is saved encrypted. Excludes files, prior chats and external actions. Uses 1 request.',
+    ],
+  ],
+  ['ログイン', ['登录', 'Sign in']],
+  ['新規登録', ['注册', 'Create account']],
+  ['ログアウト', ['退出', 'Sign out']],
+  ['確認メールを再送', ['重发验证邮件', 'Resend verification']],
+  ['パスワードを忘れた', ['忘记密码', 'Forgot password']],
+  ['メールアドレス', ['邮箱地址', 'Email address']],
+  ['パスワード', ['密码', 'Password']],
+  [
+    '確認済みのメールアドレスでログインしてください。',
+    [
+      '使用已验证的邮箱，回到你的工作空间。',
+      'Return to your workspace with your verified email.',
+    ],
+  ],
+  ['お問い合わせ対応', ['你的 AI 团队', 'Your AI team']],
+  [
+    'いつもの仕事を、ひとつずつ。',
+    ['交给团队，掌握进度。', 'Your team, in one place.'],
+  ],
+  [
+    '返信案づくりをリーダーに依頼し、最後はご自身で確認できます。',
+    [
+      '和负责人聊需求，查看团队进度，审核每一份成果。',
+      'Brief your lead, follow progress and review the work.',
+    ],
+  ],
+  ['トライアルを申し込む', ['申请试用', 'Apply for a trial']],
+  [
+    'メール確認後に運営が審査します。無料トライアルにクレジットカードは不要です。',
+    [
+      '邮箱验证后由运营人员审核。免费试用无需信用卡。',
+      'We review applications after email verification. No card required.',
+    ],
+  ],
+  ['お名前', ['姓名', 'Name']],
+  [
+    '会社・チーム名（任意）',
+    ['公司或团队（选填）', 'Company or team (optional)'],
+  ],
+  ['12文字以上', ['至少 12 个字符', 'At least 12 characters']],
+  ['確認メールを送る', ['发送验证邮件', 'Send verification email']],
+  ['利用条件', ['服务条款', 'Terms']],
+  ['と', ['和', ' and ']],
+  ['プライバシー通知', ['隐私政策', 'Privacy notice']],
+  ['を確認しました。', ['已阅读并确认。', ' acknowledged.']],
+  ['登録済みの方は', ['已有账号？', 'Already registered?']],
+  ['確認メールをご確認ください', ['请查收验证邮件', 'Check your inbox']],
+  [
+    'メール内のリンクで確認すると、審査状況を確認できます。',
+    [
+      '点击邮件中的链接后可查看审核状态。',
+      'Open the link in your email to see your review status.',
+    ],
+  ],
+  [
+    '見つからない場合は迷惑メールを確認するか、',
+    ['如未收到，请检查垃圾邮件或', 'Check spam or '],
+  ],
+  ['再送', ['重发', 'resend']],
+  ['してください。', ['。', '.']],
+  ['ログインへ', ['去登录', 'Sign in']],
+  ['ログインに戻る', ['返回登录', 'Back to sign in']],
+  ['メールアドレスを確認', ['验证邮箱', 'Verify email']],
+  ['メール確認が完了しました', ['邮箱已验证', 'Email verified']],
+  [
+    'ログインすると、トライアルの審査状況を確認できます。',
+    ['登录后查看试用审核状态。', 'Sign in to check your trial status.'],
+  ],
+  ['パスワードを再設定', ['重置密码', 'Reset password']],
+  ['パスワードの再設定', ['重置密码', 'Reset password']],
+  [
+    '登録したメールアドレスを入力してください。',
+    ['请输入注册邮箱。', 'Enter the email you signed up with.'],
+  ],
+  [
+    '新しいパスワードを入力してください。',
+    ['请输入新密码。', 'Enter your new password.'],
+  ],
+  ['パスワードを変更', ['更新密码', 'Change password']],
+  ['パスワードを変更しました', ['密码已更新', 'Password changed']],
+  [
+    '新しいパスワードでログインできます。',
+    ['可以用新密码登录了。', 'Use your new password to sign in.'],
+  ],
+  ['メールを送る', ['发送邮件', 'Send email']],
+  [
+    '対象のアカウントがある場合は、メールを送信します。',
+    [
+      '如账号存在，我们会发送邮件。',
+      'If the account exists, we will send an email.',
+    ],
+  ],
+  ['処理中…', ['处理中…', 'Working…']],
+  [
+    'メールアドレスとパスワードを確認してください。登録直後の場合は先にメールを確認してください。',
+    [
+      '请检查邮箱和密码。新账号请先验证邮箱。',
+      'Check your credentials. New users must verify their email first.',
+    ],
+  ],
+  [
+    '処理できませんでした。少し時間をおいて再度お試しください。',
+    ['操作失败，请稍后重试。', 'Please try again shortly.'],
+  ],
+  ['マイオフィス', ['我的办公室', 'My office']],
+  ['オフィス', ['办公室', 'Office']],
+  ['会話履歴', ['聊天记录', 'Chat history']],
+  ['作業履歴', ['后台任务', 'Tasks']],
+  ['資料庫', ['资料库', 'Library']],
+  ['設定', ['设置', 'Settings']],
+  ['利用状況', ['用量', 'Usage']],
+  ['AI Office を試す', ['试用 AI Office', 'Try AI Office']],
+  ['リーダー', ['负责人', 'Leader']],
+  ['あなた', ['你', 'You']],
+  ['あなたの AI アシスタント', ['你的 AI 助手', 'Your AI assistant']],
+  ['オフィスを見る ↓', ['查看办公室 ↓', 'View office ↓']],
+  [
+    '今日は何をしましょうか？',
+    ['今天想做些什么？', 'What can I help you with?'],
+  ],
+  [
+    '質問、下書き、修正のお願いまで、そのまま話しかけてください。',
+    [
+      '可以直接提问、交代任务，或给出修改意见。',
+      'Ask a question, start a draft or request a revision.',
+    ],
+  ],
+  [
+    'この試用枠では下の例で下書きと修正を試せます。',
+    [
+      '当前试用可以用下方示例体验起草和修改。',
+      'Use these examples to try drafting and revisions.',
+    ],
+  ],
+  [
+    '納期の返信案を作る',
+    ['起草日文交期回复', 'Draft a delivery reply in Japanese'],
+  ],
+  ['起草中文报价回复', ['起草中文报价回复', 'Draft a quote in Chinese']],
+  ['承認する（送信なし）', ['批准（不发送）', 'Approve without sending']],
+  ['差し戻し', ['退回修改', 'Request edits']],
+  ['中止', ['停止', 'Stop']],
+  ['リーダーにメッセージを送る…', ['给负责人发消息…', 'Message your leader…']],
+  ['＋ 添付', ['＋ 附件', '＋ Attach']],
+  ['資料を調べる', ['查资料', 'Find sources']],
+  ['送る ↑', ['发送 ↑', 'Send ↑']],
+  ['回答待ち…', ['等待回答…', 'Waiting…']],
+  ['リーダーが回答を作成中…', ['负责人正在回复…', 'Your leader is replying…']],
+  ['回答をダウンロード', ['下载回答', 'Download answer']],
+  ['あなたのオフィス', ['你的办公室', 'Your office']],
+  ['依頼を待っています', ['等待任务', 'Ready for work']],
+  ['会話へ ↓', ['回到对话 ↓', 'Chat ↓']],
+  ['下書き担当', ['起草专员', 'Writer']],
+  ['レビュー担当', ['审核专员', 'Reviewer']],
+  ['待機中', ['待命', 'Ready']],
+  ['作業中', ['工作中', 'Working']],
+  ['完了', ['已完成', 'Done']],
+  [
+    '送信すると利用枠を1回使います。このやり取りは保存されず、メールも送信されません。',
+    [
+      '每次发送使用 1 次额度。不保存本轮对话，不发送邮件。',
+      'Uses 1 request. This exchange is not saved. No email is sent.',
+    ],
+  ],
+  [
+    '送信すると利用枠を1回使います。このやり取りは会話履歴に保存されます。',
+    [
+      '每次发送使用 1 次额度。本轮对话将保存至历史。',
+      'Uses 1 request. Saved in chat history.',
+    ],
+  ],
+  ['バックグラウンドの作業', ['后台任务', 'Background work']],
+  [
+    'この画面を閉じても処理は続きます。結果は7日以内に確認・保存してください。',
+    [
+      '关掉页面后任务会继续。请在 7 天内查看并保存结果。',
+      'Tasks continue after you leave. Save results within 7 days.',
+    ],
+  ],
+  ['作業の詳細', ['任务详情', 'Task details']],
+  ['結果をダウンロード', ['下载结果', 'Download result']],
+  ['詳細を見る', ['查看详情', 'View details']],
+  ['オフィス設定', ['办公室设置', 'Office settings']],
+  [
+    'このアカウントで使える機能と、データの扱いを確認します。',
+    [
+      '查看账号可用功能和数据处理方式。',
+      'Check available features and how data is handled.',
+    ],
+  ],
+  ['リーダーができること', ['负责人能做什么', 'Leader capabilities']],
+  ['会話と下書き', ['对话和起草', 'Chat and drafts']],
+  ['担当者への分担', ['团队分工', 'Delegation']],
+  ['利用可能', ['可用', 'Available']],
+  ['未提供', ['未开启', 'Unavailable']],
+  ['サンプルのみ', ['仅示例', 'Examples only']],
+  [
+    '現在の利用枠と期限を確認します。有料請求は発生しません。',
+    [
+      '查看剩余次数和有效期。暂不收费。',
+      'Check your allowance and expiry. No charges.',
+    ],
+  ],
+  ['残りの利用回数', ['剩余次数', 'Remaining']],
+  ['使用済み / 上限', ['已用 / 上限', 'Used / limit']],
+  ['利用期限', ['有效期至', 'Expires']],
+  ['保存した作業はありません。', ['还没有已保存任务。', 'No saved tasks yet.']],
+  ['削除', ['删除', 'Delete']],
+  [
+    '試用の承認をお待ちください。',
+    ['请等待试用审核。', 'Your trial is awaiting approval.'],
+  ],
+  ['トライアル期間が終了しました。', ['试用已结束。', 'Your trial has ended.']],
+  ['続けて編集', ['继续修改', 'Continue editing']],
+  [
+    '入力欄を上書きせずに、先に下書きを保存してください。',
+    ['请先保存输入框里的草稿。', 'Save the draft in your composer first.'],
+  ],
+  [
+    '長い結果は先頭部分だけを入力します。続けますか？',
+    [
+      '结果较长，只带入开头部分，继续吗？',
+      'Only the first part fits. Continue?',
+    ],
+  ],
+  [
+    '以下の内容を修正してください：',
+    ['请修改以下内容：', 'Please revise the following:'],
+  ],
+  ['作業オプション', ['任务选项', 'Task options']],
+  [
+    'ページを閉じても続ける（作業と結果を7日間保存）',
+    [
+      '关掉网页后继续（任务和结果保存 7 天）',
+      'Continue in the background (save task and result for 7 days)',
+    ],
+  ],
+  [
+    '完了・失敗を Telegram に通知する',
+    [
+      '完成或失败时通知 Telegram',
+      'Notify me on Telegram when finished or failed',
+    ],
+  ],
+  ['サンプルから選んで試す', ['体验示例', 'Try a sample']],
+  ['サンプルを選ぶ', ['选择示例', 'Choose a sample']],
+  ['リーダーに依頼する', ['交给负责人', 'Ask your leader']],
+  ['未連携', ['未绑定', 'Not linked']],
+  ['Telegram の連携', ['绑定 Telegram', 'Telegram connection']],
+  [
+    '連携後は Telegram の個人チャットでも、同じ依頼の進捗や下書きを確認できます。機密情報は送らないでください。',
+    [
+      '绑定后可在 Telegram 私聊查看进度和草稿。请勿发送敏感信息。',
+      'Track progress and drafts in a private Telegram chat. Do not send sensitive data.',
+    ],
+  ],
+  ['連携リンクを作る', ['生成绑定链接', 'Create link']],
+  ['連携を解除する', ['解除绑定', 'Unlink']],
+  ['連携を確定', ['确认绑定', 'Confirm']],
+  ['Telegram と連携済み', ['已绑定 Telegram', 'Telegram linked']],
+  ['Telegram を開く', ['打开 Telegram', 'Open Telegram']],
+  ['Telegram に表示された確認コード', ['Telegram 验证码', 'Telegram code']],
+  ['公開情報の参照', ['公开信息', 'Public sources']],
+  [
+    '質問、文章の作成・修正。利用可能な場合は「会話履歴」で保存を管理できます。',
+    [
+      '提问、起草和修改。启用历史后可管理聊天记录。',
+      'Ask, draft and revise. Manage saved chats when history is enabled.',
+    ],
+  ],
+  [
+    '依頼ごとに保存を選ぶと、ページを閉じても続きます。',
+    [
+      '单独保存的任务在关掉网页后继续运行。',
+      'Saved tasks continue when you close the page.',
+    ],
+  ],
+  [
+    '保存した文章作成の依頼は、必要に応じて下書きとレビューに分けます。',
+    ['按需分配起草和审核步骤。', 'Delegate drafting and review when needed.'],
+  ],
+  [
+    '通常の会話で使える公開情報です。メールや個人アカウントにはアクセスしません。',
+    [
+      '可用于对话的公开信息，不读取私人账号或邮件。',
+      'Public sources only. No access to private accounts or mail.',
+    ],
+  ],
+  ['添付を外す', ['移除附件', 'Remove attachment']],
+  ['スポンサー', ['赞助', 'Sponsored']],
+  [
+    '未保存の入力は失われます。言語を変更しますか？',
+    [
+      '切换语言将丢失当前输入，继续吗？',
+      'Switch language and discard unsaved input?',
+    ],
+  ],
+  [
+    'リーダーが必要に応じて担当を分けます。この依頼だけを暗号化して保存します。',
+    [
+      '按需分工，仅加密保存本次任务。',
+      'Delegates as needed. Only this task is saved encrypted.',
+    ],
+  ],
+  [
+    'この依頼だけを暗号化して保存します。',
+    ['仅加密保存本次任务。', 'Only this task is saved encrypted.'],
+  ],
+  [
+    '添付・過去の会話・外部操作は対象外です。利用枠を1回使います。',
+    [
+      '不含附件、历史或外部操作。使用 1 次额度。',
+      'Excludes files, prior chats and external actions. Uses 1 request.',
+    ],
+  ],
+]);
+const choices = ['ja', 'zh', 'en'];
+const key = 'rax-office-language';
+function preference() {
+  const query = new URLSearchParams(location.search).get('lang');
+  if (choices.includes(query)) {
+    try {
+      localStorage.setItem(key, query);
+    } catch {}
+    return query;
+  }
+  try {
+    const saved = localStorage.getItem(key);
+    if (choices.includes(saved)) return saved;
+  } catch {}
+  return 'ja';
+}
+export const language = preference();
+export function tr(text) {
+  if (language === 'ja' || !text) return text;
+  const copy = labels.get(text.trim())?.[language === 'zh' ? 0 : 1];
+  return copy === undefined ? text : text.replace(text.trim(), copy);
+}
+export function translateShell(parent) {
+  if (language === 'ja') return;
+  const walker = document.createTreeWalker(parent, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const n = walker.currentNode;
+    n.nodeValue = tr(n.nodeValue);
+  }
+  for (const field of parent.querySelectorAll('[placeholder]'))
+    field.placeholder = tr(field.placeholder);
+  for (const field of parent.querySelectorAll('[aria-label]'))
+    field.setAttribute('aria-label', tr(field.getAttribute('aria-label')));
+}
+export function languagePicker(host) {
+  document.documentElement.lang = language;
+  document.title = 'RAX AI Office · ' + tr('マイオフィス');
+  const picker = document.createElement('select');
+  picker.className = 'office-language';
+  picker.setAttribute('aria-label', 'Language / 语言 / 言語');
+  for (const [i, name] of ['日本語', '中文', 'English'].entries())
+    picker.add(new Option(name, choices[i]));
+  picker.value = language;
+  picker.onchange = () => {
+    const unsaved =
+      document.querySelector('#office-chat-log > *') ||
+      [
+        ...document.querySelectorAll(
+          'textarea,input:not([type=checkbox]):not([type=hidden]):not([type=radio])',
+        ),
+      ].some((n) => n.value);
+    if (
+      unsaved &&
+      !window.confirm(tr('未保存の入力は失われます。言語を変更しますか？'))
+    ) {
+      picker.value = language;
+      return;
+    }
+    try {
+      localStorage.setItem(key, picker.value);
+    } catch {}
+    const url = new URL(location.href);
+    url.searchParams.set('lang', picker.value);
+    location.replace(url);
+  };
+  host.append(picker);
+}

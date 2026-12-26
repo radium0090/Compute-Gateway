@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  officePlans,
   AdminInputError,
   type AdminLoginSuccess,
   type AdminPrincipal,
@@ -138,7 +139,10 @@ function service(): AdminRouteService {
   };
 }
 
-async function app(value = service()) {
+async function app(
+  value = service(),
+  operations?: import('./admin-routes.js').AdminRouteDependencies['operations'],
+) {
   return buildGateway({
     config,
     logger,
@@ -149,7 +153,12 @@ async function app(value = service()) {
           checks: { postgres: 'ok' as const, redis: 'ok' as const },
         }),
     },
-    admin: { service: value, origin, sessionTtlMs: 28_800_000 },
+    admin: {
+      ...(operations ? { operations } : {}),
+      service: value,
+      origin,
+      sessionTtlMs: 28_800_000,
+    },
   });
 }
 
@@ -242,6 +251,76 @@ describe('administrator routes', () => {
     await gateway.close();
   });
 
+  it('separates operations data and writes behind authenticated CSRF and exact origin checks', async () => {
+    const run = vi.fn(() => Promise.resolve('ok' as const));
+    const gateway = await app(service(), {
+      run,
+      report: () =>
+        Promise.resolve({
+          offices: [],
+          events: [],
+          campaigns: [],
+          replies: [],
+          ledger: [],
+          plans: officePlans,
+          billing: 'disabled',
+          mailEnabled: false,
+        }),
+    });
+    try {
+      const url = '/admin/api/operations';
+      expect((await gateway.inject(url)).statusCode).toBe(401);
+      const overview = await gateway.inject({
+        url,
+        headers: authenticatedHeaders,
+      });
+      expect(overview.json()).toMatchObject({ billing: 'disabled' });
+      const payload = {
+        id: '00000000-0000-4000-8000-000000000001',
+        tenant: '00000000-0000-4000-8000-000000000002',
+        kind: 'trial',
+        expected: 5,
+        limit: 12,
+      };
+      const post = (headers: Record<string, string>, body: object = payload) =>
+        gateway.inject({ method: 'POST', url, headers, payload: body });
+      expect(
+        (
+          await post({
+            ...authenticatedHeaders,
+            origin: 'https://invalid.example',
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (await post({ cookie: authenticatedHeaders.cookie, origin }))
+          .statusCode,
+      ).toBe(401);
+      expect(
+        (await post(authenticatedHeaders, { ...payload, limit: 1000 }))
+          .statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await post(authenticatedHeaders, {
+            kind: 'reply',
+            id: payload.id,
+            inquiry: payload.tenant,
+            text: 'reply',
+            to: 'extra@example.com',
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(run).not.toHaveBeenCalled();
+      expect((await post(authenticatedHeaders)).statusCode).toBe(200);
+      expect(run).toHaveBeenCalledWith(
+        expect.objectContaining({ actor: actor.id }),
+        payload,
+      );
+    } finally {
+      await gateway.close();
+    }
+  });
   it('returns health and content-free activity metadata to an authenticated admin', async () => {
     const gateway = await app();
     const response = await gateway.inject({

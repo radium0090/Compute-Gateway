@@ -36,12 +36,17 @@ reduced.addEventListener('change', sync);
 async function illustrate(room) {
   const { mountPixelOffice } = await import('./office-pixel.js');
   const canvas = room.querySelector('canvas');
-  const staff = Array.from({ length: Number(room.dataset.people) }, (_, i) => ({
-    id: i + 1,
-    palette: i % 6,
-    active: i < 4,
-    awaiting: false,
-  }));
+  const picks = [...room.querySelectorAll('button')];
+  let actorId = 0;
+  const groups = picks.map((pick) =>
+    Array.from({ length: Number(pick.dataset.people) }, () => ({
+      id: ++actorId,
+      palette: (actorId - 1) % 6,
+      active: true,
+      awaiting: false,
+    })),
+  );
+  let staff = groups[0];
   let elapsed = 0,
     step = 0;
   const scene = await mountPixelOffice(canvas, {
@@ -59,12 +64,21 @@ async function illustrate(room) {
     },
   });
   if (!scene) return;
+  for (const [i, pick] of picks.entries()) {
+    pick.disabled = picks.length === 1;
+    pick.onclick = () => {
+      staff = groups[i];
+      for (const item of picks)
+        item.setAttribute('aria-pressed', String(item === pick));
+      scene.update();
+    };
+  }
   scene.update();
   canvas.hidden = false;
   scenes.push(scene);
   sync();
 }
-for (const room of document.querySelectorAll('.room')) {
+for (const room of document.querySelectorAll('.tour')) {
   illustrate(room).catch(() => {
     room.hidden = true;
   });

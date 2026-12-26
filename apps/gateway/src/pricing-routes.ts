@@ -145,6 +145,12 @@ function render(params: URLSearchParams, trial: boolean, login: boolean) {
     p.storageMB >= 1000
       ? String(p.storageMB / 1000) + ' GB'
       : String(p.storageMB) + ' MB';
+  const distribution = (p: (typeof officePlans)[number]) =>
+    Array.from(
+      { length: p.rooms },
+      (_, i) =>
+        Math.floor(p.agents / p.rooms) + (i < p.agents % p.rooms ? 1 : 0),
+    );
   const title = t('料金プラン', '价格方案', 'Pricing');
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} · RAX AI Office</title><link rel="stylesheet" href="/site/app.css"><link rel="stylesheet" href="/site/pricing.css"><script type="module" src="/site/pricing.js"></script></head>
 <body class="pricing"><header><a class="brand" href="/ai-office"><span class="brand-mark">R</span>RAX AI Office</a>
@@ -162,9 +168,16 @@ ${trial ? t('メール確認・承認後、7日間、合計5回。カード不�
       (p) => `<article class="card ${p.id === 'Team' ? 'recommend' : ''}">
 <h3>${p.id} ${p.id === 'Team' ? `<small>${t('おすすめ', '推荐', 'Top pick')}</small>` : ''}</h3>
 <p>${t(...descriptions[p.id])}</p>
-<div class="room" data-people="${String(p.agents)}" aria-hidden="true"><canvas hidden></canvas></div>
 <div class="amount">${money(p[currency])}<small>${monthly}</small></div>
 ${pending}
+<div class="tour"><div class="room" aria-hidden="true"><canvas hidden></canvas></div>
+<div class="floor-pick" role="group" aria-label="${t('オフィスを選択', '选择办公室', 'Select office')}">
+${distribution(p)
+  .map((count, i) => {
+    return `<button type="button" data-people="${String(count)}" aria-pressed="${String(i === 0)}" aria-label="${t('オフィス', '办公室', 'Office')} ${String(i + 1)} · ${String(count)} AI" disabled>${String(i + 1).padStart(2, '0')}</button>`;
+  })
+  .join('')}</div>
+<small class="distribution">${t('各室の人数', '各办公室人数', 'Agents per office')} · ${p.rooms > 1 && p.agents % p.rooms === 0 ? String(p.agents / p.rooms) + ' × ' + String(p.rooms) : distribution(p).join(' / ')}</small></div>
 <ul><li>${t('AI メンバー', 'AI 员工', 'AI agents')} <b>${String(p.agents)}</b></li><li>${t('オフィス', '办公室', 'Offices')} <b>${String(p.rooms)}</b></li><li>Credits <b>${p.credits.toLocaleString('en-US')}</b></li><li>${t('資料庫', '资料库', 'Storage')} <b>${capacity(p)}</b></li></ul>
 <a class="button ${p.id === 'Team' ? '' : 'button-quiet'}" href="${base}&amp;plan=${p.id}#estimate">${t('月額を試算', '估算月费', 'Estimate cost')} →</a>
 <a class="ask" href="/ai-office#contact">${contact} ↗</a></article>`,

@@ -1,3 +1,4 @@
+export { PostgresOperations } from './operations.js';
 export { PostgresApiKeyRepository } from './api-key-repository.js';
 export { PostgresDemoClaimRepository } from './demo-claim-repository.js';
 export {

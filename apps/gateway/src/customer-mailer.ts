@@ -88,14 +88,32 @@ export class ResendCustomerMailer implements CustomerMailerPort {
     });
   }
 
-  private async send(input: {
-    readonly to: string;
-    readonly subject: string;
-    readonly text: string;
-  }): Promise<void> {
-    const response = await this.request('https://api.resend.com/emails', {
+  /** An operator-initiated response to a single persisted inquiry, never a list. */
+  public async reply(email: string, text: string, id: string) {
+    if (!/^[^\s,;<>@]+@[^\s,;<>@]+$/u.test(email)) return 'failed' as const;
+    const response = await this.deliver(
+      { to: email, text, subject: 'RAX Digital · お問い合わせへの回答' },
+      id,
+    );
+    if (response.ok) return 'accepted' as const;
+    return response.status >= 500 ? ('unknown' as const) : ('failed' as const);
+  }
+  private async send(input: { to: string; subject: string; text: string }) {
+    if (!(await this.deliver(input)).ok)
+      throw new Error('Transactional email delivery failed');
+  }
+  private async deliver(
+    input: {
+      readonly to: string;
+      readonly subject: string;
+      readonly text: string;
+    },
+    id?: string,
+  ): Promise<Response> {
+    return this.request('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
+        ...(id ? { 'Idempotency-Key': 'inquiry-' + id } : {}),
         authorization: `Bearer ${this.options.apiKey}`,
         'content-type': 'application/json',
       },
@@ -107,8 +125,5 @@ export class ResendCustomerMailer implements CustomerMailerPort {
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) {
-      throw new Error('Transactional email delivery failed');
-    }
   }
 }

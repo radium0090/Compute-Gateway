@@ -13,7 +13,7 @@
         <div class="brand-mark" aria-hidden="true">R</div>
         <p class="eyebrow">RAX DIGITAL</p>
         <h1 id="login-title">Compute Gateway</h1>
-        <p class="muted">登录管理租户、API Key 与服务状态。</p>
+        <p class="muted">运营控制台 · 仅限授权管理员</p>
         <form id="login-form" class="stack">
           <label>
             <span>管理员邮箱</span>
@@ -45,8 +45,8 @@
         <div class="sidebar-brand">
           <div class="brand-mark small" aria-hidden="true">R</div>
           <div>
-            <strong>RAX Compute</strong>
-            <span>Gateway Console</span>
+            <strong>RAX Digital</strong>
+            <span>Operations Center</span>
           </div>
         </div>
         <nav aria-label="管理后台导航">
@@ -61,6 +61,9 @@
           <button class="nav-item" data-section="keys">API Keys</button>
           <button class="nav-item" data-section="customers">客户账号</button>
           <button class="nav-item" data-section="inquiries">商务咨询</button>
+          <button class="nav-item" data-section="accounts">用量与积分</button
+          ><button class="nav-item" data-section="sponsors">广告管理</button
+          ><button class="nav-item" data-section="audit">操作记录</button>
         </nav>
         <div class="sidebar-foot">
           <span id="admin-name"></span>
@@ -75,7 +78,7 @@
         <header class="topbar">
           <div>
             <p class="eyebrow">RAX DIGITAL / PRODUCTION</p>
-            <h1 id="section-title">服务概览</h1>
+            <h1 id="section-title">运营概览</h1>
           </div>
           <div id="health-pill" class="health-pill pending" role="status">
             正在检查
@@ -112,6 +115,7 @@
         </section>
 
         <section id="overview-section" class="section-view">
+          <div id="ops-summary" class="ops-summary"></div>
           <div class="metric-grid">
             <article class="metric-card">
               <span>租户总数</span>
@@ -129,6 +133,7 @@
               <small>只统计使用时间，不保存请求内容</small>
             </article>
           </div>
+          <div id="activity" class="ops-grid"></div>
           <article class="panel">
             <div class="panel-heading">
               <div>
@@ -263,10 +268,79 @@
           </div>
         </section>
 
+        <section id="accounts-section" class="section-view hidden">
+          <p class="muted">
+            试用次数为实际访问上限。Credits
+            为独立非现金登记，不增加试用次数。Stripe 未启用，不会收费。
+          </p>
+          <details class="panel">
+            <summary>订阅与毛利试算 · 不产生账单</summary>
+            <p>
+              按单一商户每月估算。输入你自己的模型、工具、服务器分摊及支付成本，广告收入可选。不会保存输入。
+            </p>
+            <form id="forecast" class="customer-toolbar">
+              <label>月度方案<select name="plan"></select></label
+              ><label
+                >币种<select name="currency">
+                  <option>JPY</option>
+                  <option>USD</option>
+                </select></label
+              >
+              <label
+                >成本合计<input
+                  type="number"
+                  min="0"
+                  step="any"
+                  name="cost"
+                  required /></label
+              ><label
+                >广告收入<input
+                  type="number"
+                  min="0"
+                  step="any"
+                  name="ad"
+                  value="0"
+                  required
+              /></label>
+              <output id="margin" aria-live="polite"></output>
+            </form>
+          </details>
+          <div id="balances"></div>
+          <h2>最近 50 笔 Credits 变动</h2>
+          <div id="ledger"></div>
+        </section>
+        <section id="audit-section" class="section-view hidden">
+          <h2>最近 30 次运营操作</h2>
+          <div id="events"></div>
+        </section>
+        <section id="sponsors-section" class="section-view hidden">
+          <p>
+            仅面向有效试用办公室。文字赞助位位于办公室场景下方，不进入聊天。保存后需另行启用。
+          </p>
+          <button type="button" id="new-ad" class="button primary">
+            新建赞助位
+          </button>
+          <div id="campaigns"></div>
+        </section>
         <section id="inquiries-section" class="section-view hidden">
           <div class="section-heading">
             <div>
               <h2>商务咨询</h2>
+              <div class="customer-toolbar">
+                <label
+                  >查找咨询<input
+                    id="ticket-search"
+                    type="search"
+                    placeholder="公司、姓名、邮箱或内容" /></label
+                ><label
+                  >状态<select id="ticket-filter">
+                    <option value="">全部</option>
+                    <option value="new">新咨询</option>
+                    <option value="in_progress">处理中</option>
+                    <option value="closed">已关闭</option>
+                  </select></label
+                >
+              </div>
               <p class="muted">官网提交的联系内容。处理完成后可关闭。</p>
             </div>
           </div>
@@ -289,6 +363,19 @@
       </main>
     </div>
 
+    <dialog id="ops-dialog" aria-labelledby="ops-title">
+      <form id="ops-form" class="stack">
+        <div class="panel-heading">
+          <h2 id="ops-title"></h2>
+          <button type="button" class="button secondary" id="ops-close">
+            关闭
+          </button>
+        </div>
+        <div id="ops-body" class="stack"></div>
+        <div role="alert" id="ops-status"></div>
+        <button type="submit" id="ops-save" class="button primary">保存</button>
+      </form>
+    </dialog>
     <dialog id="key-dialog">
       <form id="key-form" class="dialog-card">
         <div class="dialog-heading">
@@ -376,6 +463,6 @@
       </section>
     </dialog>
 
-    <script src="/admin/app.js" defer></script>
+    <script type="module" src="/admin/app.js"></script>
   </body>
 </html>

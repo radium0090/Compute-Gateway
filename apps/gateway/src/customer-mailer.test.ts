@@ -3,6 +3,32 @@ import { describe, expect, it } from 'vitest';
 import { ResendCustomerMailer } from './customer-mailer.js';
 
 describe('ResendCustomerMailer', () => {
+  it('sends a plain-text inquiry reply with a stable receipt and one recipient', async () => {
+    const sent: RequestInit[] = [];
+    const mailer = new ResendCustomerMailer({
+      apiKey: 'test-only',
+      from: 'support@example.com',
+      origin: 'https://example.com',
+      fetch: (_url, init) => {
+        if (init) sent.push(init);
+        return Promise.resolve(new Response(null, { status: 202 }));
+      },
+    });
+    expect(
+      await mailer.reply('one@example.com,two@example.com', 'Hi', 'abc'),
+    ).toBe('failed');
+    expect(await mailer.reply('one@example.com', 'Hi', 'abc')).toBe('accepted');
+    expect(sent).toHaveLength(1);
+    expect(new Headers(sent[0]?.headers).get('Idempotency-Key')).toBe(
+      'inquiry-abc',
+    );
+    const body = sent[0]?.body;
+    if (typeof body !== 'string') throw new Error('Expected a JSON body');
+    expect(JSON.parse(body)).toMatchObject({
+      to: ['one@example.com'],
+      text: 'Hi',
+    });
+  });
   it('sends a bounded verification link through the configured sender', async () => {
     const calls: {
       readonly url: string;

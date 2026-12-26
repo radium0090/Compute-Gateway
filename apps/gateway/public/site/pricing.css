@@ -165,6 +165,53 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
+.tour {
+  margin-top: 12px;
+}
+.floor-pick {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 10px 0;
+}
+.floor-pick button {
+  background: #151b35;
+  border: 1px solid #474f79;
+  border-radius: 8px;
+  color: #d9def6;
+  font: inherit;
+  font-size: 13px;
+  min-height: 40px;
+  padding: 2px;
+  cursor: pointer;
+}
+.floor-pick button[aria-pressed='true'] {
+  background: #c2c8ff;
+  color: #111633;
+  font-weight: 700;
+}
+.floor-pick button:disabled {
+  cursor: default;
+}
+.floor-pick button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 1px;
+}
+.distribution {
+  display: block;
+  color: #cad0eb;
+  font-size: 12px;
+}
+@media (min-width: 621px) {
+  .tour {
+    min-height: 294px;
+  }
+}
+@media (max-width: 620px) {
+  .floor-pick button {
+    min-height: 44px;
+  }
+}
 .amount {
   font-size: clamp(28px, 2.6vw, 38px);
   letter-spacing: -0.04em;

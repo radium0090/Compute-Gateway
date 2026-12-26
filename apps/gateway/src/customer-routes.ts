@@ -127,6 +127,7 @@ export type CustomerRouteService = Pick<
 >;
 
 export interface CustomerRouteDependencies {
+  readonly placement?: import('@rax-digital/application').Operations['placement'];
   readonly service: CustomerRouteService;
   readonly origin: string;
   readonly sessionTtlMs: number;
@@ -425,6 +426,13 @@ export async function registerCustomerRoutes(
     );
   }
   if (office !== undefined || dependencies.officeTrial !== undefined) {
+    const localeJs = await readFile(
+      new URL('../public/console/office-locale.js', import.meta.url),
+      'utf8',
+    );
+    app.get('/console/office-locale.js', async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(localeJs),
+    );
     const officeJs = await readFile(
       new URL('../public/console/office.js', import.meta.url),
       'utf8',
@@ -783,6 +791,28 @@ export async function registerCustomerRoutes(
     },
   );
 
+  const placement = dependencies.placement;
+  if (placement && dependencies.officeTrial) {
+    app.get(
+      '/console/api/office/sponsor/:locale',
+      { config: { rateLimit: consoleApiRateLimit } },
+      async (request, reply) => {
+        const actor = await requirePrincipal(
+          request,
+          reply,
+          dependencies.service,
+          false,
+        );
+        if (!actor) return reply;
+        const locale = (request.params as { locale: string }).locale;
+        return {
+          placement: ['ja', 'zh', 'en'].includes(locale)
+            ? await placement(actor.tenantId, locale)
+            : null,
+        };
+      },
+    );
+  }
   app.get(
     '/console/api/dashboard',
     { config: { rateLimit: consoleApiRateLimit } },

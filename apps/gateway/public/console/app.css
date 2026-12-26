@@ -480,6 +480,7 @@ html[data-product='office'] body {
 }
 
 html[data-product='office'] .logo {
+  margin: 0;
   background: linear-gradient(135deg, #1d2c52, #3b2554);
 }
 
@@ -1287,5 +1288,164 @@ html[data-product='office'] .logo {
   .office-room-shortcut {
     margin-left: auto;
     font-size: 0.8rem;
+  }
+}
+
+/* The workspace shares the product palette, but prioritizes legibility over motion. */
+html[data-product='office'] .auth-story {
+  background:
+    radial-gradient(ellipse at 25% 42%, #292858 0, transparent 62%), #0b1022;
+  padding-inline: clamp(32px, 6vw, 110px);
+}
+html[data-product='office'] .story-copy h1 {
+  font-size: clamp(32px, 3.7vw, 64px);
+  line-height: 1.22;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  line-break: strict;
+}
+html[data-product='office'] .story-foot {
+  color: var(--muted);
+}
+html[data-product='office'] .auth-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-product='office'] .card {
+  position: relative;
+  box-shadow: 0 32px 75px #02040e55;
+  border: 1px solid #394465;
+  border-radius: 22px;
+  background: #101527;
+}
+html[data-product='office'] .card .eyebrow {
+  margin: 8px 100px 30px 0;
+}
+html[data-product='office'] .card .switch {
+  line-height: 2;
+  text-wrap: pretty;
+}
+html[data-product='office'] .card .office-language {
+  position: absolute;
+  top: 23px;
+  right: 24px;
+}
+.office-language {
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  width: auto;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.office-workspace .workspace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.office-workspace .workspace-head > div {
+  margin-right: auto;
+}
+.office-workspace .workspace-head .button {
+  order: 2;
+}
+.office-workspace .office-panel {
+  border-radius: 18px;
+}
+.office-workspace .office-thread {
+  line-height: 1.75;
+  font-size: 16px;
+}
+.office-workspace .office-chat-log p {
+  line-height: 1.76;
+  tab-size: 2;
+}
+.office-workspace .office-chat-log .button {
+  display: inline-flex;
+  align-items: center;
+  margin: 12px 8px 0 0;
+  font-size: 13px;
+  padding: 7px 10px;
+  min-height: 40px;
+}
+.office-workspace .office-chat-panel .office-composer {
+  background: #171e33;
+  border-color: #3d4868;
+  padding: 12px;
+  box-shadow: 0 5px 24px #03061618;
+}
+.office-workspace .office-composer textarea {
+  font-size: 16px;
+  line-height: 1.6;
+}
+#office-sponsor {
+  margin-block: 16px;
+  color: var(--muted);
+  border-block: 1px solid var(--line);
+  padding: 12px 4px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.office-workspace :is(button, a, input, summary, select):focus-visible,
+html[data-product='office'] .card :focus-visible {
+  outline: 3px solid #96bcff;
+  outline-offset: 2px;
+}
+.office-workspace-nav a,
+.office-workspace .button,
+html[data-product='office'] .card :is(button, input:not([type='checkbox'])) {
+  min-height: 44px;
+}
+.office-workspace-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 750px) {
+  html[data-product='office'] .auth-main {
+    padding: 16px 14px max(16px, env(safe-area-inset-bottom));
+  }
+  html[data-product='office'] .card {
+    padding: 24px 20px;
+  }
+  html[data-product='office'] .card .office-language {
+    top: 15px;
+    right: 16px;
+  }
+  .office-workspace .workspace-head > div {
+    flex: 1 0 100%;
+  }
+  .office-workspace .workspace-head {
+    justify-content: space-between;
+  }
+  .office-workspace .office-thread {
+    max-height: 52svh;
+  }
+  .office-workspace-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .office-workspace .office-chat-log .button {
+    min-height: 44px;
+  }
+  .office-workspace .office-panel {
+    padding: 14px;
+  }
+  .office-workspace .office-composer-actions {
+    flex-wrap: wrap;
+  }
+  .office-language {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .office-workspace * {
+    transition: none;
+    scroll-behavior: auto;
   }
 }
