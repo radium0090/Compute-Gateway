@@ -154,6 +154,8 @@ export async function showOffice(app, request, options = {}) {
             <button type="button" class="button secondary" id="office-history-clear" hidden>履歴をすべて削除</button>
           </div>
           <form class="form" hidden>
+            <p class="office-assist" id="office-pins-hint" hidden>自分の短いメッセージを3件まで固定すると、以後の通常チャットで回答モデルに共有します。固定解除後も直近の会話には残ります。履歴の削除・期限切れで固定も消えます。</p>
+            <label class="office-pins-only"><input type="checkbox" id="office-history-pinned">固定のみ</label>
             <label>会話を検索<input name="query" maxlength="120" autocomplete="off"></label>
             <button type="submit" class="button secondary">検索</button>
           </form>

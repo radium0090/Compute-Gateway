@@ -1,6 +1,95 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
   [
+    '通常のテキスト会話を暗号化して保存し、別の端末からも続けられます。直近200件・最長30日。添付付きの会話、資料検索、作業依頼は対象外です。保存は初期状態ではオフです。',
+    [
+      '普通文字对话加密保存，可跨设备继续。最多保留最近 200 条、最长 30 天。附件对话、检索和后台任务不保存到这里。默认关闭。',
+      'Encrypted text chats follow you across devices. Up to 200 exchanges for 30 days. Excludes attachments, lookups and background tasks. Off by default.',
+    ],
+  ],
+  ['会話を検索', ['搜索聊天记录', 'Search chats']],
+  ['検索', ['搜索', 'Search']],
+  ['前のページ', ['上一页', 'Previous']],
+  ['次のページ', ['下一页', 'Next']],
+  ['履歴をすべて削除', ['清空聊天记录', 'Clear history']],
+  ['読み込み中…', ['正在加载…', 'Loading…']],
+  ['このやり取りを削除', ['删除本轮对话', 'Delete exchange']],
+  [
+    'この質問と回答を削除しますか？',
+    [
+      '删除这条消息、回答和相关固定标记？',
+      'Delete the message, answer and any pin?',
+    ],
+  ],
+  [
+    '保存を停止して履歴を削除',
+    ['停止保存并清空记录', 'Stop saving and clear history'],
+  ],
+  ['会話の保存を有効にする', ['开启聊天记录', 'Enable chat history']],
+  [
+    '会話は保存されていません。',
+    ['当前不保存聊天记录。', 'Chat history is off.'],
+  ],
+  ['一致する会話が見つかりませんでした。', ['没有匹配的记录。', 'No matches.']],
+  [
+    '保存された会話はありません。',
+    ['还没有保存的聊天记录。', 'No saved chats.'],
+  ],
+  [
+    '保存を停止し、このアカウントの会話履歴をすべて削除しますか？',
+    [
+      '停止保存并清空此账号的所有聊天记录和固定内容？',
+      'Stop saving and delete all chats and pins on this account?',
+    ],
+  ],
+  [
+    'すべての会話履歴を削除しますか？ 保存設定は変わりません。',
+    [
+      '清空聊天记录和固定内容？保存设置不变。',
+      'Clear history and pins? Your saving preference will not change.',
+    ],
+  ],
+  [
+    '会話履歴を更新できませんでした。再読み込みしてお試しください。',
+    [
+      '无法更新聊天记录，请刷新重试。',
+      'Could not update history. Refresh and retry.',
+    ],
+  ],
+  ['固定のみ', ['只看固定内容', 'Pinned only']],
+  ['固定する', ['固定为记忆', 'Pin as context']],
+  ['固定を解除', ['取消固定', 'Unpin']],
+  [
+    '固定メッセージはありません。',
+    ['没有符合条件的固定消息。', 'No matching pins.'],
+  ],
+  [
+    '自分の短いメッセージを3件まで固定すると、以後の通常チャットで回答モデルに共有します。固定解除後も直近の会話には残ります。履歴の削除・期限切れで固定も消えます。',
+    [
+      '可固定最多 3 条自己的短消息，供后续普通对话的回答模型参考。取消固定后仍可能作为近期对话使用。删除原记录或到期时一并清除。',
+      'Pin up to 3 short messages of your own for the model to use in future text chats. Unpinned messages may still appear in recent context. Pins expire or disappear with their messages.',
+    ],
+  ],
+  [
+    'このメッセージを今後の通常チャットで回答モデルに共有しますか？',
+    [
+      '将这条消息作为后续普通聊天的参考发给回答模型？',
+      'Share this message with the model as context for future text chats?',
+    ],
+  ],
+  [
+    '固定できません。3件の上限または履歴の状態をご確認ください。',
+    [
+      '无法修改固定内容，请检查 3 条上限或记录是否仍有效。',
+      'Check the 3-pin limit and that the message is still available.',
+    ],
+  ],
+  [
+    '長いメッセージは固定できません。',
+    ['此消息过长或含不支持的字符。', 'Too long or unsupported characters.'],
+  ],
+  ['表示中：', ['显示：', 'Showing: ']],
+  [
     '前回の作業を引き続き表示します。',
     ['已接回进行中的任务。', 'Reconnected to work in progress.'],
   ],

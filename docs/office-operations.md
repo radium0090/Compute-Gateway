@@ -28,6 +28,23 @@ Apply the additive operations migration before the new routes. Roll back by rest
 previous signed application image; keep the tables and audit events. Rollback does not
 retract sent mail or undo explicit trial edits. Existing Office feature flags are unchanged.
 
+## Private context pins (next release)
+
+Only an enrolled user who has opted in to encrypted chat history can pin up to
+three of their own short messages (up to 800 serialized UTF-8 bytes each).
+Use **Chat history → Pin as context**, or filter **Pinned only** to inspect
+or remove them. Pins are reference data, not tool permissions. They are
+provided to the ordinary Console chat model, not to group connectors,
+attachments, saved tasks, or lookup tools. Unpinning stops preferential reuse,
+but the message may still appear as recent context. Delete the exchange
+to remove it from the online archive. In-flight requests cannot be recalled.
+
+Migration 0016 adds one flag; no transcript copy, plaintext index, additional
+retention or provider access is introduced. The existing 30-day / 200-turn
+limits, deletion and opt-out apply to pins. History remains off by default;
+follow [the activation checklist](adr/0021-private-office-chat-history.md)
+before enabling it on a host.
+
 ## Agent capability boundaries
 
 | Capability | Available scope | Next gate |

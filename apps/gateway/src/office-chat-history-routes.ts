@@ -6,6 +6,17 @@ import type {
 } from '@rax-digital/application';
 
 const base = '/console/api/office/conversation/history';
+const params = {
+  type: 'object',
+  required: ['id'],
+  properties: {
+    id: {
+      type: 'string',
+      pattern:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    },
+  },
+};
 const config = {
   rateLimit: {
     max: 40,
@@ -28,7 +39,9 @@ export function registerOfficeChatHistoryRoutes(
     return actor === null ? reply : history.page(actor);
   });
 
-  app.post<{ Body: { query?: string; offset?: number } }>(
+  app.post<{
+    Body: { query?: string; offset?: number; pinned_only?: boolean };
+  }>(
     base + '/search',
     {
       config,
@@ -40,6 +53,7 @@ export function registerOfficeChatHistoryRoutes(
           properties: {
             query: { type: 'string', maxLength: 120 },
             offset: { type: 'integer', minimum: 0, maximum: 200 },
+            pinned_only: { type: 'boolean' },
           },
         },
       },
@@ -48,7 +62,12 @@ export function registerOfficeChatHistoryRoutes(
       const actor = await authorize(request, reply, true);
       return actor === null
         ? reply
-        : history.page(actor, request.body.query, request.body.offset);
+        : history.page(
+            actor,
+            request.body.query,
+            request.body.offset,
+            request.body.pinned_only,
+          );
     },
   );
 
@@ -81,22 +100,42 @@ export function registerOfficeChatHistoryRoutes(
     return reply.code(204).send();
   });
 
+  app.put<{ Params: { id: string }; Body: { pinned: boolean } }>(
+    base + '/:id/pin',
+    {
+      config,
+      bodyLimit: 128,
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          required: ['pinned'],
+          additionalProperties: false,
+          properties: { pinned: { type: 'boolean' } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const actor = await authorize(request, reply, true);
+      if (!actor) return reply;
+      if (
+        !(await history.setPinned(
+          actor,
+          request.params.id,
+          request.body.pinned,
+        ))
+      )
+        return reply.code(409).send({ error: { code: 'pin_unavailable' } });
+      return reply.code(204).send();
+    },
+  );
+
   app.delete<{ Params: { id: string } }>(
     base + '/:id',
     {
       config,
       schema: {
-        params: {
-          type: 'object',
-          required: ['id'],
-          properties: {
-            id: {
-              type: 'string',
-              pattern:
-                '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-            },
-          },
-        },
+        params,
       },
     },
     async (request, reply) => {
