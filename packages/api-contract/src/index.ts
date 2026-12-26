@@ -1,3 +1,4 @@
+export { OperatorSchema, type OperatorInput } from './operations.js';
 export {
   LivenessResponseSchema,
   ReadinessResponseSchema,

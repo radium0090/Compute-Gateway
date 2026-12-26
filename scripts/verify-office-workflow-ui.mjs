@@ -34,6 +34,7 @@ let reads = 0;
 let writes = 0;
 let lookups = 0;
 let queued = false;
+let admissions = 0;
 let id;
 const base = '/console/api/office';
 const trial = {
@@ -100,9 +101,10 @@ async function request(path, options) {
     const body = JSON.parse(options.body);
     if (!body.allow_store || body.message !== 'Write a draft for the customer') throw new Error('Bad admission');
     id = body.operation_id;
-    queued = true;
+    queued = true;admissions++;
     return { task: { id, status: 'queued' } };
   }
+  if (enabled && path === base + '/tasks') return {tasks:queued && calls<2?[{id,status:'running'}]:[]};
   if (path === base + '/tasks/' + id) {
     calls++;
     if (calls < 2) return { task: { status: 'running' }, steps: runSteps };
@@ -189,6 +191,14 @@ try {
     assert(queued && calls >= 2, 'background work was not tracked');
     assert(document.querySelector('.office-work-card')?.textContent.includes('完了'), 'missing foreground progress');
     assert(document.querySelector('#office-chat-log').textContent.includes('Synthetic reviewed draft'), 'missing result');
+    const edit=[...document.querySelectorAll('#office-chat-log button')].find(b=>b.textContent==='続けて編集');
+    assert(edit,'missing follow-up edit');
+    edit.click();
+    assert(text.value.includes('Synthetic reviewed draft') && !document.querySelector('#office-save-task').checked,'follow-up must be an editable draft');
+    calls=1;
+    await showOffice(app,request);
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert(admissions===1 && document.querySelector('#office-chat-log').textContent.includes('Synthetic reviewed draft'),'reconnect did not recover the running task exactly once');
   }
   assert(innerWidth === Number(params.get('width')), 'unexpected viewport size');
   assert(document.documentElement.scrollWidth <= innerWidth + 1, 'page overflows viewport');
@@ -207,6 +217,7 @@ const served = new Map([
   ['/console/app.css', ['app.css', 'text/css']],
   ...[
     'office.js',
+    'office-locale.js',
     'office-files.js',
     'office-materials.js',
     'office-chat-history.js',

@@ -124,8 +124,7 @@ paid credit wallet. See the [group chat connector](office-leader-group-api.md)
 and [Pixel Agents integration plan](office-pixel-agents-integration.md).
 
 Standard trials still start with five operations. An explicitly authorized
-database operator may set a larger total for one active tenant (maximum 999);
-this is not exposed to customers or through a new admin form. A grant does not
+administrator may adjust a current trial total in the [operations dashboard](office-operations.md) (maximum 999). A grant does not
 erase admitted operations, extend the trial, or enable billing or tools.
 
 The workroom has one conversation composer. Free-form questions, drafts, and

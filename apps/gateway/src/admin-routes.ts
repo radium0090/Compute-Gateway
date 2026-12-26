@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import {
+  OperatorSchema,
+  type OperatorInput,
   AdminApiKeyCreateRequestSchema,
   AdminApiKeyPathSchema,
   AdminApiKeyQuerySchema,
@@ -75,6 +77,10 @@ export type AdminRouteService = Pick<
 >;
 
 export interface AdminRouteDependencies {
+  readonly operations?: Pick<
+    import('@rax-digital/application').Operations,
+    'run' | 'report'
+  >;
   readonly officeTrialModel?: string;
   readonly service: AdminRouteService;
   readonly readinessProbe: ReadinessProbe;
@@ -217,6 +223,13 @@ export async function registerAdminRoutes(
     readFile(new URL('../public/admin/app.css', import.meta.url), 'utf8'),
     readFile(new URL('../public/admin/app.js', import.meta.url), 'utf8'),
   ]);
+  const operationsJs = await readFile(
+    new URL('../public/admin/operations.js', import.meta.url),
+    'utf8',
+  );
+  app.get('/admin/operations.js', async (_request, reply) =>
+    reply.type('text/javascript; charset=utf-8').send(operationsJs),
+  );
   const loginLimiter = dependencies.loginLimiter ?? new AdminLoginLimiter();
 
   app.addHook('onSend', async (request, reply) => {
@@ -233,6 +246,62 @@ export async function registerAdminRoutes(
     });
   });
 
+  const operations = dependencies.operations;
+  if (operations) {
+    app.get(
+      '/admin/api/operations',
+      { config: { rateLimit: adminApiRateLimit } },
+      async (request, reply) => {
+        const actor = await requirePrincipal(
+          request,
+          reply,
+          dependencies.service,
+          { mutation: false },
+        );
+        return actor === null ? reply : operations.report();
+      },
+    );
+    app.post<{ Body: OperatorInput }>(
+      '/admin/api/operations',
+      {
+        schema: { body: OperatorSchema },
+        config: {
+          rateLimit: {
+            max: 20,
+            timeWindow: '1 minute',
+            groupId: 'operator-write',
+          },
+        },
+      },
+      async (request, reply) => {
+        if (!checkOrigin(request, reply, dependencies.origin)) return reply;
+        const actor = await requirePrincipal(
+          request,
+          reply,
+          dependencies.service,
+          { mutation: true },
+        );
+        if (!actor) return reply;
+        const result = await operations.run(
+          { actor: actor.id, request: request.id },
+          request.body,
+        );
+        if (result === 'ok') return { updated: true };
+        const messages = {
+          conflict: '记录已变更、重复操作或条件不符。请刷新确认。',
+          unavailable: '邮件服务未配置。',
+          failed: '服务商拒绝发送，请检查配置。',
+          unknown: '发送状态待核实。请在邮件服务商核实，不要重发。',
+        };
+        return adminError(
+          reply,
+          result === 'conflict' ? 409 : 503,
+          result,
+          messages[result],
+        );
+      },
+    );
+  }
   app.get('/admin', async (_request, reply) => reply.redirect('/admin/', 308));
   app.get('/admin/', async (_request, reply) =>
     reply.type('text/html; charset=utf-8').send(html),

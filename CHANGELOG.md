@@ -5,6 +5,14 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-26
+
+- Add audited trial adjustments, manual non-cash credits, support replies and
+  opt-in sponsored placements to the operator dashboard. No checkout or billing.
+- Localize core Office screens, reuse answers and saved results in editable
+  follow-ups, and preview the actual room distribution of each plan.
+- Apply the additive operations migration before serving the new admin routes.
+
 ## 0.4.10 - 2026-12-25
 
 - Preview AI Office plans in Japanese, Chinese and English, compare future

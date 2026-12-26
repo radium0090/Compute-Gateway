@@ -1,4 +1,4 @@
-'use strict';
+import { setupOperations } from './operations.js';
 
 const state = {
   csrfToken: sessionStorage.getItem('rcg_admin_csrf'),
@@ -47,7 +47,25 @@ function showError(message) {
 }
 
 function setSignedOut() {
+  ops.reset();
   state.user = null;
+  for (const key of ['tenants', 'keys', 'customers', 'inquiries'])
+    state[key] = [];
+  state.officeTrialModel = null;
+  for (const id of [
+    'tenant-table',
+    'key-table',
+    'customer-table',
+    'inquiry-table',
+    'created-credential',
+    'admin-name',
+    'admin-email',
+  ])
+    byId(id).replaceChildren();
+  for (const modal of consoleView.ownerDocument.querySelectorAll(
+    'dialog[open]',
+  ))
+    modal.close();
   state.csrfToken = null;
   sessionStorage.removeItem('rcg_admin_csrf');
   consoleView.classList.add('hidden');
@@ -240,6 +258,15 @@ async function updateCustomer(customer, status, trial = false) {
   }
 }
 
+const ops = setupOperations({
+  api,
+  state,
+  refresh,
+  formatDate,
+  showError,
+  setSignedOut,
+  renderInquiries,
+});
 function renderCustomers() {
   const body = byId('customer-table');
   const filter = byId('customer-filter').value;
@@ -335,6 +362,7 @@ function renderCustomers() {
       controls.append(approve);
       button.className = 'button secondary';
     }
+    controls.prepend(ops.details(customer));
     controls.append(button);
     action.append(controls);
     row.append(action);
@@ -347,17 +375,22 @@ byId('customer-filter').addEventListener('change', renderCustomers);
 byId('refresh-customers').addEventListener('click', refresh);
 
 async function updateInquiry(inquiry, status) {
-  await api(`/inquiries/${encodeURIComponent(inquiry.id)}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ status }),
-  });
-  await refresh();
+  try {
+    await api(`/inquiries/${encodeURIComponent(inquiry.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    await refresh();
+  } catch (error) {
+    if (error.status === 401) setSignedOut();
+    else showError(error.message);
+  }
 }
 
 function renderInquiries() {
   const body = byId('inquiry-table');
   body.replaceChildren();
-  for (const inquiry of state.inquiries) {
+  for (const inquiry of state.inquiries.filter(ops.visible)) {
     const row = document.createElement('tr');
     row.append(
       makeCell(`${inquiry.name}\n${inquiry.email}`),
@@ -368,6 +401,7 @@ function renderInquiries() {
     statusCell.append(badge(inquiry.status));
     row.append(statusCell, makeCell(formatDate(inquiry.created_at)));
     const action = document.createElement('td');
+    ops.ticket(inquiry, action, statusCell);
     if (inquiry.status === 'new') {
       const progress = document.createElement('button');
       progress.type = 'button';
@@ -427,7 +461,8 @@ function renderDashboard(data) {
 }
 
 async function refresh() {
-  if (state.user?.must_change_password) return;
+  const current = state.user;
+  if (!current || current.must_change_password) return;
   showError('');
   try {
     const [dashboard, tenants, keys, customers, inquiries] = await Promise.all([
@@ -437,6 +472,7 @@ async function refresh() {
       api('/customers'),
       api('/inquiries'),
     ]);
+    if (current !== state.user) return;
     state.tenants = tenants.data;
     state.keys = keys.data;
     state.customers = customers.data;
@@ -445,6 +481,8 @@ async function refresh() {
     renderDashboard(dashboard);
     renderTenants();
     renderKeys();
+    await ops.refresh();
+    if (current !== state.user) return;
     renderCustomers();
     renderInquiries();
   } catch (error) {
@@ -523,7 +561,10 @@ document.querySelectorAll('.nav-item').forEach((item) => {
     item.setAttribute('aria-current', 'page');
     const section = item.dataset.section;
     const titles = {
-      overview: '服务概览',
+      overview: '运营概览',
+      accounts: '用量与积分',
+      sponsors: '广告管理',
+      audit: '操作记录',
       tenants: '租户管理',
       keys: 'API Key 管理',
       customers: '客户账号',
@@ -587,6 +628,9 @@ byId('key-form').addEventListener('submit', async (event) => {
   }
 });
 
+byId('credential-dialog').addEventListener('close', () => {
+  byId('created-credential').textContent = '';
+});
 byId('copy-credential').addEventListener('click', async () => {
   await navigator.clipboard.writeText(byId('created-credential').textContent);
   byId('copy-credential').textContent = '已复制';

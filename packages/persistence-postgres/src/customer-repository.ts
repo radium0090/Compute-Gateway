@@ -1,3 +1,4 @@
+import { transaction } from './transaction.js';
 import type { Pool, PoolClient } from 'pg';
 
 import {
@@ -219,24 +220,6 @@ function policiesMatch(left: ApiKeyPolicy, right: ApiKeyPolicy): boolean {
       (pattern, index) => pattern === right.allowedModelPatterns[index],
     )
   );
-}
-
-async function transaction<T>(
-  pool: Pool,
-  operation: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await operation(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
 }
 
 const userColumns = `id, tenant_id, email, display_name, password_hash, status,

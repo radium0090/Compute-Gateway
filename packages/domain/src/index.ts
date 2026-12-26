@@ -1,3 +1,4 @@
+export type * from './operations.js';
 export {
   apiKeyHash,
   apiKeyId,

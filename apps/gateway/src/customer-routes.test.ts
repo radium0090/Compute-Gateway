@@ -367,6 +367,20 @@ describe('customer and product routes', () => {
       );
       expect(price.body).toContain('Coming Soon');
       expect(price.body).toContain('$117</output>');
+      const teams = price.body
+        .split('<article class="card ')
+        .slice(1)
+        .map((part) =>
+          Array.from(part.matchAll(/data-people="(\d+)"/gu), (match) =>
+            Number(match[1]),
+          ),
+        );
+      expect(teams).toEqual([
+        [1],
+        [3],
+        [3, 3, 2],
+        Array.from({ length: 10 }, () => 2),
+      ]);
       expect(price.body).toContain('/ai-office#contact');
       expect(price.body).not.toContain('/console/register');
       expect(price.body).not.toContain('stripe.com');

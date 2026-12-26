@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 import {
+  Operations,
   AdminConsoleService,
   CreateChatCompletionService,
   CustomerConsoleService,
@@ -45,6 +46,7 @@ import {
 } from '@rax-digital/observability';
 import {
   PostgresApiKeyRepository,
+  PostgresOperations,
   PostgresAdminAuditRepository,
   PostgresAdminControlRepository,
   PostgresAdminIdentityRepository,
@@ -336,6 +338,19 @@ export async function runGateway(
         providers,
         resilience,
       );
+      const operations = new Operations(
+        new PostgresOperations(pool),
+        config.consoleEnabled &&
+          config.consoleResendApiKey &&
+          config.consoleMailFrom &&
+          config.consoleOrigin
+          ? new ResendCustomerMailer({
+              apiKey: config.consoleResendApiKey,
+              from: config.consoleMailFrom,
+              origin: config.consoleOrigin,
+            })
+          : undefined,
+      );
       const admin = (() => {
         if (!config.adminEnabled) return undefined;
         if (
@@ -350,6 +365,7 @@ export async function runGateway(
           sessionPepper: config.adminSessionPepper,
         });
         return {
+          operations,
           service: new AdminConsoleService(
             new PostgresAdminIdentityRepository(pool),
             new PostgresAdminControlRepository(pool),
@@ -653,6 +669,7 @@ export async function runGateway(
           ),
           origin: config.consoleOrigin,
           sessionTtlMs: config.consoleSessionTtlMs,
+          placement: operations.placement.bind(operations),
           registrationEnabled: config.consoleRegistrationEnabled,
           ...(materialStore !== undefined
             ? {
