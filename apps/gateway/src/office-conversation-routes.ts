@@ -108,6 +108,7 @@ export function registerOfficeConversationRoutes(
         history?: ContextTurn[];
         attachment?: OfficeChatAttachment;
         consoleLookup?: boolean;
+        pinned?: readonly string[];
       },
       thread?: { thread_id: string; reply_to: string },
       durable?: {
@@ -235,7 +236,7 @@ export function registerOfficeConversationRoutes(
             operationId: request.body.operation_id,
             message: request.body.message,
             ...(prepared !== undefined
-              ? { history: prepared.history }
+              ? { history: prepared.history, pinned: prepared.pinned }
               : request.body.history === undefined
                 ? {}
                 : { history: request.body.history }),

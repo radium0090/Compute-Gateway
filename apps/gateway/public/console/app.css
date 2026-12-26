@@ -1057,6 +1057,25 @@ html[data-product='office'] .logo {
   min-height: 44px;
 }
 
+.office-transcript button[aria-pressed='true'] {
+  border-color: #b6b0ff;
+  background: #342f61;
+  color: #f5f5ff;
+}
+.office-workspace .form .office-pins-only {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.office-workspace .office-pins-only input {
+  margin: 0;
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+  accent-color: #aaa0ff;
+}
 .office-transcript {
   display: grid;
   gap: 12px;

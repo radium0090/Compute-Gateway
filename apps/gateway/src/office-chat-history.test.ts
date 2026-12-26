@@ -46,13 +46,29 @@ function fixture() {
       },
     ),
     read: vi.fn<OfficeChatHistoryRepository['read']>(
-      (_owner, _version, limit) => Promise.resolve(rows.slice(0, limit)),
+      (_owner, _version, limit, filter) =>
+        Promise.resolve(
+          rows
+            .filter(
+              (row) =>
+                (!filter?.id || row.id === filter.id) &&
+                (!filter?.pinnedOnly || row.pinned),
+            )
+            .slice(0, limit),
+        ),
+    ),
+    setPinned: vi.fn<OfficeChatHistoryRepository['setPinned']>(
+      (_owner, _generation, id, pinned) => {
+        rows = rows.map((r) => (r.id === id ? { ...r, pinned } : r));
+        return Promise.resolve(true);
+      },
     ),
     append: vi.fn<OfficeChatHistoryRepository['append']>(
       (_owner, version, id, sealed) => {
         if (!enabled || version !== String(generation))
           return Promise.resolve(false);
         rows.unshift({
+          pinned: false,
           id,
           sealed,
           createdAt: new Date('2026-12-24T00:00:00Z'),
@@ -72,7 +88,9 @@ function fixture() {
     'rax-office-chat',
   );
   const archive = new OfficeChatHistory(repository, cipher, tenant);
-  const app = Fastify();
+  const app = Fastify({
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+  });
   const respond = vi.fn<OfficeConversation['respond']>(() =>
     Promise.resolve({
       status: 'answered',
@@ -110,6 +128,46 @@ function fixture() {
 }
 
 describe('Office chat history', () => {
+  it('pins only the signed-in user message, not replies, attachments or arbitrary client notes', async () => {
+    const { app, archive, send, respond } = fixture();
+    try {
+      await archive.setEnabled(owner, true);
+      const note = '请优先列出待确认的事项。';
+      const id = (await send(note)).json<{ operation_id: string }>()
+        .operation_id;
+      const url = history + '/' + id + '/pin';
+      const pin = (headers: Record<string, string>, pinned: boolean) =>
+        app.inject({ method: 'PUT', url, headers, payload: { pinned } });
+      expect((await pin(header, true)).statusCode).toBe(401);
+      expect(
+        (await pin({ ...post, 'x-fixture': 'other' }, true)).statusCode,
+      ).toBe(404);
+      expect((await pin(post, true)).statusCode).toBe(204);
+      expect((await send('test', { pinned: ['forged'] })).statusCode).toBe(400);
+      await send('第二次对话');
+      expect(respond.mock.calls.at(-1)?.[0].pinned).toEqual([note]);
+      await send('读文件', {
+        attachment: {
+          name: 'a.txt',
+          text: 'data',
+          allow_model_processing: true,
+        },
+      });
+      expect(respond.mock.calls.at(-1)?.[0].pinned).toBeUndefined();
+      expect((await pin(post, false)).statusCode).toBe(204);
+      expect((await archive.prepare(owner))?.pinned).toEqual([]);
+      const large = await send('长'.repeat(300));
+      expect(
+        await archive.setPinned(
+          owner,
+          large.json<{ operation_id: string }>().operation_id,
+          true,
+        ),
+      ).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
   it('starts off, requires explicit authorization, pages and searches opted-in records, and deletes on request', async () => {
     const { app, repository, send, respond } = fixture();
     try {

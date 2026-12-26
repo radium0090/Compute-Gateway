@@ -68,7 +68,13 @@ async function request(path, options) {
   }
   if (archive && path === history + '/search') {
     if (!options.mutation || options.method !== 'POST') throw new Error('Search phrase must stay out of the URL');
-    return { enabled: archiveEnabled, turns: transcript.filter(t => t.message.includes(JSON.parse(options.body).query)), more: false, retention: { page: 12 } };
+    return { enabled: archiveEnabled, turns: transcript.filter(t => t.message.includes(JSON.parse(options.body).query)&&(!JSON.parse(options.body).pinned_only||t.pinned)), more: false, retention: { page: 12 } };
+  }
+  if(archive && path.endsWith('/pin') && options.method==='PUT') {
+    const turn=transcript.find(t=>history+'/'+t.id+'/pin'===path);
+    if(!turn||!options.mutation)throw new Error('unauthorized pin');
+    turn.pinned=JSON.parse(options.body).pinned;
+    return null;
   }
   if (archive && path.startsWith(history + '/') && options?.method === 'DELETE') {
     if (!options.mutation) throw new Error('Missing delete CSRF');
@@ -77,7 +83,7 @@ async function request(path, options) {
   }
   if (archive && path === base + '/conversation') {
     const input = JSON.parse(options.body);
-    transcript = [{ id: input.operation_id, message: input.message, answer: '保存される回答 <b>本文</b>', created_at: '2026-12-21T00:00:00.000Z' }];
+    transcript = [{ can_pin:true, pinned:false,id: input.operation_id, message: input.message, answer: '保存される回答 <b>本文</b>', created_at: '2026-12-21T00:00:00.000Z' }];
     return { saved: true, text: transcript[0].answer };
   }
   if (knowledge && path === base + '/materials/locate') {
@@ -158,7 +164,14 @@ try {
     await wait();
     assert(document.querySelector('.office-transcript li')?.textContent.includes('日本語の案内'), 'search result missing');
     window.confirm = () => true;
-    document.querySelector('.office-transcript li button').click();
+    const pins=()=>document.querySelector('.office-transcript button[aria-pressed]');
+    pins().click();await wait();
+    assert(transcript[0].pinned&&pins().getAttribute('aria-pressed')==='true','pin did not persist');
+    const filter=document.querySelector('#office-history-pinned');
+    filter.click();await wait();pins().click();await wait();
+    assert(!pins()&&!transcript[0].pinned,'pin filter showed a removed pin');
+    filter.click();await wait();
+    document.querySelector('.office-transcript li button:not([aria-pressed])').click();
     await wait();
     assert(!document.querySelector('.office-transcript li') && !document.querySelector('#office-chat-log').textContent.includes('保存される回答'), 'deleting the entry left its content in view');
   } else if (knowledge) {

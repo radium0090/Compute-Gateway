@@ -1,4 +1,5 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
+import { transaction } from './transaction.js';
 
 import type {
   OfficeChatHistoryRepository,
@@ -13,21 +14,6 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
     return [owner.tenantId, owner.id];
   }
 
-  private async transaction<T>(run: (client: PoolClient) => Promise<T>) {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const result = await run(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-  }
-
   public async preference(owner: OfficeChatOwner) {
     const { rows } = await this.pool.query<OfficeChatPreference>(
       `SELECT enabled, generation::text FROM office_chat_preferences
@@ -38,7 +24,7 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
   }
 
   public async setEnabled(owner: OfficeChatOwner, enabled: boolean) {
-    await this.transaction(async (client) => {
+    await transaction(this.pool, async (client) => {
       const scope = this.scope(owner);
       await client.query(
         `INSERT INTO office_chat_preferences (tenant_id,user_id,enabled)
@@ -57,24 +43,71 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
     });
   }
 
-  public async read(owner: OfficeChatOwner, generation: string, limit: number) {
+  public async read(
+    owner: OfficeChatOwner,
+    generation: string,
+    limit: number,
+    filter?: { pinnedOnly?: boolean; id?: string },
+  ) {
     const { rows } = await this.pool.query<{
       id: string;
       created_at: Date;
       sealed: Uint8Array;
+      pinned: boolean;
     }>(
-      `SELECT t.id,t.created_at,t.sealed FROM office_chat_turns t
+      `SELECT t.id,t.created_at,t.sealed,t.pinned FROM office_chat_turns t
        JOIN office_chat_preferences p USING (tenant_id,user_id)
        WHERE t.tenant_id=$1 AND t.user_id=$2 AND p.enabled AND p.generation=$3
         AND t.expires_at > statement_timestamp()
+        AND (NOT $5::boolean OR t.pinned) AND ($6::uuid IS NULL OR t.id=$6)
        ORDER BY t.created_at DESC,t.id DESC LIMIT $4`,
-      [...this.scope(owner), generation, limit],
+      [
+        ...this.scope(owner),
+        generation,
+        limit,
+        filter?.pinnedOnly ?? false,
+        filter?.id ?? null,
+      ],
     );
-    return rows.map(({ id, sealed, created_at }) => ({
+    return rows.map(({ id, sealed, created_at, pinned }) => ({
+      pinned,
       id,
       sealed,
       createdAt: created_at,
     }));
+  }
+
+  public async setPinned(
+    owner: OfficeChatOwner,
+    generation: string,
+    id: string,
+    pinned: boolean,
+    limit: number,
+  ) {
+    return transaction(this.pool, async (client) => {
+      const scope = this.scope(owner);
+      // Serialize pin limits with deletion, opt-out, and other devices.
+      const lock = await client.query(
+        `SELECT 1 FROM office_chat_preferences
+        WHERE tenant_id=$1 AND user_id=$2 AND enabled AND generation=$3 FOR UPDATE`,
+        [...scope, generation],
+      );
+      if (!lock.rowCount) return false;
+      const updated = await client.query(
+        `UPDATE office_chat_turns SET pinned=$4
+      WHERE tenant_id=$1 AND user_id=$2 AND id=$3 AND expires_at>statement_timestamp()
+      AND (NOT $4 OR pinned OR (SELECT count(*) FROM office_chat_turns
+        WHERE tenant_id=$1 AND user_id=$2 AND pinned AND expires_at>statement_timestamp())<$5)`,
+        [...scope, id, pinned, limit],
+      );
+      // An in-flight response based on a withdrawn note cannot re-enter history.
+      if (updated.rowCount && !pinned)
+        await client.query(
+          'UPDATE office_chat_preferences SET generation=generation+1 WHERE tenant_id=$1 AND user_id=$2',
+          scope,
+        );
+      return updated.rowCount === 1;
+    });
   }
 
   public async append(
@@ -84,7 +117,7 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
     sealed: Uint8Array,
     maxTurns: number,
   ) {
-    return this.transaction(async (client) => {
+    return transaction(this.pool, async (client) => {
       const scope = this.scope(owner);
       // All writers, including deletes, take the same preference row lock.
       // A reply generated before a clear/opt-out cannot resurrect a transcript.
@@ -111,7 +144,7 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
   }
 
   public async delete(owner: OfficeChatOwner, id?: string) {
-    await this.transaction(async (client) => {
+    await transaction(this.pool, async (client) => {
       const scope = this.scope(owner);
       await client.query(
         `UPDATE office_chat_preferences SET generation=generation+1
