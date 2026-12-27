@@ -142,6 +142,12 @@ try {
   assert(capability('team') === (enabled ? '利用可能' : '未提供'), 'incorrect team access');
   assert(capability('notification') === (enabled ? 'Telegram の連携が必要' : '未提供'), 'unlinked bot cannot send notices');
   assert(capability('materials') === (knowledge ? '利用可能' : '未提供'), 'materials flag must be granted separately');
+  const shortcut = (v) => document.querySelector('[data-shortcut="' + v + '"]');
+  assert(shortcut('history').hidden === !archive && shortcut('tasks').hidden === !enabled, 'shortcuts must follow server permissions');
+  assert(!shortcut('library').hidden, 'library must be discoverable');
+  shortcut('library').click();
+  assert(!document.querySelector('[data-office-page="library"]').hidden, 'library shortcut failed');
+  assert(document.querySelector('#office-library-access').hidden === knowledge && document.querySelector('#office-materials').hidden !== knowledge, 'library must not offer unauthorized uploads');
   document.querySelector('[data-office-view="room"]').click();
   assert(document.querySelector('#office-background').hidden !== enabled, 'background control disagrees with entitlement');
   const locate = document.querySelector('#office-locate');
