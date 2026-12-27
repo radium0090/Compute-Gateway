@@ -24,6 +24,7 @@ interface JobRow {
   readonly notice: OfficeTaskNotice;
   readonly attempts: number;
   readonly created_at: Date;
+  readonly scheduled_at: Date | null;
   readonly updated_at: Date;
   readonly expires_at: Date;
 }
@@ -34,7 +35,7 @@ type ExecutionRow = JobRow & {
 };
 
 const metadata =
-  'tenant_id,id,status,notify,notice,attempts,created_at,updated_at,expires_at';
+  'tenant_id,id,status,notify,notice,attempts,created_at,updated_at,expires_at,scheduled_at';
 const trialJoinsFor = (plan: '$2' | '$7') => `
   FROM office_trials o JOIN tenants t ON t.id = o.tenant_id
   JOIN customer_tenant_entitlements e ON e.tenant_id = o.tenant_id
@@ -55,6 +56,7 @@ function toJob(row: JobRow): OfficeTaskJob {
     notice: row.notice,
     attempts: row.attempts,
     createdAt: row.created_at,
+    ...(row.scheduled_at ? { scheduledAt: row.scheduled_at } : {}),
     updatedAt: row.updated_at,
     expiresAt: row.expires_at,
   };
@@ -69,6 +71,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
     payload: Uint8Array,
     notify: boolean,
     kind: OfficeTaskKind = 'leader_text',
+    scheduledAt?: Date,
   ): Promise<OfficeTaskAdmission> {
     const client = await this.pool.connect();
     try {
@@ -77,12 +80,16 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
       // trial-row lock used for ordinary chat and Telegram admission.
       const eligible = await client.query<{
         operation_limit: number;
+        valid_time: boolean;
         chat: string | null;
       }>(
         `SELECT o.operation_limit,
+          ($3::timestamptz IS NULL OR
+            ($3 > clock_timestamp() AND $3 <= transaction_timestamp() + interval '24 hours'
+             AND $3 < o.expires_at - interval '1 minute')) AS valid_time,
           (SELECT b.chat_id FROM office_trial_telegram_bindings b WHERE b.tenant_id = o.tenant_id) AS chat
           ${trialJoins} FOR UPDATE OF o`,
-        [tenant, officeTrialPlanCode],
+        [tenant, officeTrialPlanCode, scheduledAt ?? null],
       );
       const trial = eligible.rows[0];
       let result: OfficeTaskAdmission = { status: 'unavailable' };
@@ -96,7 +103,12 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
         ).rows[0];
         if (prior !== undefined) {
           // Never replace a saved task or change its notification on retry.
-          result = { status: 'replay', job: toJob(prior) };
+          result =
+            prior.scheduled_at?.getTime() === scheduledAt?.getTime()
+              ? { status: 'replay', job: toJob(prior) }
+              : { status: 'conflict' };
+        } else if (!trial.valid_time) {
+          result = { status: 'invalid_schedule' };
         } else if (notify && trial.chat === null) {
           result = { status: 'notification_unavailable' };
         } else {
@@ -109,7 +121,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
               `SELECT count(*)::integer AS used,
                     coalesce(bool_or(operation_id = $2), false) AS seen,
                     (SELECT count(*)::integer FROM office_task_jobs j
-                       WHERE j.tenant_id = $1 AND status IN ('queued', 'running')
+                       WHERE j.tenant_id = $1 AND status IN ('scheduled','queued', 'running')
                          AND expires_at > clock_timestamp()) AS pending
               FROM office_trial_operations WHERE tenant_id = $1`,
               [tenant, id],
@@ -128,9 +140,10 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
             );
             const job = (
               await client.query<JobRow>(
-                `INSERT INTO office_task_jobs (tenant_id,id,kind,status,payload,notify,notice_chat_id,created_at,updated_at,expires_at)
-               VALUES ($1,$2,$6,'queued',$3,$4,$5,statement_timestamp(),statement_timestamp(),
-                 statement_timestamp() + interval '7 days')
+                `INSERT INTO office_task_jobs (tenant_id,id,kind,status,payload,notify,notice_chat_id,created_at,updated_at,expires_at,scheduled_at)
+               VALUES ($1,$2,$6,CASE WHEN $7::timestamptz IS NULL THEN 'queued' ELSE 'scheduled' END,
+                 $3,$4,$5,transaction_timestamp(),statement_timestamp(),
+                 transaction_timestamp() + interval '7 days',$7)
                RETURNING ${metadata}`,
                 [
                   tenant,
@@ -139,6 +152,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
                   notify,
                   notify ? trial.chat : null,
                   kind,
+                  scheduledAt ?? null,
                 ],
               )
             ).rows[0];
@@ -176,7 +190,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
     const { rows } = await this.pool.query<JobRow>(
       `SELECT ${metadata} FROM office_task_jobs
        WHERE tenant_id = $1 AND expires_at > clock_timestamp()
-       ORDER BY created_at DESC, id LIMIT 20`,
+       ORDER BY (status IN ('scheduled','queued','running')) DESC, created_at DESC, id LIMIT 20`,
       [tenant],
     );
     return rows.map(toJob);
@@ -200,9 +214,11 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
       `WITH candidate AS (
           SELECT j.tenant_id, j.id FROM office_task_jobs j
           WHERE j.tenant_id = $1 AND j.expires_at > clock_timestamp() AND j.attempts < 2
-            AND (j.status = 'queued' OR (j.status = 'running' AND j.lease_until <= clock_timestamp()))
+            AND (j.status = 'queued'
+                 OR (j.status='scheduled' AND j.scheduled_at <= statement_timestamp())
+                 OR (j.status = 'running' AND j.lease_until <= clock_timestamp()))
             AND EXISTS (SELECT 1 ${trialJoins})
-          ORDER BY j.created_at, j.id
+          ORDER BY coalesce(j.scheduled_at,j.created_at), j.id
           LIMIT 1 FOR UPDATE OF j SKIP LOCKED
         ) UPDATE office_task_jobs j
         SET status = 'running', attempts = j.attempts + 1, lease_id = $3,
@@ -250,7 +266,7 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
     const result = await this.pool.query(
       `UPDATE office_task_jobs SET status = 'cancelled', payload = NULL,
          lease_id = NULL, lease_until = NULL, updated_at = clock_timestamp()
-       WHERE tenant_id = $1 AND id = $2 AND status IN ('queued', 'running')
+       WHERE tenant_id = $1 AND id = $2 AND status IN ('scheduled','queued', 'running')
          AND expires_at > clock_timestamp()`,
       [tenant, id],
     );

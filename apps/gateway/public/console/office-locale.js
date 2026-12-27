@@ -1,5 +1,34 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
+  ['開始日時を指定する', ['预约一次执行', 'Schedule once']],
+  ['開始日時（現地時間）', ['开始时间（本地时区）', 'Start time (local)']],
+  [
+    '24時間以内に1回だけ実行。予約時に1回分を消費し、中止しても戻りません。',
+    [
+      '仅限未来 24 小时。预约时使用 1 次额度，取消不退回。',
+      'Within 24 hours. Uses one request at booking, even if cancelled.',
+    ],
+  ],
+  ['予約する', ['确认预约', 'Schedule']],
+  ['予約済み', ['已预约', 'Scheduled']],
+  [
+    '24時間以内で、試用終了の1分前より早い日時を選んでください。',
+    [
+      '请选未来 24 小时内、距试用结束超过 1 分钟的时间。',
+      'Choose a future time within 24 hours and more than one minute before trial expiry.',
+    ],
+  ],
+  [
+    'この時刻以降に1回実行します。予約時に利用枠を1回使い、キャンセルしても戻りません。',
+    [
+      '在下列时间后执行一次。现在使用 1 次额度，取消不退回。',
+      'Run once at or after this time? Uses one request now, even if cancelled.',
+    ],
+  ],
+  [
+    '予約を受け付けました。作業履歴から中止できます。',
+    ['已预约，可在后台任务中取消。', 'Scheduled. You can cancel it in Tasks.'],
+  ],
   [
     '通常のテキスト会話を暗号化して保存し、別の端末からも続けられます。直近200件・最長30日。添付付きの会話、資料検索、作業依頼は対象外です。保存は初期状態ではオフです。',
     [

@@ -433,6 +433,13 @@ export async function registerCustomerRoutes(
     app.get('/console/office-locale.js', async (_request, reply) =>
       reply.type('text/javascript; charset=utf-8').send(localeJs),
     );
+    const scheduleJs = await readFile(
+      new URL('../public/console/office-schedule.js', import.meta.url),
+      'utf8',
+    );
+    app.get('/console/office-schedule.js', async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(scheduleJs),
+    );
     const officeJs = await readFile(
       new URL('../public/console/office.js', import.meta.url),
       'utf8',

@@ -167,6 +167,49 @@ describe('Office saved task endpoints and worker', () => {
     }
   });
 
+  it('requires an unambiguous UTC instant and returns the persisted schedule', async () => {
+    const { tasks, repository } = fixtures();
+    const app = Fastify({
+      ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+    });
+    registerOfficeTaskRoutes(app, tasks, () => Promise.resolve(actor));
+    const post = (value: string) =>
+      app.inject({
+        method: 'POST',
+        url: base,
+        payload: {
+          operation_id: jobId,
+          message: 'Scheduled report',
+          allow_store: true,
+          scheduled_at: value,
+        },
+      });
+    try {
+      for (const time of [
+        'tomorrow',
+        '2027-02-30T13:00:00Z',
+        '2027-02-01T13:00:00',
+      ])
+        expect((await post(time)).statusCode).toBe(400);
+      expect(repository.enqueue).not.toHaveBeenCalled();
+      repository.enqueue.mockResolvedValueOnce({ status: 'invalid_schedule' });
+      expect((await post(at.toISOString())).statusCode).toBe(400);
+      repository.enqueue.mockResolvedValueOnce({
+        status: 'queued',
+        job: { ...job, status: 'scheduled', scheduledAt: at },
+      });
+      const saved = await post(at.toISOString());
+      expect(saved.statusCode).toBe(202);
+      expect(saved.json()).toMatchObject({
+        task: { status: 'scheduled', scheduled_at: at.toISOString() },
+      });
+      expect(repository.enqueue.mock.calls.at(-1)?.[5]).toEqual(at);
+      expect(saved.body).not.toContain('Scheduled report');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('scopes reads and mutations, returns only task metadata, and honors consent', async () => {
     const { tasks, cipher, repository } = fixtures();
     const app = Fastify();

@@ -4,6 +4,7 @@ import {
   readOfficeAttachment,
 } from './office-files.js';
 
+import { setupSchedule, taskTime } from './office-schedule.js';
 const endpoint = '/console/api/office';
 import {
   language,
@@ -114,6 +115,14 @@ export async function showOffice(app, request, options = {}) {
               <details id="office-background" class="office-background" hidden>
                 <summary>作業オプション</summary>
                 <label class="check"><input type="checkbox" id="office-save-task">ページを閉じても続ける（作業と結果を7日間保存）</label>
+                <div id="office-schedule" hidden>
+                  <label class="check"><input type="checkbox" id="office-schedule-later">開始日時を指定する</label>
+                  <div id="office-schedule-details" hidden>
+                    <label>開始日時（現地時間）<input type="datetime-local" id="office-schedule-at" aria-describedby="office-schedule-note" disabled></label>
+                    <small></small>
+                    <p class="office-assist" id="office-schedule-note">24時間以内に1回だけ実行。予約時に1回分を消費し、中止しても戻りません。</p>
+                  </div>
+                </div>
                 <label class="check" id="office-notify-option" hidden><input type="checkbox" id="office-notify-task">完了・失敗を Telegram に通知する</label>
               </details>
               <p class="office-assist" id="office-locate-note" hidden>「資料を調べる」は資料庫だけを検索します。AI モデルに送られず、利用枠も使いません。</p>
@@ -261,6 +270,7 @@ export async function showOffice(app, request, options = {}) {
   const replyStatus = root.querySelector('#office-reply-status');
   const background = root.querySelector('#office-background');
   const saveTask = root.querySelector('#office-save-task');
+  const schedule = setupSchedule(root, renderComposer);
   const notifyOption = root.querySelector('#office-notify-option');
   const notifyTask = root.querySelector('#office-notify-task');
   const savedList = root.querySelector('#office-saved-list');
@@ -279,7 +289,10 @@ export async function showOffice(app, request, options = {}) {
   let pendingSaved;
   let savedBusy = false;
   let selectedTask;
-  let trackedWork;
+  const tracked = new Map();
+  function runningTask() {
+    return [...tracked.values()].find((t) => t.status === 'running');
+  }
   const examples = [...root.querySelectorAll('[data-office-example]')];
   for (const example of examples) {
     example.addEventListener('click', () => {
@@ -357,7 +370,7 @@ export async function showOffice(app, request, options = {}) {
       solo: !run,
       runState: run?.status,
       responding: chatBusy || locating || conversationActive,
-      steps: trackedWork?.steps,
+      steps: runningTask()?.steps,
     });
   }
 
@@ -444,6 +457,10 @@ export async function showOffice(app, request, options = {}) {
       telegramState !== 'linked';
     notifyTask.disabled = mutating || notifyOption.hidden;
     const isSaved = !background.hidden && saveTask.checked;
+    schedule.sync(
+      isSaved && taskCapabilities?.scheduling_enabled === true,
+      mutating,
+    );
     const query = message.value.trim();
     locate.hidden = !libraryLookupEnabled;
     locateNote.hidden = locate.hidden;
@@ -472,7 +489,9 @@ export async function showOffice(app, request, options = {}) {
     taskHint.textContent = tr(taskHint.textContent);
     chatSubmit.disabled =
       mutating || readingAttachment || !message.value.trim();
-    chatSubmit.textContent = tr(chatBusy ? '回答待ち…' : '送る ↑');
+    chatSubmit.textContent = tr(
+      chatBusy ? '回答待ち…' : schedule.enabled() ? '予約する' : '送る ↑',
+    );
     chatEmpty.hidden = log.childElementCount > 0 || Boolean(run);
     replyStatus.hidden = !chatBusy && !locating;
     replyStatus.textContent = locating
@@ -616,7 +635,7 @@ export async function showOffice(app, request, options = {}) {
       ? `${trialUsage.usedOperations} / ${trialUsage.operationLimit}`
       : '—';
     root.querySelector('#office-expiry').textContent = trialUsage
-      ? new Intl.DateTimeFormat('ja-JP', {
+      ? new Intl.DateTimeFormat(language, {
           dateStyle: 'medium',
           timeStyle: 'short',
         }).format(new Date(trialUsage.expiresAt))
@@ -629,7 +648,7 @@ export async function showOffice(app, request, options = {}) {
       ? '資料庫を検索中'
       : chatBusy || conversationActive
         ? 'リーダーが回答を作成中'
-        : trackedWork?.status === 'running'
+        : runningTask()
           ? 'チームが作業中'
           : nextState;
     root.toggleAttribute('data-solo', !run);
@@ -943,6 +962,7 @@ export async function showOffice(app, request, options = {}) {
   }
 
   const taskLabels = {
+    scheduled: '予約済み',
     queued: '待機中',
     running: '作業中',
     completed: '完了',
@@ -1048,7 +1068,7 @@ export async function showOffice(app, request, options = {}) {
   async function reconnectWork() {
     if (
       !taskCapabilities ||
-      trackedWork ||
+      tracked.size ||
       !conversationEnabled ||
       !workspaceReady ||
       activeView !== 'room'
@@ -1056,28 +1076,35 @@ export async function showOffice(app, request, options = {}) {
       return;
     try {
       const { tasks } = await request(endpoint + '/tasks');
-      if (!root.isConnected || trackedWork || mutating || activeView !== 'room')
+      if (
+        !root.isConnected ||
+        tracked.size ||
+        mutating ||
+        activeView !== 'room'
+      )
         return;
-      const task = tasks.find(
-        (t) => t.status === 'running' || t.status === 'queued',
+      const pending = tasks.filter((task) =>
+        ['running', 'queued', 'scheduled'].includes(task.status),
       );
-      if (task)
-        trackWork(
-          task.id,
-          addMessage('リーダー', tr('前回の作業を引き続き表示します。')),
-        );
+      if (!pending.length) return;
+      const anchor = addMessage(
+        'リーダー',
+        tr('前回の作業を引き続き表示します。'),
+      );
+      for (const task of pending.slice(0, 4).reverse()) trackWork(task, anchor);
+      void refreshTrackedWork();
     } catch {
       // Optional recovery must not block a new conversation.
     }
   }
 
-  function trackWork(id, anchor) {
+  function trackWork(task, anchor) {
     const card = document.createElement('section');
     card.className = 'office-work-card';
     card.setAttribute('aria-label', tr('チームの作業'));
     const state = document.createElement('strong');
     state.setAttribute('role', 'status');
-    state.textContent = tr('作業を受け付けました');
+    state.textContent = taskStatus(task);
     const steps = document.createElement('ol');
     steps.className = 'office-work-steps';
     steps.hidden = true;
@@ -1086,45 +1113,57 @@ export async function showOffice(app, request, options = {}) {
       steps,
       taskButton('作業履歴を見る', () => goTo('tasks')),
     );
+    tracked.get(task.id)?.card.remove();
     anchor.after(card);
-    trackedWork = {
-      id,
+    tracked.set(task.id, {
+      id: task.id,
+      due: Date.parse(task.scheduled_at),
       state,
       list: steps,
       card,
-      status: 'queued',
+      status: task.status,
       steps: [],
       pending: false,
-    };
-    void refreshTrackedWork();
+    });
   }
 
   async function refreshTrackedWork() {
-    const active = trackedWork;
-    if (
-      !active?.card.isConnected ||
-      document.hidden ||
-      active.pending ||
-      !['queued', 'running'].includes(active.status)
-    )
-      return;
+    if (document.hidden) return;
+    // A single rate-limited poll per refresh, even with four pending jobs.
+    // Rotate eligible cards so booking a later task can't hide a running one.
+    for (const [id, t] of tracked) if (!t.card.isConnected) tracked.delete(id);
+    const active = [...tracked.values()].find(
+      (t) => !t.pending && (t.status !== 'scheduled' || Date.now() >= t.due),
+    );
+    if (!active) return;
+    tracked.delete(active.id);
+    tracked.set(active.id, active);
     active.pending = true;
     try {
       const result = await request(
         endpoint + '/tasks/' + encodeURIComponent(active.id),
       );
-      if (trackedWork !== active || !root.isConnected) return;
+      if (tracked.get(active.id) !== active || !root.isConnected) return;
       active.status = result.task.status;
       active.steps = ['queued', 'running'].includes(active.status)
         ? result.steps
         : [];
-      const label = tr(taskLabels[active.status] || '状態不明');
+      const label = taskStatus(result.task);
       if (active.state.textContent !== label) active.state.textContent = label;
       showSteps(active.list, result.steps, active.status);
+      if (!['scheduled', 'running', 'queued'].includes(active.status))
+        tracked.delete(active.id);
       if (active.status === 'completed' && result.text)
         addMessage('リーダー', result.text, { download: true });
       render();
-    } catch {
+    } catch (error) {
+      if (tracked.get(active.id) !== active) return;
+      if (error.status === 404 || error.status === 403) {
+        tracked.delete(active.id);
+        active.card.remove();
+        render();
+        return;
+      }
       active.state.textContent = tr(
         '接続を確認しています。作業履歴からも確認できます。',
       );
@@ -1133,6 +1172,12 @@ export async function showOffice(app, request, options = {}) {
     }
   }
 
+  function taskStatus(task) {
+    const label = tr(taskLabels[task.status] || '状態不明');
+    return task.status === 'scheduled' && task.scheduled_at
+      ? label + ' · ' + taskTime(task.scheduled_at)
+      : label;
+  }
   async function loadSavedTasks() {
     if (!taskCapabilities || savedBusy || !root.isConnected) return;
     savedBusy = true;
@@ -1145,18 +1190,17 @@ export async function showOffice(app, request, options = {}) {
       const entries = [];
       for (const task of rows) {
         const item = document.createElement('li');
-        const expiry = new Intl.DateTimeFormat('ja-JP', {
-          dateStyle: 'short',
-          timeStyle: 'short',
-        }).format(new Date(task.created_at));
         item.textContent =
-          tr(taskLabels[task.status] || '状態不明') +
-          ' · ' +
-          expiry +
+          (task.status === 'scheduled'
+            ? taskStatus(task)
+            : taskStatus(task) + ' · ' + taskTime(task.created_at)) +
           (noticeLabels[task.notification] || '');
         const controls = document.createElement('div');
         controls.className = 'office-controls';
-        if (task.status === 'completed' || taskCapabilities?.workflow_enabled)
+        if (
+          task.status === 'completed' ||
+          (taskCapabilities?.workflow_enabled && task.status !== 'scheduled')
+        )
           controls.append(
             taskButton('詳細を見る', async () => {
               try {
@@ -1170,7 +1214,7 @@ export async function showOffice(app, request, options = {}) {
               }
             }),
           );
-        if (task.status === 'queued' || task.status === 'running')
+        if (['scheduled', 'queued', 'running'].includes(task.status))
           controls.append(
             taskButton('中止', () => updateSavedTask(task, false)),
           );
@@ -1207,6 +1251,16 @@ export async function showOffice(app, request, options = {}) {
           mutation: true,
         },
       );
+      const current = tracked.get(task.id);
+      if (current) {
+        if (remove) current.card.remove();
+        else {
+          current.state.textContent = tr('中止済み');
+          current.list.hidden = true;
+        }
+        tracked.delete(task.id);
+        render();
+      }
       if (task.id === selectedTask) {
         selectedTask = undefined;
         setSavedResult('');
@@ -1227,41 +1281,53 @@ export async function showOffice(app, request, options = {}) {
     if (mutating || text === '') return;
     if (conversationEnabled && !background.hidden && saveTask.checked) {
       if (attached || readingAttachment) return;
+      const scheduledAt = schedule.read(trialUsage?.expiresAt);
+      if (scheduledAt === null) return;
       const notify = !notifyOption.hidden && notifyTask.checked;
       if (
         pendingSaved?.message !== text ||
-        pendingSaved.notify_telegram !== notify
+        pendingSaved.notify_telegram !== notify ||
+        pendingSaved.scheduled_at !== scheduledAt
       ) {
         pendingSaved = {
           operation_id: crypto.randomUUID(),
           message: text,
           allow_store: true,
           notify_telegram: notify,
+          ...(scheduledAt ? { scheduled_at: scheduledAt } : {}),
         };
       }
       showOutgoing(pendingSaved.operation_id, text);
       await mutate('/tasks', pendingSaved, {
         onResult: (data) => {
           pendingSaved = undefined;
+          schedule.reset();
           saveTask.checked = false;
           notifyTask.checked = false;
           const notice = addMessage(
             'リーダー',
-            tr(
-              'バックグラウンドで作業を始めます。ページを閉じてもかまいません。',
-            ),
+            scheduledAt
+              ? tr('予約を受け付けました。作業履歴から中止できます。')
+              : tr(
+                  'バックグラウンドで作業を始めます。ページを閉じてもかまいません。',
+                ),
           );
-          if (data?.task?.id) trackWork(data.task.id, notice);
-          else notice.append(taskButton('作業履歴を見る', () => goTo('tasks')));
+          if (data?.task?.id) {
+            trackWork(data.task, notice);
+            void refreshTrackedWork();
+          } else
+            notice.append(taskButton('作業履歴を見る', () => goTo('tasks')));
         },
         onError: (error) => {
           restoreUnanswered(text);
           composeFeedback.textContent =
-            error.code === 'notification_unavailable'
-              ? 'Telegram が利用できません。連携を確認するか、通知を外してください。'
-              : error.code === 'exhausted'
-                ? '利用枠を使い切りました。「利用状況」で確認できます。'
-                : '作業を受け付けられませんでした。作業履歴を確認してください。';
+            error.code === 'invalid_schedule'
+              ? schedule.invalid
+              : error.code === 'notification_unavailable'
+                ? 'Telegram が利用できません。連携を確認するか、通知を外してください。'
+                : error.code === 'exhausted'
+                  ? '利用枠を使い切りました。「利用状況」で確認できます。'
+                  : '作業を受け付けられませんでした。作業履歴を確認してください。';
         },
       });
       return;

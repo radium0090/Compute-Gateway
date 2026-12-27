@@ -11,6 +11,27 @@ chat is ephemeral unless the Console customer opts into
 conversation turns, attachments, live tools, and externally visible actions
 are not part of this background profile.
 
+## One-time start time
+
+For a tenant with background tasks and `scheduling_enabled`, choose **作業オプション**
+→ **ページを閉じても続ける** → **開始日時を指定する**. Review the local
+time and timezone before confirming. The Console converts the time to UTC
+and posts an optional `scheduled_at` ISO timestamp ending in Z to
+`/console/api/office/tasks`. Omit it for immediate work. This is a not-before
+time, not an exact delivery promise. This does not grant mailbox or tool access.
+
+- The database checks that the time is within the next 24 hours and more
+  than one minute before trial expiry. One operation is consumed at booking.
+  Cancellation and deletion do not refund it. Retry the original ID and time
+  to recover the receipt without another charge. Do not change the timestamp.
+- Scheduled jobs count toward the four pending jobs. The normal worker checks
+  entitlement again when claiming a due task. It may be delayed while offline
+  or ineligible. The seven-day retention clock starts at booking, not execution.
+  Telegram completion alerts are opt-in; no reminder is sent at booking.
+- Apply migration 0017 before activating the new binary. Older workers do
+  not select the scheduled state; on rollback newly booked tasks wait for
+  a compatible version. Leave the migration intact.
+
 ## Enable and verify
 
 - For the first hosted release, keep the task flag off during migration and

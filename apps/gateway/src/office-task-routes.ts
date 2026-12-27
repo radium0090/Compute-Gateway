@@ -25,6 +25,7 @@ function format(job: OfficeTaskJob) {
     tries: job.attempts,
     notification: job.notice,
     created_at: job.createdAt.toISOString(),
+    ...(job.scheduledAt ? { scheduled_at: job.scheduledAt.toISOString() } : {}),
     updated_at: job.updatedAt.toISOString(),
     expires_at: job.expiresAt.toISOString(),
   };
@@ -101,6 +102,7 @@ export function registerOfficeTaskRoutes(
         message: string;
         allow_store: true;
         notify_telegram?: boolean;
+        scheduled_at?: string;
       };
     }>(
       base,
@@ -117,6 +119,12 @@ export function registerOfficeTaskRoutes(
               message: { type: 'string', minLength: 1, maxLength: 2_000 },
               allow_store: { const: true },
               notify_telegram: { type: 'boolean' },
+              scheduled_at: {
+                type: 'string',
+                format: 'date-time',
+                pattern:
+                  '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,3})?Z$',
+              },
             },
           },
         },
@@ -128,6 +136,9 @@ export function registerOfficeTaskRoutes(
           operation_id,
           message,
           notify_telegram === true,
+          request.body.scheduled_at
+            ? new Date(request.body.scheduled_at)
+            : undefined,
         );
         if ('job' in result)
           return reply
@@ -135,6 +146,7 @@ export function registerOfficeTaskRoutes(
             .send({ task: format(result.job) });
         const status = {
           invalid_request: 400,
+          invalid_schedule: 400,
           conflict: 409,
           unavailable: 403,
           exhausted: 429,
