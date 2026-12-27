@@ -16,6 +16,7 @@ import {
 import {
   createPostgresPool,
   PostgresOfficeTaskRepository,
+  PostgresOfficeRecurrences,
   PostgresOfficeWorkflowRepository,
   runMigrations,
 } from '@rax-digital/persistence-postgres';
@@ -95,6 +96,130 @@ integration('Office Console detached text task', () => {
     }
   });
 
+  it('creates a private series and admits a due occurrence only once across workers', async () => {
+    await pool.query(
+      "UPDATE office_trials SET expires_at=now()+interval '30 days' WHERE tenant_id=$1",
+      [owner],
+    );
+    const make = () =>
+      new OfficeTasks(
+        owner,
+        new PostgresOfficeTaskRepository(pool),
+        cipher,
+        ({ message }) => Promise.resolve({ text: message }),
+        randomUUID,
+        undefined,
+        undefined,
+        new PostgresOfficeRecurrences(pool),
+      );
+    const a = make(),
+      b = make();
+    const app = await server(a);
+    const headers = { 'x-test-actor': 'owner', 'x-test-csrf': 'ok' };
+    const url = base + '/recurrences';
+    const payload = {
+      operation_id: randomUUID(),
+      allow_repeat: true,
+      message: 'private synthetic instruction',
+      first_at: new Date(Date.now() + 3600000).toISOString(),
+      cadence: 'weekly',
+      total: 3,
+    };
+    const post = (changes = {}) =>
+      app.inject({
+        method: 'POST',
+        url,
+        headers,
+        payload: { ...payload, ...changes },
+      });
+    const due = async (id: string) =>
+      pool.query(
+        "UPDATE office_recurrences SET first_at=date_trunc('milliseconds',now())-interval '1 minute',next_at=now()-interval '1 minute' WHERE id=$1",
+        [id],
+      );
+    try {
+      expect((await post({ allow_repeat: false })).statusCode).toBe(400);
+      expect((await post({ total: 5 })).statusCode).toBe(400);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url,
+            headers: { ...headers, 'x-test-actor': 'other' },
+            payload,
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect((await post()).statusCode).toBe(201);
+      expect((await post()).statusCode).toBe(200);
+      expect((await app.inject({ url, headers })).body).not.toContain(
+        payload.message,
+      );
+      expect(await b.recurring(customerUserId(randomUUID()))).toEqual([]);
+      expect(
+        await b.stopRepeating(
+          customerUserId(randomUUID()),
+          payload.operation_id,
+        ),
+      ).toBe(false);
+      await a.dispatchDue();
+      expect(await a.list()).toHaveLength(0);
+      await due(payload.operation_id);
+      await Promise.all([a.dispatchDue(), b.dispatchDue()]);
+      expect(await b.list()).toHaveLength(1);
+      const [rule] = await a.recurring(key);
+      expect(rule?.remaining).toBe(2);
+      expect(Number(rule?.nextAt) - Number(rule?.firstAt)).toBe(7 * 86400000);
+      await b.tick(new AbortController().signal);
+      const [task] = await a.list();
+      expect((await a.get(task?.id ?? ''))?.text).toBe(payload.message);
+      expect(
+        (
+          await app.inject({
+            method: 'DELETE',
+            url: url + '/' + payload.operation_id,
+            headers,
+          })
+        ).statusCode,
+      ).toBe(204);
+      expect((await post()).statusCode).toBe(409);
+      const daily = randomUUID();
+      expect(
+        (await post({ operation_id: daily, cadence: 'daily' })).statusCode,
+      ).toBe(201);
+      await due(daily);
+      await pool.query(
+        "UPDATE customer_users SET status='disabled' WHERE id=$1",
+        [key],
+      );
+      await b.dispatchDue();
+      expect(await a.list()).toHaveLength(1);
+      expect(await b.recurring(key)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ status: 'stopped' }),
+          expect.objectContaining({ status: 'cancelled' }),
+        ]),
+      );
+      expect(
+        (
+          await pool.query(
+            'SELECT 1 FROM office_recurrences WHERE tenant_id=$1 AND payload IS NOT NULL',
+            [owner],
+          )
+        ).rowCount,
+      ).toBe(0);
+    } finally {
+      await app.close();
+      await pool.query(
+        "UPDATE customer_users SET status='active' WHERE id=$1",
+        [key],
+      );
+      await pool.query(
+        'DELETE FROM office_trial_operations WHERE tenant_id=$1',
+        [owner],
+      );
+    }
+  });
   it('keeps running after the request closes and resumes after a worker restart without a second charge or notification', async () => {
     const job = randomUUID();
     const headers = { 'x-test-csrf': 'ok', 'x-test-actor': 'owner' };

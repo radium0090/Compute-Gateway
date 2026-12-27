@@ -1,5 +1,59 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
+  ['繰り返しの作業', ['循环任务', 'Recurring tasks']],
+  ['繰り返しを追加', ['添加循环任务', 'Add recurring task']],
+  ['毎回の指示', ['每次执行的指令', 'Instructions for each run']],
+  ['頻度', ['频率', 'Frequency']],
+  ['毎日', ['每天', 'Daily']],
+  ['毎週', ['每周', 'Weekly']],
+  ['実行回数', ['执行次数', 'Runs']],
+  [
+    '固定のUTC時刻で実行します。夏時間の切り替えで現地時刻が変わります。本文のみを処理し、メールや外部ツールは使いません。',
+    [
+      '按固定 UTC 时间执行，夏令时切换会改变本地时间。仅处理文本，不访问邮箱或外部工具。',
+      'Fixed UTC time; local times shift with daylight saving. Text only, no mailbox or external tools.',
+    ],
+  ],
+  [
+    '終了まで指示を暗号化して保管し、毎回1回分の利用枠を使うことに同意します。',
+    [
+      '同意加密保存指令至循环结束，每次任务入队使用 1 次额度。',
+      'Store encrypted instructions until the series ends and use one request per admitted run.',
+    ],
+  ],
+  ['繰り返しを登録', ['确认创建循环任务', 'Create recurring task']],
+  [
+    '更新できません。作業一覧を再確認してください。',
+    [
+      '未能确认更新，请重新查看任务列表。',
+      'Update not confirmed. Check the task list again.',
+    ],
+  ],
+  ['全回受付済み', ['已全部入队', 'All runs admitted']],
+  [
+    '権限・期限・利用枠などにより停止',
+    [
+      '已停止，请检查授权、期限和额度',
+      'Stopped. Check access, expiry and quota.',
+    ],
+  ],
+  ['残り回数', ['剩余次数', 'Runs left']],
+  ['繰り返しを停止', ['停止循环', 'Stop repeating']],
+  [
+    '次回以降を停止しますか？受付済みの作業は別途中止してください。',
+    [
+      '停止后续执行？已入队的任务需另外取消。',
+      'Stop future runs? Cancel already admitted tasks separately.',
+    ],
+  ],
+  [
+    '初回は次の1周期以内、最終回は利用期限の1分前までに設定してください。',
+    [
+      '首次执行须在下个周期内，最后一次须在试用到期前 1 分钟以上。',
+      'Start within one interval and finish more than a minute before trial expiry.',
+    ],
+  ],
+  ['登録しました。', ['已添加。', 'Added.']],
   ['資料庫を開く', ['打开资料库', 'Open library']],
   ['履歴と固定の管理', ['管理记录与固定消息', 'Manage history and pins']],
   ['作業と予約を確認', ['查看任务和预约', 'View tasks and schedules']],

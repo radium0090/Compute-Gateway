@@ -8,6 +8,7 @@ import {
   customerUserId,
   tenantId,
   type OfficeTaskJob,
+  type OfficeRecurrenceRepository,
   type OfficeTaskRepository,
   type OfficeWorkflowRepository,
 } from '@rax-digital/domain';
@@ -83,6 +84,117 @@ function fixtures(withNotifier = false) {
 }
 
 describe('Office saved task endpoints and worker', () => {
+  it('requires separate repeat consent, checks the owner and seals each occurrence independently', async () => {
+    const { repository, cipher, execute } = fixtures();
+    const create = vi
+      .fn<OfficeRecurrenceRepository['create']>()
+      .mockResolvedValue('created');
+    const cancel = vi
+      .fn<OfficeRecurrenceRepository['cancel']>()
+      .mockResolvedValue(true);
+    const list = vi
+      .fn<OfficeRecurrenceRepository['list']>()
+      .mockResolvedValue([]);
+    const purgeExpired = vi.fn<OfficeRecurrenceRepository['purgeExpired']>();
+    const tasks = new OfficeTasks(
+      tenant,
+      repository,
+      cipher,
+      execute,
+      randomUUID,
+      undefined,
+      undefined,
+      {
+        create,
+        cancel,
+        list,
+        purgeExpired,
+        dispatch: (_tenant, _kind, prepare) => {
+          const sealed = create.mock.calls[0]?.[3];
+          if (!sealed) throw new Error('missing sealed template');
+          expect(prepare(randomUUID(), jobId, sealed)).toBeNull();
+          const occurrence = prepare(actor.id, jobId, sealed);
+          if (!occurrence) throw new Error('no occurrence');
+          expect(
+            cipher.open(tenant, occurrence.id, 'request', occurrence.payload),
+          ).toBe('Private daily prompt');
+          expect(() =>
+            cipher.open(tenant, jobId, 'request', occurrence.payload),
+          ).toThrow();
+          return Promise.resolve();
+        },
+      },
+    );
+    const app = Fastify({
+      ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+    });
+    registerOfficeTaskRoutes(app, tasks, (request, reply, mutation) => {
+      if (mutation && !request.headers['x-test-csrf']) {
+        reply.code(403).send();
+        return Promise.resolve(null);
+      }
+      return Promise.resolve(
+        request.headers['x-other']
+          ? { ...actor, tenantId: tenantId(randomUUID()) }
+          : actor,
+      );
+    });
+    const url = base + '/recurrences';
+    const headers = { 'x-test-csrf': 'ok' };
+    const payload = {
+      operation_id: jobId,
+      message: 'Private daily prompt',
+      first_at: at.toISOString(),
+      allow_repeat: true,
+      total: 2,
+      cadence: 'daily',
+    };
+    const post = (changes = {}) =>
+      app.inject({
+        url,
+        method: 'POST',
+        headers,
+        payload: { ...payload, ...changes },
+      });
+    try {
+      expect(
+        (await app.inject({ url, headers: { 'x-other': '1' } })).statusCode,
+      ).toBe(404);
+      expect(
+        (await app.inject({ url, method: 'POST', payload })).statusCode,
+      ).toBe(403);
+      for (const invalid of [
+        { allow_repeat: false },
+        { total: 29 },
+        { total: 5, cadence: 'weekly' },
+        { message: ' ' },
+        { notify_telegram: true },
+        { first_at: '2028-03-01T00:00:00' },
+      ])
+        expect((await post(invalid)).statusCode).toBe(400);
+      expect(create).not.toHaveBeenCalled();
+      expect((await post()).statusCode).toBe(201);
+      create.mockResolvedValueOnce('busy');
+      expect((await post()).statusCode).toBe(429);
+      expect((await app.inject({ url })).json()).toEqual({ rules: [] });
+      expect(list).toHaveBeenCalledWith(tenant, actor.id);
+      await tasks.dispatchDue();
+      expect(
+        (
+          await app.inject({
+            url: url + '/' + jobId,
+            method: 'DELETE',
+            headers,
+          })
+        ).statusCode,
+      ).toBe(204);
+      expect(cancel).toHaveBeenCalledWith(tenant, actor.id, jobId);
+      await tasks.purgeExpired();
+      expect(purgeExpired).toHaveBeenCalledOnce();
+    } finally {
+      await app.close();
+    }
+  });
   it('does not send if the verified direct-chat binding was revoked after the notification was claimed', async () => {
     const { tasks, repository, send } = fixtures(true);
     repository.claimNotice.mockResolvedValueOnce({

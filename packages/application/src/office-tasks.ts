@@ -1,4 +1,7 @@
 import type {
+  CustomerUserId,
+  OfficeRecurrence,
+  OfficeRecurrenceRepository,
   OfficeTaskFinish,
   OfficeTaskNoticeAttempt,
   OfficeTaskRepository,
@@ -55,7 +58,67 @@ export class OfficeTasks {
       readonly engine: Pick<OfficeWorkflow, 'run'>;
       readonly progress: Pick<OfficeWorkflowRepository, 'events'>;
     },
+    private readonly rules?: OfficeRecurrenceRepository,
   ) {}
+
+  public canRepeat() {
+    return Boolean(this.rules);
+  }
+  public async repeat(
+    user: CustomerUserId,
+    rule: OfficeRecurrence,
+    message: string,
+  ) {
+    if (!this.rules) return 'unavailable' as const;
+    const text = message.trim();
+    if (
+      !text ||
+      text.length > 2000 ||
+      !Number.isFinite(rule.firstAt.getTime()) ||
+      !Number.isInteger(rule.total) ||
+      rule.total < 2 ||
+      rule.total > (rule.cadence === 'weekly' ? 4 : 28)
+    )
+      return 'invalid_schedule' as const;
+    const payload = this.cipher.seal(
+      this.tenant,
+      'series:' + user + ':' + rule.id,
+      'request',
+      text,
+    );
+    return this.rules.create(this.tenant, user, rule, payload);
+  }
+  public async recurring(user: CustomerUserId) {
+    return this.rules?.list(this.tenant, user) ?? [];
+  }
+  public async stopRepeating(user: CustomerUserId, id: string) {
+    return this.rules?.cancel(this.tenant, user, id) ?? false;
+  }
+
+  public async dispatchDue() {
+    await this.rules?.dispatch(
+      this.tenant,
+      this.workflow ? 'leader_workflow' : 'leader_text',
+      (user, rule, payload) => {
+        // Never reuse a rule ciphertext for a differently scoped execution.
+        try {
+          const text = this.cipher.open(
+            this.tenant,
+            'series:' + user + ':' + rule,
+            'request',
+            payload,
+          );
+          const id = this.createLeaseId();
+          return {
+            id,
+            payload: this.cipher.seal(this.tenant, id, 'request', text),
+          };
+        } catch {
+          return null;
+        }
+      },
+    );
+  }
 
   public canNotify(): boolean {
     return this.notifier !== undefined;
@@ -119,8 +182,9 @@ export class OfficeTasks {
     return deleted;
   }
 
-  public purgeExpired(): Promise<void> {
-    return this.jobs.purgeExpired();
+  public async purgeExpired(): Promise<void> {
+    await this.jobs.purgeExpired();
+    await this.rules?.purgeExpired();
   }
 
   /** Run one bounded execution and at most one notification per tick. */

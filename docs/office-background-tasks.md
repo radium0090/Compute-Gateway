@@ -32,6 +32,33 @@ time, not an exact delivery promise. This does not grant mailbox or tool access.
   not select the scheduled state; on rollback newly booked tasks wait for
   a compatible version. Leave the migration intact.
 
+## Recurring text instructions (development)
+
+Apply migration 0018 before using an enrolled Office with
+`background_tasks.recurrence_enabled`. Open **Tasks → Recurring tasks**.
+This is a separate instruction with explicit storage and quota consent. A
+normal chat or a one-time reservation can never create a series. Series
+do not grant mailbox, attachment, Telegram, tool or history access.
+
+- Schedule 2–28 daily or 2–4 weekly occurrences. The first must be within
+  one interval and the last more than one minute before trial expiry. A
+  seven-day trial cannot fit two weekly runs. Local start times convert
+  to fixed UTC intervals (24 or 168 hours); daylight saving can change
+  local display. Four active and 32 unexpired records per Office maximum.
+- The creator can list or stop their own rules. Each **admitted** occurrence
+  consumes one request and produces a separate ordinary seven-day Office
+  job, visible to the same enrolled workspace. Cancellation stops future
+  admissions only. Use Tasks to cancel or delete individual jobs.
+- Do not backfill after an outage of an hour or more. The rule stops
+  on revoked access, exhausted quota or unreadable instruction. A full
+  queue defers admission within that hour. Admission, quota accounting
+  and advancing the schedule share one database transaction.
+- The encrypted instruction is cleared on stop or final admission.
+  Remaining rows expire within one day of the last scheduled run or at the
+  original trial deadline, whichever comes first. Cleanup runs in bounded
+  batches. Keep the worker off during restore and expire or reconcile
+  restored schedules before enabling it. An older worker ignores the table.
+
 ## Enable and verify
 
 - For the first hosted release, keep the task flag off during migration and

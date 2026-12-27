@@ -4,7 +4,11 @@ import {
   readOfficeAttachment,
 } from './office-files.js';
 
-import { setupSchedule, taskTime } from './office-schedule.js';
+import {
+  setupSchedule,
+  setupRecurrences,
+  taskTime,
+} from './office-schedule.js';
 const endpoint = '/console/api/office';
 import {
   language,
@@ -178,6 +182,25 @@ export async function showOffice(app, request, options = {}) {
       </section>
       <section class="office-subpage" data-office-page="tasks" hidden aria-labelledby="office-tasks-title">
         <h2 id="office-tasks-title" tabindex="-1">バックグラウンドの作業</h2>
+        <section id="office-recurrences" class="panel office-panel" hidden>
+          <h3>繰り返しの作業</h3>
+          <ul class="materials-list"></ul>
+          <details class="office-disclosure">
+            <summary>繰り返しを追加</summary>
+            <form class="form">
+              <label>毎回の指示<textarea name="instruction" required maxlength="2000" rows="3"></textarea></label>
+              <div class="office-controls">
+                <label>頻度<select name="cadence"><option value="daily">毎日</option><option value="weekly">毎週</option></select></label>
+                <label>開始日時（現地時間）<input name="start" type="datetime-local" required></label>
+                <label>実行回数<input name="total" type="number" min="2" max="28" required value="2"></label>
+              </div>
+              <p class="office-assist">固定のUTC時刻で実行します。夏時間の切り替えで現地時刻が変わります。本文のみを処理し、メールや外部ツールは使いません。</p>
+              <label class="check"><input type="checkbox" name="consent" required>終了まで指示を暗号化して保管し、毎回1回分の利用枠を使うことに同意します。</label>
+              <button class="button" type="submit">繰り返しを登録</button>
+            </form>
+          </details>
+          <p role="status"></p>
+        </section>
         <p class="office-assist">この画面を閉じても処理は続きます。結果は7日以内に確認・保存してください。</p>
         <p role="status" id="office-tasks-feedback"></p>
         <ul id="office-saved-list" class="materials-list" aria-label="保存した作業"></ul>
@@ -279,6 +302,7 @@ export async function showOffice(app, request, options = {}) {
   const background = root.querySelector('#office-background');
   const saveTask = root.querySelector('#office-save-task');
   const schedule = setupSchedule(root, renderComposer);
+  const recurrences = setupRecurrences(root, request);
   const notifyOption = root.querySelector('#office-notify-option');
   const notifyTask = root.querySelector('#office-notify-task');
   const savedList = root.querySelector('#office-saved-list');
@@ -1199,6 +1223,8 @@ export async function showOffice(app, request, options = {}) {
   }
   async function loadSavedTasks() {
     if (!taskCapabilities || savedBusy || !root.isConnected) return;
+    if (taskCapabilities.recurrence_enabled)
+      void recurrences.refresh(trialUsage);
     savedBusy = true;
     try {
       const data = await request(endpoint + '/tasks');
