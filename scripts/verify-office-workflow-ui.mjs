@@ -33,6 +33,9 @@ let calls = 0;
 let reads = 0;
 let writes = 0;
 let lookups = 0;
+const schedule=params.get('features')==='schedule';
+let booked;
+let recoveredNow=false;
 let queued = false;
 let admissions = 0;
 let id;
@@ -40,7 +43,7 @@ const base = '/console/api/office';
 const trial = {
   status: 'active', remaining: 9, operationLimit: 9, usedOperations: 0,
   expiresAt: '2028-01-01T00:00:00Z',
-  ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true } } : {}),
+  ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true,scheduling_enabled:schedule } } : {}),
   ...(knowledge ? { materials_enabled: true, materials_hosted: true } : {}),
   ...(archive ? { chat_history_available: true } : {}),
 };
@@ -108,8 +111,15 @@ async function request(path, options) {
     if (!body.allow_store || body.message !== 'Write a draft for the customer') throw new Error('Bad admission');
     id = body.operation_id;
     queued = true;admissions++;
+    if(schedule){
+      booked={id,status:'scheduled',created_at:new Date().toISOString(),scheduled_at:body.scheduled_at};
+      return {task:booked};
+    }
     return { task: { id, status: 'queued' } };
   }
+  if(schedule&&booked&&path===base+'/tasks/'+id+'/cancel'&&options?.mutation&&options.method==='POST'){booked.status='cancelled';return null}
+  if(schedule && path===base+'/tasks')return {tasks:booked?[booked,{id:'immediate',status:recoveredNow?'completed':'running',created_at:new Date().toISOString()}]:[]};
+  if(schedule && path===base+'/tasks/immediate'){recoveredNow=true;return {task:{status:'completed'},text:'Result alongside scheduled work'}}
   if (enabled && path === base + '/tasks') return {tasks:queued && calls<2?[{id,status:'running'}]:[]};
   if (path === base + '/tasks/' + id) {
     calls++;
@@ -136,6 +146,7 @@ try {
   assert(document.querySelector('#office-background').hidden !== enabled, 'background control disagrees with entitlement');
   const locate = document.querySelector('#office-locate');
   assert(locate.hidden !== knowledge, 'composer must respect materials entitlement');
+  if(!schedule)assert(document.querySelector('#office-schedule').hidden,'schedule must be gated');
   if (archive) {
     const wait = () => new Promise((resolve) => setTimeout(resolve, 180));
     const link = document.querySelector('[data-office-view="history"]');
@@ -194,6 +205,36 @@ try {
     await delay();
     assert(reads === 1 && lookups === 2 && writes === 0, 'source must be fetched fresh without sending the chat');
     assert(document.querySelector('#materials-open mark')?.textContent.includes(source.excerpt), 'source line not highlighted');
+  } else if(schedule){
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,180));
+    document.querySelector('#office-background').open=true;
+    document.querySelector('#office-save-task').click();
+    document.querySelector('#office-schedule-later').click();
+    const field=document.querySelector('#office-schedule-at');
+    const original=field.value;
+    assert(!field.disabled&&!field.closest('div').hidden&&original,'missing time selection');
+    assert(document.documentElement.scrollWidth<=innerWidth+1,'schedule control overflows');
+    text.value='Write a draft for the customer';
+    text.dispatchEvent(new InputEvent('input',{bubbles:true}));
+    field.value='2020-01-01T11:00';
+    composer.requestSubmit();
+    assert(!admissions&&!field.validity.valid,'past time was admitted');
+    field.value=original;
+    field.dispatchEvent(new InputEvent('input',{bubbles:true}));
+    window.confirm=()=>false;
+    composer.requestSubmit();
+    assert(!admissions&&text.value,'confirmation was bypassed');
+    window.confirm=()=>true;
+    composer.requestSubmit();composer.requestSubmit();
+    await wait();
+    assert(admissions===1&&booked.scheduled_at===new Date(original).toISOString(),'wrong schedule or duplicate admission');
+    await showOffice(app,request);await wait();
+    assert(recoveredNow&&document.querySelector('#office-chat-log').textContent.includes('Result alongside scheduled work'),'future booking hid active work');
+    assert(!calls&&document.querySelector('.office-work-card')?.textContent.includes('予約済み'),'scheduled job started early or lost on reload');
+    document.querySelector('[data-office-view="tasks"]').click();await wait();
+    const cancel=[...document.querySelectorAll('#office-saved-list button')].find(b=>b.textContent==='中止');
+    assert(cancel,'cancel action missing');cancel.click();await wait();
+    assert(booked.status==='cancelled'&&admissions===1&&document.querySelector('#office-saved-list').textContent.includes('中止済み'),'cancel was not reflected');
   } else if (enabled) {
     document.querySelector('#office-background').open = true;
     document.querySelector('#office-save-task').click();
@@ -234,6 +275,7 @@ const served = new Map([
     'office-files.js',
     'office-materials.js',
     'office-chat-history.js',
+    'office-schedule.js',
     'office-pixel.js',
     'pixel-agents/engine.js',
   ].map((name) => ['/console/' + name, [name, 'text/javascript']]),
@@ -249,7 +291,9 @@ const server = createServer((request, response) => {
     if (path === '/') {
       const desktop = url.searchParams.get('width') === '1440';
       const requested = url.searchParams.get('features');
-      const features = ['off', 'knowledge', 'archive'].includes(requested)
+      const features = ['off', 'knowledge', 'archive', 'schedule'].includes(
+        requested,
+      )
         ? requested
         : 'on';
       const [width, height] = desktop ? [1440, 940] : [390, 844];
@@ -293,6 +337,8 @@ try {
     ['390,844', 'off'],
     ['390,844', 'knowledge'],
     ['390,844', 'archive'],
+    ['390,844', 'schedule'],
+    ['1440,940', 'schedule'],
   ]) {
     const { stdout } = await run(
       chrome,

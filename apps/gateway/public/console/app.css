@@ -951,6 +951,28 @@ html[data-product='office'] .logo {
   color: var(--muted);
   font-size: 0.85rem;
 }
+.office-background [hidden] {
+  display: none;
+}
+#office-schedule-details:not([hidden]) {
+  margin: 8px 0 12px;
+  padding: 12px;
+  border: 1px solid #444d70;
+  border-radius: 12px;
+  background: #14192c;
+  display: grid;
+  gap: 8px;
+}
+#office-schedule-details input {
+  color-scheme: dark;
+  font-size: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+#office-schedule-details small {
+  color: #c7c5fe;
+  overflow-wrap: anywhere;
+}
 .office-background summary {
   width: fit-content;
   cursor: pointer;

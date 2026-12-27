@@ -50,7 +50,7 @@ before enabling it on a host.
 | Capability | Available scope | Next gate |
 | --- | --- | --- |
 | Conversation and revision | One composer; turn a reply or saved result into an editable follow-up. Nothing is submitted automatically. | Permission-scoped long-term memory and preferences |
-| Background work | Explicitly saved tasks, scoped drafting/review, optional Telegram alerts | Durable arbitrary task graphs, scheduling and event triggers |
+| Background work | [Saved and one-time scheduled tasks](office-background-tasks.md), scoped drafting/review, optional Telegram alerts | Recurring work, general task graphs and event triggers |
 | Research and knowledge | Feature-gated public lookups, file library, history and retrieval; check tenant and host configuration | Grounded responses with per-source access checks and revocation tests |
 | Connected tools | Bounded and separately authorized integrations only | Isolated computer execution, user OAuth, per-action approval and stop controls |
 

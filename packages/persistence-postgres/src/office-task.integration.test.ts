@@ -21,10 +21,11 @@ describePg('durable Office task metadata', () => {
   const second = new PostgresOfficeTaskRepository(workerPool);
   const owner = tenantId(randomUUID());
   const other = tenantId(randomUUID());
+  const scheduled = tenantId(randomUUID());
 
   beforeAll(async () => {
     await runMigrations(pool, 'db/migrations');
-    for (const tenant of [owner, other]) {
+    for (const tenant of [owner, other, scheduled]) {
       await pool.query(
         `INSERT INTO tenants (id, name, status) VALUES ($1, 'task fixture', 'active')`,
         [tenant],
@@ -50,16 +51,79 @@ describePg('durable Office task metadata', () => {
   afterAll(async () => {
     try {
       await pool.query(
-        'DELETE FROM customer_users WHERE tenant_id IN ($1,$2)',
-        [owner, other],
+        'DELETE FROM customer_users WHERE tenant_id IN ($1,$2,$3)',
+        [owner, other, scheduled],
       );
-      await pool.query('DELETE FROM tenants WHERE id IN ($1,$2)', [
+      await pool.query('DELETE FROM tenants WHERE id IN ($1,$2,$3)', [
         owner,
         other,
+        scheduled,
       ]);
     } finally {
       await Promise.all([pool.end(), workerPool.end()]);
     }
+  });
+
+  it('holds scheduled jobs across workers, respects revocation, and never charges twice', async () => {
+    await pool.query(
+      'UPDATE office_trials SET operation_limit=3 WHERE tenant_id=$1',
+      [scheduled],
+    );
+    const payload = Buffer.alloc(40, 3);
+    const id = randomUUID();
+    const runAt = new Date(Date.now() + 600000);
+    const book = (key: string, at: Date) =>
+      first.enqueue(scheduled, key, payload, false, 'leader_workflow', at);
+    for (const offset of [-60000, 3600000, 90000000]) {
+      expect(await book(randomUUID(), new Date(Date.now() + offset))).toEqual({
+        status: 'invalid_schedule',
+      });
+    }
+    expect(await book(id, runAt)).toMatchObject({
+      status: 'queued',
+      job: { status: 'scheduled', scheduledAt: runAt },
+    });
+    expect(await book(id, runAt)).toMatchObject({ status: 'replay' });
+    expect(await first.enqueue(scheduled, id, payload, false)).toEqual({
+      status: 'conflict',
+    });
+    expect(await second.claim(scheduled, randomUUID())).toBeNull();
+    expect(await second.cancel(other, id)).toBe(false);
+    const cancelled = randomUUID();
+    await book(cancelled, runAt);
+    expect(await second.cancel(scheduled, cancelled)).toBe(true);
+    const immediate = randomUUID();
+    expect(
+      await first.enqueue(scheduled, immediate, payload, false),
+    ).toMatchObject({ status: 'queued' });
+    expect((await second.claim(scheduled, randomUUID()))?.job.id).toBe(
+      immediate,
+    );
+    expect(await first.cancel(scheduled, immediate)).toBe(true);
+    expect(await book(randomUUID(), runAt)).toEqual({ status: 'exhausted' });
+    // Advance only this fixture past its due time; no timer or wall-clock sleeps.
+    await pool.query(
+      `UPDATE office_task_jobs SET created_at=now()-interval '2 hours',
+      scheduled_at=now()-interval '1 minute' WHERE tenant_id=$1 AND scheduled_at IS NOT NULL`,
+      [scheduled],
+    );
+    await pool.query("UPDATE tenants SET status='disabled' WHERE id=$1", [
+      scheduled,
+    ]);
+    expect(await second.claim(scheduled, randomUUID())).toBeNull();
+    await pool.query("UPDATE tenants SET status='active' WHERE id=$1", [
+      scheduled,
+    ]);
+    const leases = await Promise.all([
+      first.claim(scheduled, randomUUID()),
+      second.claim(scheduled, randomUUID()),
+    ]);
+    expect(leases.filter(Boolean)).toMatchObject([
+      { kind: 'leader_workflow', job: { id, status: 'running', attempts: 1 } },
+    ]);
+    expect((await first.get(scheduled, cancelled))?.job.status).toBe(
+      'cancelled',
+    );
   });
 
   it('charges once, resumes a stranded lease, and rejects cross-tenant and stale-worker writes', async () => {

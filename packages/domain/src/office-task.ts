@@ -1,7 +1,7 @@
 import type { TenantId } from './api-key.js';
 
 export type OfficeTaskStatus =
-  'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  'scheduled' | 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type OfficeTaskNotice =
   'off' | 'pending' | 'attempted' | 'delivered' | 'not_confirmed';
 export type OfficeTaskKind = 'leader_text' | 'leader_workflow';
@@ -14,6 +14,7 @@ export interface OfficeTaskJob {
   readonly notice: OfficeTaskNotice;
   readonly attempts: number;
   readonly createdAt: Date;
+  readonly scheduledAt?: Date;
   readonly updatedAt: Date;
   readonly expiresAt: Date;
 }
@@ -23,6 +24,7 @@ export type OfficeTaskAdmission =
   | {
       readonly status:
         | 'conflict'
+        | 'invalid_schedule'
         | 'unavailable'
         | 'exhausted'
         | 'busy'
@@ -60,6 +62,7 @@ export interface OfficeTaskRepository {
     payload: Uint8Array,
     notify: boolean,
     kind?: OfficeTaskKind,
+    scheduledAt?: Date,
   ): Promise<OfficeTaskAdmission>;
   get(tenant: TenantId, id: string): Promise<OfficeTaskRecord | null>;
   list(tenant: TenantId): Promise<readonly OfficeTaskJob[]>;

@@ -65,16 +65,28 @@ export class OfficeTasks {
     return this.workflow !== undefined;
   }
 
-  public async enqueue(id: string, message: string, notify: boolean) {
+  public async enqueue(
+    id: string,
+    message: string,
+    notify: boolean,
+    scheduledAt?: Date,
+  ) {
     const text = message.trim();
     if (!text || text.length > 2_000)
       return { status: 'invalid_request' as const };
     if (notify && !this.canNotify())
       return { status: 'notification_unavailable' as const };
+    if (scheduledAt && !Number.isFinite(scheduledAt.getTime()))
+      return { status: 'invalid_schedule' as const };
     const payload = this.cipher.seal(this.tenant, id, 'request', text);
-    return this.workflow
-      ? this.jobs.enqueue(this.tenant, id, payload, notify, 'leader_workflow')
-      : this.jobs.enqueue(this.tenant, id, payload, notify);
+    return this.jobs.enqueue(
+      this.tenant,
+      id,
+      payload,
+      notify,
+      this.workflow ? 'leader_workflow' : 'leader_text',
+      scheduledAt,
+    );
   }
 
   public list() {
