@@ -1,5 +1,35 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
+  ['資料庫を開く', ['打开资料库', 'Open library']],
+  ['履歴と固定の管理', ['管理记录与固定消息', 'Manage history and pins']],
+  ['作業と予約を確認', ['查看任务和预约', 'View tasks and schedules']],
+  [
+    '保存は選択制です。保存した会話から最大3件を固定できます。',
+    [
+      '自行选择是否保存。已保存的对话最多可固定 3 条。',
+      'Saving is optional. Pin up to three saved messages.',
+    ],
+  ],
+  ['日時指定', ['预约执行', 'Scheduling']],
+  [
+    '会話欄の作業オプションで、24時間以内に1回だけ予約できます。',
+    [
+      '在聊天框的任务选项中，可预约在 24 小时内执行一次。',
+      'In chat, use task options to schedule a single run within 24 hours.',
+    ],
+  ],
+  [
+    'まだメールの読み取りや送信はできません。',
+    ['目前不读取或发送邮件。', 'Reading and sending email are not available.'],
+  ],
+  [
+    'このアカウントでは資料庫が有効になっていません。利用をご希望の場合は管理者にお問い合わせください。会話への添付は資料庫に保存されません。',
+    [
+      '本账号尚未开通资料库。如需使用，请联系管理员。聊天附件不会存入资料库。',
+      'Library access is off for this account. Contact your administrator to request access. Chat attachments are not saved here.',
+    ],
+  ],
+  ['アップロードと検索', ['上传与搜索', 'Upload and search']],
   ['開始日時を指定する', ['预约一次执行', 'Schedule once']],
   ['開始日時（現地時間）', ['开始时间（本地时区）', 'Start time (local)']],
   [

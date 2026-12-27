@@ -5,6 +5,14 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-27
+
+- Pin messages in opt-in encrypted Office history. Pins expire with the
+  original exchange and do not enable collection or extend retention.
+- Schedule a saved text task once within 24 hours and manage it from Tasks.
+- Surface library access and workspace shortcuts in Office settings. Apply
+  migrations 0016 and 0017 before rollout; history and materials remain gated.
+
 ## 0.5.0 - 2026-12-26
 
 - Add audited trial adjustments, manual non-cash credits, support replies and

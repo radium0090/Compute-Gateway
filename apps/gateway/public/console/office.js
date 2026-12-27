@@ -192,9 +192,17 @@ export async function showOffice(app, request, options = {}) {
         <h2 id="office-settings-title" tabindex="-1">オフィス設定</h2>
         <p class="office-assist">このアカウントで使える機能と、データの扱いを確認します。</p>
         <p class="notice" id="office-mode">固定サンプルのみを処理します。モデル、外部ツール、メール送信は使用しません。</p>
+        <div class="office-controls office-shortcuts">
+          <button type="button" class="button secondary" data-shortcut="library" hidden>資料庫を開く</button>
+          <button type="button" class="button secondary" data-shortcut="history" hidden>履歴と固定の管理</button>
+          <button type="button" class="button secondary" data-shortcut="tasks" hidden>作業と予約を確認</button>
+        </div>
         <section class="panel office-panel" aria-labelledby="office-capabilities-title">
           <h2 id="office-capabilities-title">リーダーができること</h2>
           <dl class="office-capabilities">
+            <div><dt>会話履歴</dt><dd data-office-capability="history"></dd><dd>保存は選択制です。保存した会話から最大3件を固定できます。</dd></div>
+            <div><dt>日時指定</dt><dd data-office-capability="schedule"></dd><dd>会話欄の作業オプションで、24時間以内に1回だけ予約できます。</dd></div>
+            <div><dt>Gmail</dt><dd>Coming Soon</dd><dd>まだメールの読み取りや送信はできません。</dd></div>
             <div><dt>会話と下書き</dt><dd data-office-capability="conversation"></dd><dd>質問、文章の作成・修正。利用可能な場合は「会話履歴」で保存を管理できます。</dd></div>
             <div><dt>バックグラウンドの作業</dt><dd data-office-capability="background"></dd><dd>依頼ごとに保存を選ぶと、ページを閉じても続きます。</dd></div>
             <div><dt>担当者への分担</dt><dd data-office-capability="team"></dd><dd>保存した文章作成の依頼は、必要に応じて下書きとレビューに分けます。</dd></div>
@@ -228,7 +236,7 @@ export async function showOffice(app, request, options = {}) {
       </section>
       <section class="office-subpage" data-office-page="library" hidden aria-labelledby="office-library-title">
         <h2 id="office-library-title" tabindex="-1">資料庫</h2>
-        <p class="office-assist">オフィスの参考資料を追加・検索します。</p>
+        <p class="notice" id="office-library-access">このアカウントでは資料庫が有効になっていません。利用をご希望の場合は管理者にお問い合わせください。会話への添付は資料庫に保存されません。</p>
         <details class="panel office-panel office-disclosure" id="office-materials" open hidden>
           <summary>アップロードと検索</summary>
           <p role="status">読み込み中…</p>
@@ -324,6 +332,9 @@ export async function showOffice(app, request, options = {}) {
   const library = root.querySelector('#office-materials');
   const nav = root.querySelector('#office-navigation');
   const navLinks = nav.querySelectorAll('[data-office-view]');
+  const shortcuts = root.querySelectorAll('[data-shortcut]');
+  for (const button of shortcuts)
+    button.onclick = () => goTo(button.dataset.shortcut);
   const pages = root.querySelectorAll('[data-office-page]');
   const pixelCanvas = root.querySelector('#office-pixel-map');
   const pixelStatus = root.querySelector('#office-pixel-status');
@@ -399,12 +410,15 @@ export async function showOffice(app, request, options = {}) {
       settings: workspaceReady,
       tasks: Boolean(taskCapabilities),
       usage: workspaceReady || Boolean(trialUsage),
-      library: !library.hidden,
+      library: workspaceReady || !library.hidden,
     };
     const visible = available[activeView]
       ? activeView
       : views.find((view) => available[view]);
     nav.hidden = !Object.values(available).some(Boolean);
+    root.querySelector('#office-library-access').hidden = !library.hidden;
+    for (const button of shortcuts)
+      button.hidden = !available[button.dataset.shortcut];
     for (const link of navLinks) {
       const view = link.dataset.officeView;
       link.hidden = !available[view];
@@ -589,6 +603,11 @@ export async function showOffice(app, request, options = {}) {
           : '未提供',
       lookup: lookup || '未提供',
       materials: library.hidden ? '未提供' : '利用可能',
+      history: historyAvailable ? '利用可能' : '未提供',
+      schedule:
+        backgroundAvailable && taskCapabilities.scheduling_enabled
+          ? '利用可能'
+          : '未提供',
       notification:
         backgroundAvailable && taskCapabilities.telegram_enabled
           ? telegramState === 'linked'
