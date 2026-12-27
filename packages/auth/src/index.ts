@@ -15,6 +15,11 @@ export {
 } from './admin-security.js';
 export { NodeCustomerSecurity } from './customer-security.js';
 export {
+  GmailOAuthClient,
+  type GmailOAuthOptions,
+  type GmailSession,
+} from './gmail-oauth.js';
+export {
   GitHubOAuthClient,
   NodeDemoSecurity,
   type GitHubIdentity,
