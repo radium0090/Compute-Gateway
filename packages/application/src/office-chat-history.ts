@@ -7,8 +7,17 @@ import type {
 
 import type { OfficePublicReply } from './office-public-information.js';
 import type { OfficeTaskCipher } from './office-tasks.js';
+import { hasOfficeTextControls } from './office-text.js';
 
 export const officeChatRetention = { turns: 200, days: 30, page: 12 } as const;
+const maxPins = 3;
+// Fit all pins into the existing context budget without silently truncating text.
+function canPin(message: string) {
+  return (
+    !hasOfficeTextControls(message) &&
+    new TextEncoder().encode(JSON.stringify(message)).length <= 800
+  );
+}
 
 interface Transcript {
   message: string;
@@ -41,15 +50,46 @@ export class OfficeChatHistory {
       row.sealed,
     );
     const content = JSON.parse(plain) as Transcript;
-    return { ...content, id: row.id, created_at: row.createdAt.toISOString() };
+    return {
+      ...content,
+      id: row.id,
+      created_at: row.createdAt.toISOString(),
+      pinned: row.pinned,
+      can_pin: canPin(content.message),
+    };
+  }
+
+  public async setPinned(owner: OfficeChatOwner, id: string, pinned: boolean) {
+    this.assertScope(owner);
+    const state = await this.repository.preference(owner);
+    if (!state.enabled) return false;
+    if (pinned) {
+      const [row] = await this.repository.read(owner, state.generation, 1, {
+        id,
+      });
+      if (!row || !this.decode(owner, row).can_pin) return false;
+    }
+    return this.repository.setPinned(
+      owner,
+      state.generation,
+      id,
+      pinned,
+      maxPins,
+    );
   }
 
   public async prepare(owner: OfficeChatOwner) {
     this.assertScope(owner);
     const state = await this.repository.preference(owner);
     if (!state.enabled) return undefined;
-    const rows = await this.repository.read(owner, state.generation, 3);
+    const [rows, notes] = await Promise.all([
+      this.repository.read(owner, state.generation, 3),
+      this.repository.read(owner, state.generation, maxPins, {
+        pinnedOnly: true,
+      }),
+    ]);
     return {
+      pinned: notes.map((row) => this.decode(owner, row).message),
       generation: state.generation,
       history: [...rows].reverse().flatMap((row) => {
         const { message, answer } = this.decode(owner, row);
@@ -89,7 +129,12 @@ export class OfficeChatHistory {
     );
   }
 
-  public async page(owner: OfficeChatOwner, query = '', offset = 0) {
+  public async page(
+    owner: OfficeChatOwner,
+    query = '',
+    offset = 0,
+    pinnedOnly = false,
+  ) {
     this.assertScope(owner);
     const { enabled, generation } = await this.repository.preference(owner);
     const phrase = query.trim().normalize('NFKC').toLowerCase();
@@ -102,6 +147,7 @@ export class OfficeChatHistory {
           phrase
             ? officeChatRetention.turns
             : offset + officeChatRetention.page + 1,
+          { pinnedOnly },
         )
       : [];
     const hits = rows

@@ -12,6 +12,7 @@ export interface OfficeChatPreference {
 }
 
 export interface OfficeSealedChatTurn {
+  readonly pinned: boolean;
   readonly id: string;
   readonly createdAt: Date;
   readonly sealed: Uint8Array;
@@ -24,7 +25,15 @@ export interface OfficeChatHistoryRepository {
     owner: OfficeChatOwner,
     generation: string,
     limit: number,
+    filter?: { readonly pinnedOnly?: boolean; readonly id?: string },
   ): Promise<readonly OfficeSealedChatTurn[]>;
+  setPinned(
+    owner: OfficeChatOwner,
+    generation: string,
+    id: string,
+    pinned: boolean,
+    limit: number,
+  ): Promise<boolean>;
   append(
     owner: OfficeChatOwner,
     generation: string,

@@ -101,6 +101,51 @@ exercise('encrypted Console history on PostgreSQL', () => {
     await pool.end();
   });
 
+  it('bounds concurrent pins across devices and forgets expired, deleted and revoked notes', async () => {
+    const archive = service();
+    await archive.setEnabled(owner, true);
+    await archive.setEnabled(coworker, true);
+    try {
+      const { generation } = await repo.preference(owner);
+      const ids = Array.from({ length: 5 }, () => randomUUID());
+      for (const [i, id] of ids.entries())
+        await archive.save(owner, generation, id, 'note ' + String(i), {
+          status: 'answered',
+          text: 'not a note',
+        });
+      const flags = await Promise.all(
+        ids.map((id) => archive.setPinned(owner, id, true)),
+      );
+      expect(flags.filter(Boolean)).toHaveLength(3);
+      const [a, b, c] = (await service().page(owner, '', 0, true)).turns;
+      if (!a || !b || !c) throw new Error('missing pinned rows');
+      expect(await archive.setPinned(coworker, a.id, true)).toBe(false);
+      expect((await service().prepare(coworker))?.pinned).toEqual([]);
+      expect((await service().prepare(owner))?.pinned).toEqual([
+        a.message,
+        b.message,
+        c.message,
+      ]);
+      await archive.setPinned(owner, a.id, false);
+      expect(
+        await archive.save(owner, generation, randomUUID(), 'late', {
+          status: 'answered',
+          text: 'stale',
+        }),
+      ).toBe(false);
+      await archive.delete(owner, b.id);
+      await pool.query(
+        'UPDATE office_chat_turns SET expires_at=now() WHERE tenant_id=$1 AND user_id=$2 AND id=$3',
+        [workspace, owner.id, c.id],
+      );
+      expect((await archive.prepare(owner))?.pinned).toEqual([]);
+      expect(await archive.setPinned(owner, c.id, true)).toBe(false);
+    } finally {
+      await archive.setEnabled(owner, false);
+      await archive.setEnabled(coworker, false);
+    }
+  });
+
   it('finishes a bounded, consented text reply after the browser disconnects', async () => {
     const app = server();
     const archive = service();

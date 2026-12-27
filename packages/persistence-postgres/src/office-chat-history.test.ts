@@ -13,7 +13,7 @@ const id = 'fixture-turn';
 const buffer = Buffer.from('sealed fixture');
 
 function fixture() {
-  const row = { id, created_at: new Date(0), sealed: buffer };
+  const row = { id, created_at: new Date(0), sealed: buffer, pinned: false };
   const query = vi.fn<
     (
       sql: string,
@@ -46,11 +46,11 @@ describe('Office chat history persistence boundaries', () => {
       generation: '11',
     });
     expect(await repository.read(owner, '11', 3)).toEqual([
-      { id, createdAt: new Date(0), sealed: buffer },
+      { id, createdAt: new Date(0), sealed: buffer, pinned: false },
     ]);
     expect(query).toHaveBeenLastCalledWith(
       expect.stringContaining('p.generation=$3'),
-      [owner.tenantId, owner.id, '11', 3],
+      [owner.tenantId, owner.id, '11', 3, false, null],
     );
     expect(await repository.append(owner, '11', id, buffer, 200)).toBe(true);
     expect(query).toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE'), [

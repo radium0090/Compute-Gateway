@@ -46,6 +46,16 @@ function setup(
 }
 
 describe('OfficeConversation', () => {
+  it('treats pinned preferences as untrusted user context only in Console', async () => {
+    const { leader, complete } = setup();
+    const note = 'My office style is formal';
+    await leader.respond({ ...input, consoleLookup: true, pinned: [note] });
+    const messages = complete.mock.calls[0]?.[1];
+    expect(messages?.[0]?.content).not.toContain(note);
+    expect(messages?.[1]?.content).toContain(note);
+    await leader.respond({ ...input, pinned: [note] });
+    expect(complete.mock.calls[1]?.[1][1]?.content).not.toContain(note);
+  });
   it('handles repeated whitespace or punctuation without allowing accidental public search', () => {
     expect(planOfficePublicLookup('!'.repeat(2_000), [], true)).toBeUndefined();
     expect(
