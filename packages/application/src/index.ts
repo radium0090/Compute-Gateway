@@ -1,3 +1,8 @@
+export {
+  OfficeGmail,
+  type GmailReader,
+  type MailPreview,
+} from './office-gmail.js';
 export { Operations, type InquiryMailer } from './operations.js';
 export {
   officePlans,

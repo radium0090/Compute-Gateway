@@ -34,6 +34,7 @@ let reads = 0;
 let writes = 0;
 let lookups = 0;
 const schedule=params.get('features')==='schedule';
+let gmailConnected=true;
 let booked;
 let series=[];
 let recoveredNow=false;
@@ -44,6 +45,7 @@ const base = '/console/api/office';
 const trial = {
   status: 'active', remaining: 9, operationLimit: 9, usedOperations: 0,
   expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+  ...(schedule ? {gmail_available:true}:{}),
   ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true,scheduling_enabled:schedule,recurrence_enabled:schedule } } : {}),
   ...(knowledge ? { materials_enabled: true, materials_hosted: true } : {}),
   ...(archive ? { chat_history_available: true } : {}),
@@ -59,6 +61,12 @@ const runSteps = [
 ];
 async function request(path, options) {
   if (path === base + '/trial') return trial;
+  if(schedule && path===base+'/gmail'){
+    if(options?.method==='DELETE' && options.mutation){gmailConnected=false;return {status:'revoked'};}
+    return {connected:gmailConnected};
+  }
+  if(schedule && path===base+'/gmail/preview' && options?.mutation && JSON.parse(options.body).query==='label:orders')
+    return {messages:[{from:'Test',subject:'<b>Invoice</b>',date:'Monday'}]};
   if(schedule && path.startsWith(base+'/tasks/recurrences')){
     if(options?.method==='POST'){
       const data=JSON.parse(options.body);
@@ -155,7 +163,27 @@ try {
   const shortcut = (v) => document.querySelector('[data-shortcut="' + v + '"]');
   assert(shortcut('history').hidden === !archive && shortcut('tasks').hidden === !enabled, 'shortcuts must follow server permissions');
   assert(!shortcut('library').hidden, 'library must be discoverable');
+  const gmail=document.querySelector('#office-gmail');
+  assert(gmail.hidden===!schedule,'mailbox gate');
+  if(schedule){
+    const form=gmail.querySelector('form');
+    form.elements.query.value='label:orders';
+    form.requestSubmit();
+    await new Promise(resolve=>setTimeout(resolve,50));
+    assert(gmail.querySelector('li strong')?.textContent==='<b>Invoice</b>'&&!gmail.querySelector('li b'),'mail preview must be plain text');
+  }
   shortcut('library').click();
+  assert(!gmail.querySelector('li')&&!gmail.querySelector('form').elements.query.value,'mail preview must clear when leaving settings');
+  if(schedule){
+    document.querySelector('[data-office-view="settings"]').click();
+    const confirm=window.confirm;
+    window.confirm=()=>true;
+    gmail.querySelector('[data-disconnect]').click();
+    window.confirm=confirm;
+    await new Promise(resolve=>setTimeout(resolve,50));
+    assert(!gmailConnected && gmail.querySelector('form').hidden && !gmail.querySelector('[data-connect]').hidden,'disconnect must take effect immediately');
+    shortcut('library').click();
+  }
   assert(!document.querySelector('[data-office-page="library"]').hidden, 'library shortcut failed');
   assert(document.querySelector('#office-library-access').hidden === knowledge && document.querySelector('#office-materials').hidden !== knowledge, 'library must not offer unauthorized uploads');
   document.querySelector('[data-office-view="room"]').click();
@@ -320,6 +348,7 @@ const served = new Map([
     'office-materials.js',
     'office-chat-history.js',
     'office-schedule.js',
+    'office-gmail.js',
     'office-pixel.js',
     'pixel-agents/engine.js',
   ].map((name) => ['/console/' + name, [name, 'text/javascript']]),

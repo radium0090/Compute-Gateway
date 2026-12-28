@@ -73,6 +73,19 @@ export const RuntimeConfigSchema = Type.Object(
     officeTrialEnabled: Type.Boolean(),
     officeConversationEnabled: Type.Boolean(),
     officeChatHistoryEnabled: Type.Boolean(),
+    officeGmailEnabled: Type.Boolean(),
+    officeGmailClientId: Type.Optional(
+      Type.String({
+        pattern: '^[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com$',
+        maxLength: 256,
+      }),
+    ),
+    officeGmailClientSecret: Type.Optional(
+      Type.String({ pattern: '^[!-~]{16,512}$' }),
+    ),
+    officeGmailKey: Type.Optional(
+      Type.String({ pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }),
+    ),
     officeChatHistoryKey: Type.Optional(
       Type.String({ pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }),
     ),
@@ -202,6 +215,10 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
   officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
   officeChatHistoryEnabled: 'RCG_OFFICE_CHAT_HISTORY_ENABLED',
+  officeGmailEnabled: 'RCG_OFFICE_GMAIL_ENABLED',
+  officeGmailClientId: 'RCG_OFFICE_GMAIL_CLIENT_ID',
+  officeGmailClientSecret: 'RCG_OFFICE_GMAIL_CLIENT_SECRET',
+  officeGmailKey: 'RCG_OFFICE_GMAIL_KEY',
   officeChatHistoryKey: 'RCG_OFFICE_CHAT_HISTORY_KEY',
   officePublicLookupEnabled: 'RCG_OFFICE_PUBLIC_LOOKUP_ENABLED',
   officeBackgroundTasksEnabled: 'RCG_OFFICE_BACKGROUND_TASKS_ENABLED',
@@ -411,6 +428,16 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       ? {}
       : { consoleResendApiKey: source.RCG_CONSOLE_RESEND_API_KEY }),
     officeTrialEnabled: parseBoolean(source.RCG_OFFICE_TRIAL_ENABLED, false),
+    officeGmailEnabled: parseBoolean(source.RCG_OFFICE_GMAIL_ENABLED, false),
+    ...(source.RCG_OFFICE_GMAIL_CLIENT_ID === undefined
+      ? {}
+      : { officeGmailClientId: source.RCG_OFFICE_GMAIL_CLIENT_ID }),
+    ...(source.RCG_OFFICE_GMAIL_CLIENT_SECRET === undefined
+      ? {}
+      : { officeGmailClientSecret: source.RCG_OFFICE_GMAIL_CLIENT_SECRET }),
+    ...(source.RCG_OFFICE_GMAIL_KEY === undefined
+      ? {}
+      : { officeGmailKey: source.RCG_OFFICE_GMAIL_KEY }),
     officeConversationEnabled: parseBoolean(
       source.RCG_OFFICE_CONVERSATION_ENABLED,
       false,
@@ -700,6 +727,26 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
   ) {
     issues.push('RCG_OFFICE_TRIAL_MODEL requires RCG_OFFICE_TRIAL_ENABLED');
   }
+  if (
+    candidate.officeGmailEnabled &&
+    (!candidate.officeConversationEnabled ||
+      !candidate.officeConversationTenantId ||
+      !candidate.consoleOrigin?.startsWith('https://') ||
+      !candidate.officeGmailClientId ||
+      !candidate.officeGmailClientSecret ||
+      !candidate.officeGmailKey ||
+      [
+        candidate.officeTaskKey,
+        candidate.officeChatHistoryKey,
+        candidate.consoleSessionPepper,
+        candidate.keyHashPepper,
+        candidate.officeGmailClientSecret,
+        candidate.masterKey,
+      ].includes(candidate.officeGmailKey))
+  )
+    issues.push(
+      'RCG_OFFICE_GMAIL_ENABLED requires scoped Office conversation, HTTPS, OAuth credentials and an independent RCG_OFFICE_GMAIL_KEY',
+    );
   if (
     candidate.officeChatHistoryEnabled &&
     (!candidate.officeConversationEnabled ||

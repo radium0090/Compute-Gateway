@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
@@ -11,6 +11,7 @@ import {
   DemoClaimService,
   ListModelsService,
   OfficeConversation,
+  OfficeGmail,
   OfficeChatHistory,
   OfficeMaterialsService,
   OfficePilot,
@@ -22,6 +23,7 @@ import {
 import {
   ApiKeyAuthenticator,
   GitHubOAuthClient,
+  GmailOAuthClient,
   NodeAdminSecurity,
   NodeCustomerSecurity,
   NodeDemoSecurity,
@@ -58,6 +60,7 @@ import {
   PostgresOfficeSemanticIndex,
   PostgresOfficeTrialRepository,
   PostgresOfficeRecurrences,
+  PostgresGmailGrants,
   PostgresOfficeTaskRepository,
   PostgresOfficeChatHistory,
   PostgresOfficeWorkflowRepository,
@@ -80,6 +83,7 @@ import { ResendCustomerMailer } from './customer-mailer.js';
 import type { ReadinessProbe } from './health.js';
 import { createOfficeInformationWorker } from './office-information-worker.js';
 import { createOfficeTaskCipher } from './office-task-cipher.js';
+import { gmailReader } from './office-gmail-reader.js';
 import { createOfficeTaskTelegramNotifier } from './office-task-telegram.js';
 import { createOfficeWorkflowRuntime } from './office-workflow-runtime.js';
 import {
@@ -575,6 +579,28 @@ export async function runGateway(
                 tenantId(config.officeConversationTenantId),
               )
             : undefined;
+        let officeGmail: OfficeGmail | undefined;
+        if (config.officeGmailEnabled) {
+          if (
+            !config.officeConversationTenantId ||
+            !config.officeGmailKey ||
+            !config.officeGmailClientId ||
+            !config.officeGmailClientSecret
+          )
+            throw new TypeError('Validated Gmail configuration is incomplete');
+          officeGmail = new OfficeGmail(
+            tenantId(config.officeConversationTenantId),
+            new PostgresGmailGrants(pool),
+            createOfficeTaskCipher(config.officeGmailKey, 'rax-office-gmail'),
+            new GmailOAuthClient({
+              consoleOrigin: config.consoleOrigin,
+              clientId: config.officeGmailClientId,
+              clientSecret: config.officeGmailClientSecret,
+            }),
+            gmailReader(),
+            (state) => createHash('sha256').update(state).digest('hex'),
+          );
+        }
         let officeTasks: OfficeTasks | undefined;
         if (config.officeBackgroundTasksEnabled) {
           if (
@@ -696,6 +722,7 @@ export async function runGateway(
             ? {}
             : { officeChatRetention: chatHistoryStore }),
           ...(officeTasks === undefined ? {} : { officeTasks }),
+          ...(officeGmail === undefined ? {} : { officeGmail }),
           ...(config.officeConversationTenantId === undefined
             ? {}
             : {

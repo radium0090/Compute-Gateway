@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CustomerInputError,
   OfficeEmbeddingUnavailable,
+  OfficeGmail,
   OfficeGroundedAnswers,
   OfficeMaterialsService,
   OfficePilot,
@@ -12,17 +13,21 @@ import {
   type CustomerPrincipal,
 } from '@rax-digital/application';
 import { loadConfig } from '@rax-digital/config';
+import { GmailOAuthClient } from '@rax-digital/auth';
 import {
   apiKeyHash,
   apiKeyId,
   apiKeyPublicId,
   customerUserId,
+  type GmailGrant,
+  type GmailOwner,
   tenantId,
   type TenantId,
 } from '@rax-digital/domain';
 import { createLogger } from '@rax-digital/observability';
 
 import { buildGateway } from './app.js';
+import { createOfficeTaskCipher } from './office-task-cipher.js';
 import type { CustomerRouteService } from './customer-routes.js';
 import { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
@@ -114,6 +119,153 @@ function gateway(
 }
 
 describe('customer and product routes', () => {
+  it('binds Gmail consent to a Console session and never returns the OAuth exchange', async () => {
+    let saved: GmailGrant | null = null;
+    const commit = vi.fn((_owner: GmailOwner, grant: GmailGrant) => {
+      saved = grant;
+      return Promise.resolve(true);
+    });
+    const messages = [{ from: 'Test', subject: 'Invoice', date: 'Monday' }];
+    const search = vi.fn(() => Promise.resolve(messages));
+    const gmail = new OfficeGmail(
+      actor.tenantId,
+      {
+        begin: () => Promise.resolve(true),
+        commit,
+        read: () => Promise.resolve(saved),
+        remove: () => {
+          const grant = saved;
+          saved = null;
+          return Promise.resolve(grant);
+        },
+        active: (_owner, attempt) =>
+          Promise.resolve(saved?.attempt === attempt),
+      },
+      createOfficeTaskCipher(
+        Buffer.alloc(32, 4).toString('base64url'),
+        'rax-office-gmail',
+      ),
+      new GmailOAuthClient({
+        clientId: 'fixture',
+        clientSecret: 'test-only',
+        consoleOrigin: origin,
+        fetchImpl: () =>
+          Promise.resolve(
+            Response.json({
+              scope: 'https://www.googleapis.com/auth/gmail.readonly',
+              token_type: 'Bearer',
+              access_token: 'test-access',
+              refresh_token: 'test-refresh',
+            }),
+          ),
+      }),
+      { preview: search },
+      () => 'a'.repeat(64),
+    );
+    const app = await buildGateway({
+      config,
+      logger,
+      readinessProbe: { check: () => Promise.resolve({ ready: true }) },
+      customer: {
+        service: service(),
+        origin,
+        sessionTtlMs: 3600000,
+        registrationEnabled: false,
+        officeGmail: gmail,
+        officeTrial: new OfficeTrialWorkspaces(
+          new OfficeTrialService({
+            canOpen: () => Promise.resolve(false),
+            find: () => Promise.resolve(null),
+            open: () => Promise.resolve(null),
+            claim: () => Promise.resolve('unavailable'),
+          }),
+        ),
+      },
+    });
+    const base = '/console/api/office/gmail';
+    const cookie = '__Host-rcg_customer_session=' + sessionToken;
+    const headers = { cookie, origin, 'x-rcg-csrf-token': csrfToken };
+    const connect = {
+      method: 'POST' as const,
+      url: base + '/connect',
+      headers,
+      payload: { consent: true },
+    };
+    try {
+      expect(
+        (
+          await app.inject({
+            ...connect,
+            headers: { ...headers, origin: 'https://other.invalid' },
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (await app.inject({ ...connect, headers: { cookie, origin } }))
+          .statusCode,
+      ).toBe(401);
+      expect(
+        (await app.inject({ ...connect, payload: { consent: false } }))
+          .statusCode,
+      ).toBe(400);
+      const start = await app.inject(connect);
+      expect(start.statusCode).toBe(200);
+      expect(start.body).not.toContain('test-only');
+      const state = new URL(start.json<{ url: string }>().url).searchParams.get(
+        'state',
+      );
+      const callback = {
+        url: base + '/callback?state=' + (state ?? '') + '&code=test-code',
+        headers: { cookie },
+      };
+      const result = await app.inject(callback);
+      expect(result.statusCode).toBe(303);
+      expect(result.headers.location).toBe(
+        '/console/office?product=office&view=settings',
+      );
+      expect(result.body).not.toContain('test-refresh');
+      expect((await app.inject(callback)).headers.location).toContain(
+        'gmail=failed',
+      );
+      expect(commit).toHaveBeenCalledTimes(1);
+      expect((await app.inject({ url: base, headers })).json()).toEqual({
+        connected: true,
+      });
+      const preview = {
+        method: 'POST' as const,
+        url: base + '/preview',
+        headers,
+      };
+      expect(
+        (await app.inject({ ...preview, payload: { query: '  ' } })).statusCode,
+      ).toBe(400);
+      const match = await app.inject({
+        ...preview,
+        payload: { query: ' label:orders ' },
+      });
+      expect(match.json()).toEqual({ messages });
+      expect(match.headers['cache-control']).toBe('no-store');
+      expect(search).toHaveBeenCalledWith(
+        'test-access',
+        'label:orders',
+        expect.any(AbortSignal),
+      );
+      expect(
+        (await app.inject({ method: 'DELETE', url: base, headers })).json(),
+      ).toEqual({ status: 'revoked' });
+      expect(
+        (await app.inject({ ...preview, payload: { query: 'label:orders' } }))
+          .statusCode,
+      ).toBe(403);
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(
+        (await app.inject({ method: 'DELETE', url: base, headers })).json(),
+      ).toEqual({ status: 'absent' });
+    } finally {
+      await app.close();
+    }
+  });
+
   it('shares assignments and revisions between Console and a confirmed private Telegram chat', async () => {
     let active = true;
     const office = new OfficePilot(actor.tenantId, () =>

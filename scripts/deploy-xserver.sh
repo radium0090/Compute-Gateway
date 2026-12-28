@@ -231,6 +231,7 @@ if [[ "$verification_phase" == launched ]]; then
   # gateway-only Office model or Telegram profile. Disable these dependent
   # features only for the one-shot migration, never for the live Gateway.
   compose run --rm --no-deps -T --pull never \
+    -e RCG_OFFICE_GMAIL_ENABLED=false \
     -e RCG_OFFICE_CONVERSATION_ENABLED=false \
     -e RCG_OFFICE_CHAT_HISTORY_ENABLED=false \
     -e RCG_OFFICE_BACKGROUND_TASKS_ENABLED=false \

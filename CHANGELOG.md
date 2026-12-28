@@ -5,6 +5,11 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+- Schedule bounded daily or weekly text tasks (migration 0018). Repeating
+  tasks do not inherit mailbox or other tool permissions.
+- Add opt-in Gmail consent and manual search previews for one enrolled
+  Office (migration 0019). Disabled by default; no automated mailbox access.
+
 ## 0.5.1 - 2026-12-27
 
 - Pin messages in opt-in encrypted Office history. Pins expire with the

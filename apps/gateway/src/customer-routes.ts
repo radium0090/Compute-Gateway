@@ -40,6 +40,7 @@ import {
 } from '@rax-digital/application';
 
 import { registerOfficeRoutes } from './office-routes.js';
+import { registerOfficeGmail } from './office-gmail-routes.js';
 import { registerPricing } from './pricing-routes.js';
 import type { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
@@ -134,6 +135,7 @@ export interface CustomerRouteDependencies {
   readonly registrationEnabled: boolean;
   readonly office?: OfficePilot;
   readonly officeTrial?: OfficeTrialWorkspaces;
+  readonly officeGmail?: import('@rax-digital/application').OfficeGmail;
   readonly officeConversation?: import('@rax-digital/application').OfficeConversation;
   readonly officeChatHistory?: import('@rax-digital/application').OfficeChatHistory;
   readonly officeChatRetention?: Pick<
@@ -482,7 +484,39 @@ export async function registerCustomerRoutes(
         reply.type('text/javascript; charset=utf-8').send(materialsJs),
       );
     }
+    const gmail = dependencies.officeGmail;
+    if (gmail && dependencies.officeTrial) {
+      const script = await readFile(
+        new URL('../public/console/office-gmail.js', import.meta.url),
+        'utf8',
+      );
+      app.get('/console/office-gmail.js', async (_request, reply) =>
+        reply.type('text/javascript; charset=utf-8').send(script),
+      );
+      registerOfficeGmail(app, gmail, async (request, reply, mutation) => {
+        if (mutation && !checkOrigin(request, reply, dependencies.origin))
+          return null;
+        const actor = await requirePrincipal(
+          request,
+          reply,
+          dependencies.service,
+          mutation,
+        );
+        if (!actor) return null;
+        const token = cookieValue(request.headers.cookie);
+        if (!token || actor.tenantId !== gmail.tenant) {
+          apiError(reply, 404, 'office_unavailable', 'Office not available.');
+          return null;
+        }
+        return {
+          userId: actor.id,
+          tenantId: actor.tenantId,
+          sessionHash: createHash('sha256').update(token).digest('hex'),
+        };
+      });
+    }
     registerOfficeRoutes(app, {
+      ...(gmail ? { gmailTenant: gmail.tenant } : {}),
       ...(office === undefined ? {} : { pilot: office }),
       ...(dependencies.officeTrial === undefined
         ? {}

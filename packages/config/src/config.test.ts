@@ -289,6 +289,26 @@ describe('loadConfig', () => {
       RCG_OFFICE_CHAT_HISTORY_KEY: Buffer.alloc(32, 8).toString('base64url'),
     };
     expect(loadConfig(hostedChat).officeChatHistoryEnabled).toBe(true);
+    expect(hosted.officeGmailEnabled).toBe(false);
+    const gmail = {
+      ...hostedChat,
+      RCG_OFFICE_GMAIL_ENABLED: 'true',
+      RCG_OFFICE_GMAIL_CLIENT_ID: 'test.apps.googleusercontent.com',
+      RCG_OFFICE_GMAIL_CLIENT_SECRET: 'synthetic-test-only',
+      RCG_OFFICE_GMAIL_KEY: Buffer.alloc(32, 17).toString('base64url'),
+    };
+    expect(loadConfig(gmail).officeGmailEnabled).toBe(true);
+    for (const changes of [
+      { RCG_OFFICE_GMAIL_CLIENT_SECRET: undefined },
+      { RCG_OFFICE_GMAIL_CLIENT_ID: 'unexpected' },
+      { RCG_OFFICE_GMAIL_KEY: hostedChat.RCG_OFFICE_TASK_KEY },
+      { RCG_OFFICE_GMAIL_KEY: hostedChat.RCG_OFFICE_CHAT_HISTORY_KEY },
+      { RCG_OFFICE_CONVERSATION_TENANT_ID: undefined },
+    ]) {
+      expect(() => loadConfig({ ...gmail, ...changes })).toThrow(
+        /RCG_OFFICE_GMAIL/,
+      );
+    }
     for (const missing of [
       { RCG_OFFICE_CHAT_HISTORY_KEY: undefined },
       { RCG_OFFICE_CHAT_HISTORY_KEY: hostedBackground.RCG_OFFICE_TASK_KEY },
