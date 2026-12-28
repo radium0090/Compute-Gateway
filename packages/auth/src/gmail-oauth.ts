@@ -16,7 +16,9 @@ export interface GmailSession {
 interface Challenge extends GmailSession {
   readonly verifier: string;
   readonly expires: number;
+  exchange?: AbortController;
 }
+type GmailOwner = Pick<GmailSession, 'tenantId' | 'userId'>;
 const scope = 'https://www.googleapis.com/auth/gmail.readonly';
 const tokenEndpoint = 'https://oauth2.googleapis.com/token';
 const revokeEndpoint = 'https://oauth2.googleapis.com/revoke';
@@ -45,22 +47,33 @@ export class GmailOAuthClient {
     this.callback = origin.origin + '/console/api/office/gmail/callback';
     this.transport = options.fetchImpl ?? fetch;
   }
-  public begin(session: GmailSession): string {
-    if (!session.sessionHash) throw new Error('Missing session binding');
+  /** Disconnect invalidates pending consent on all devices, even before a grant exists. */
+  public cancelPending(owner: GmailOwner): void {
     const now = Date.now();
-    for (const [key, entry] of this.pending)
+    for (const [key, entry] of this.pending) {
       if (
         entry.expires <= now ||
-        (entry.tenantId === session.tenantId &&
-          entry.userId === session.userId &&
-          entry.sessionHash === session.sessionHash)
-      )
+        (entry.tenantId === owner.tenantId && entry.userId === owner.userId)
+      ) {
         this.pending.delete(key);
+        entry.exchange?.abort();
+      }
+    }
+  }
+
+  /** The newest consent attempt supersedes older tabs for the same Office user. */
+  public begin(session: GmailSession): string {
+    if (!session.sessionHash) throw new Error('Missing session binding');
+    this.cancelPending(session);
     if (this.pending.size >= 256)
       throw new Error('Too many pending authorizations');
     const state = randomBytes(32).toString('base64url');
     const verifier = randomBytes(32).toString('base64url');
-    this.pending.set(state, { ...session, verifier, expires: now + 600000 });
+    this.pending.set(state, {
+      ...session,
+      verifier,
+      expires: Date.now() + 600000,
+    });
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     url.search = new URLSearchParams({
       client_id: this.options.clientId,
@@ -84,24 +97,36 @@ export class GmailOAuthClient {
   ): Promise<string> {
     const entry = this.pending.get(state);
     if (
-      entry?.tenantId !== session.tenantId ||
+      !entry ||
+      entry.exchange ||
+      entry.tenantId !== session.tenantId ||
       entry.userId !== session.userId ||
       entry.sessionHash !== session.sessionHash
     )
       throw new Error('Invalid Gmail authorization');
-    // Consume before network I/O, including on user denial or transport timeout.
-    this.pending.delete(state);
-    if (entry.expires <= Date.now() || !validToken(code))
-      throw new Error('Invalid Gmail authorization');
-    const grant = await this.exchange({
-      code,
-      redirect_uri: this.callback,
-      grant_type: 'authorization_code',
-      code_verifier: entry.verifier,
-    });
-    if (!validToken(grant.refresh_token))
-      throw new Error('Gmail offline consent required');
-    return grant.refresh_token;
+    // Mark consumed before I/O but keep the exchange cancellable until it settles.
+    entry.exchange = new AbortController();
+    try {
+      if (entry.expires <= Date.now() || !validToken(code))
+        throw new Error('Invalid Gmail authorization');
+      const grant = await this.exchange(
+        {
+          code,
+          redirect_uri: this.callback,
+          grant_type: 'authorization_code',
+          code_verifier: entry.verifier,
+        },
+        entry.exchange.signal,
+      );
+      // Even a transport that ignores abort must not return stale credentials.
+      if (this.pending.get(state) !== entry || entry.expires <= Date.now())
+        throw new Error('Invalid Gmail authorization');
+      if (!validToken(grant.refresh_token))
+        throw new Error('Gmail offline consent required');
+      return grant.refresh_token;
+    } finally {
+      this.pending.delete(state);
+    }
   }
 
   public async refresh(token: string): Promise<string> {
@@ -110,7 +135,9 @@ export class GmailOAuthClient {
       await this.exchange({ grant_type: 'refresh_token', refresh_token: token })
     ).access_token;
   }
-  public async revoke(token: string): Promise<boolean> {
+  /** Local cancellation must not depend on the remote revocation succeeding. */
+  public async revoke(owner: GmailOwner, token: string): Promise<boolean> {
+    this.cancelPending(owner);
     if (!validToken(token)) return false;
     try {
       const response = await this.transport(revokeEndpoint, {
@@ -127,12 +154,16 @@ export class GmailOAuthClient {
   }
   private async exchange(
     values: Record<string, string>,
+    cancellation?: AbortSignal,
   ): Promise<{ access_token: string; refresh_token: unknown }> {
     try {
+      const timeout = AbortSignal.timeout(5000);
       const response = await this.transport(tokenEndpoint, {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(5000),
+        signal: cancellation
+          ? AbortSignal.any([timeout, cancellation])
+          : timeout,
         body: new URLSearchParams({
           ...values,
           client_id: this.options.clientId,

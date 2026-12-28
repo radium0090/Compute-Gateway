@@ -55,7 +55,7 @@ describe('Gmail read-only OAuth', () => {
       params.get('code_challenge'),
     );
     expect(await client.refresh(refresh)).toBe(access);
-    expect(await client.revoke(refresh)).toBe(true);
+    expect(await client.revoke(actor, refresh)).toBe(true);
     expect(fetchImpl.mock.calls[2]?.[0]).toBe(
       'https://oauth2.googleapis.com/revoke',
     );
@@ -90,6 +90,58 @@ describe('Gmail read-only OAuth', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('drops a late exchange even if revocation fails and the transport ignores abort', async () => {
+    const { client, start, fetchImpl } = fixture();
+    const response = Promise.withResolvers<Response>();
+    fetchImpl
+      .mockReturnValueOnce(response.promise)
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const state = start().get('state') ?? '';
+    const pending = client.complete(actor, state, randomUUID());
+    const signal = fetchImpl.mock.calls[0]?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    expect(await client.revoke(actor, randomUUID())).toBe(false);
+    expect(signal?.aborted).toBe(true);
+    response.resolve(
+      Response.json({
+        access_token: randomUUID(),
+        refresh_token: randomUUID(),
+        token_type: 'Bearer',
+        scope,
+      }),
+    );
+    await expect(pending).rejects.toThrow('Invalid Gmail authorization');
+    await expect(client.complete(actor, state, randomUUID())).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('supersedes stale devices without cancelling a different account or tenant', async () => {
+    const { client, start, fetchImpl } = fixture();
+    const stale = start().get('state') ?? '';
+    const newDevice = { ...actor, sessionHash: randomUUID() };
+    const current =
+      new URL(client.begin(newDevice)).searchParams.get('state') ?? '';
+    client.cancelPending({ ...actor, tenantId: tenantId(randomUUID()) });
+    client.cancelPending({ ...actor, userId: customerUserId(randomUUID()) });
+    await expect(client.complete(actor, stale, randomUUID())).rejects.toThrow();
+    await expect(
+      client.complete(actor, current, randomUUID()),
+    ).rejects.toThrow();
+    const refresh = randomUUID();
+    fetchImpl.mockResolvedValueOnce(
+      Response.json({
+        access_token: randomUUID(),
+        refresh_token: refresh,
+        token_type: 'Bearer',
+        scope,
+      }),
+    );
+    expect(await client.complete(newDevice, current, randomUUID())).toBe(
+      refresh,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects unexpected scopes, missing refresh grants and sensitive provider errors', async () => {
     const { client, start, fetchImpl } = fixture();
     const grant = { access_token: randomUUID(), token_type: 'Bearer', scope };
@@ -115,7 +167,7 @@ describe('Gmail read-only OAuth', () => {
       await expect(
         client.complete(actor, start().get('state') ?? '', randomUUID()),
       ).rejects.toThrow(message);
-    expect(await client.revoke(randomUUID())).toBe(false);
+    expect(await client.revoke(actor, randomUUID())).toBe(false);
     expect(
       () =>
         new GmailOAuthClient({
