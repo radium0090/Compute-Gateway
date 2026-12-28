@@ -1,4 +1,9 @@
 export type * from './operations.js';
+export type {
+  OfficeRecurrence,
+  OfficeRecurrenceRepository,
+  OfficeRecurrenceState,
+} from './office-recurrence.js';
 export {
   apiKeyHash,
   apiKeyId,

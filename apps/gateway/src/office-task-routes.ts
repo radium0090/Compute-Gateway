@@ -70,6 +70,103 @@ export function registerOfficeTaskRoutes(
       if (!(await allowed(request, reply, false))) return reply;
       return { tasks: (await tasks.list()).map(format) };
     });
+    if (tasks.canRepeat()) {
+      const rules = base + '/recurrences';
+      async function owner(
+        request: FastifyRequest,
+        reply: FastifyReply,
+        mutation: boolean,
+      ) {
+        const actor = await authorize(request, reply, mutation);
+        if (actor && actor.tenantId !== tasks.tenant) {
+          reply.code(404).send({ error: { code: 'not_found' } });
+          return null;
+        }
+        return actor;
+      }
+      scope.get(rules, { config }, async (request, reply) => {
+        const actor = await owner(request, reply, false);
+        if (!actor) return reply;
+        return { rules: await tasks.recurring(actor.id) };
+      });
+      scope.post<{
+        Body: {
+          operation_id: string;
+          message: string;
+          cadence: 'weekly' | 'daily';
+          first_at: string;
+          total: number;
+        };
+      }>(
+        rules,
+        {
+          config,
+          bodyLimit: 10000,
+          schema: {
+            body: {
+              type: 'object',
+              additionalProperties: false,
+              required: [
+                'operation_id',
+                'message',
+                'cadence',
+                'first_at',
+                'total',
+                'allow_repeat',
+              ],
+              properties: {
+                operation_id: uuidV4,
+                message: { type: 'string', minLength: 1, maxLength: 2000 },
+                cadence: { type: 'string', enum: ['daily', 'weekly'] },
+                first_at: {
+                  type: 'string',
+                  format: 'date-time',
+                  pattern: 'Z$',
+                },
+                total: { type: 'integer', minimum: 2, maximum: 28 },
+                allow_repeat: { const: true },
+              },
+            },
+          },
+        },
+        async (request, reply) => {
+          const actor = await owner(request, reply, true);
+          if (!actor) return reply;
+          const { operation_id, message, cadence, first_at, total } =
+            request.body;
+          const status = await tasks.repeat(
+            actor.id,
+            { id: operation_id, firstAt: new Date(first_at), cadence, total },
+            message,
+          );
+          if (status === 'created' || status === 'replay')
+            return reply
+              .code(status === 'created' ? 201 : 200)
+              .send({ status });
+          return reply
+            .code(
+              {
+                invalid_schedule: 400,
+                unavailable: 403,
+                conflict: 409,
+                busy: 429,
+              }[status],
+            )
+            .send({ error: { code: status } });
+        },
+      );
+      scope.delete<{ Params: { id: string } }>(
+        rules + '/:id',
+        { config, schema: { params } },
+        async (request, reply) => {
+          const actor = await owner(request, reply, true);
+          if (!actor) return reply;
+          return (await tasks.stopRepeating(actor.id, request.params.id))
+            ? reply.code(204).send()
+            : reply.code(404).send({ error: { code: 'not_found' } });
+        },
+      );
+    }
     scope.get<{ Params: { id: string } }>(
       base + '/:id',
       { config, schema: { params } },
@@ -190,6 +287,7 @@ export function attachOfficeTaskLoop(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: Promise<void> | undefined;
   let cleanupAt = 0;
+  let recurrenceAt = 0;
   const schedule = () => {
     if (shutdown.signal.aborted) return;
     timer = setTimeout(() => {
@@ -200,6 +298,14 @@ export function attachOfficeTaskLoop(
             cleanupAt = Date.now() + 10 * 60_000;
           }
           await tasks.tick(shutdown.signal);
+          if (
+            !shutdown.signal.aborted &&
+            tasks.canRepeat() &&
+            Date.now() >= recurrenceAt
+          ) {
+            recurrenceAt = Date.now() + 15000;
+            await tasks.dispatchDue();
+          }
         } catch {
           if (!shutdown.signal.aborted)
             app.log.error('Office background worker tick failed');

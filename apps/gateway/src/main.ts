@@ -57,6 +57,7 @@ import {
   PostgresOfficeMaterialRepository,
   PostgresOfficeSemanticIndex,
   PostgresOfficeTrialRepository,
+  PostgresOfficeRecurrences,
   PostgresOfficeTaskRepository,
   PostgresOfficeChatHistory,
   PostgresOfficeWorkflowRepository,
@@ -617,6 +618,7 @@ export async function runGateway(
                       ),
                   }),
                 },
+            new PostgresOfficeRecurrences(pool),
           );
         }
         const officeAnswers =
