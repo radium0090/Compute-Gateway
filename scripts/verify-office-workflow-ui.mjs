@@ -35,6 +35,7 @@ let writes = 0;
 let lookups = 0;
 const schedule=params.get('features')==='schedule';
 let booked;
+let series=[];
 let recoveredNow=false;
 let queued = false;
 let admissions = 0;
@@ -42,8 +43,8 @@ let id;
 const base = '/console/api/office';
 const trial = {
   status: 'active', remaining: 9, operationLimit: 9, usedOperations: 0,
-  expiresAt: '2028-01-01T00:00:00Z',
-  ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true,scheduling_enabled:schedule } } : {}),
+  expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+  ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true,scheduling_enabled:schedule,recurrence_enabled:schedule } } : {}),
   ...(knowledge ? { materials_enabled: true, materials_hosted: true } : {}),
   ...(archive ? { chat_history_available: true } : {}),
 };
@@ -58,6 +59,15 @@ const runSteps = [
 ];
 async function request(path, options) {
   if (path === base + '/trial') return trial;
+  if(schedule && path.startsWith(base+'/tasks/recurrences')){
+    if(options?.method==='POST'){
+      const data=JSON.parse(options.body);
+      if(!options.mutation || !data.allow_repeat || data.cadence!=='weekly') throw new Error('series consent');
+      series.push({id:data.operation_id,cadence:data.cadence,nextAt:data.first_at,remaining:data.total,status:'active'});
+    }
+    if(options?.method==='DELETE'&&options.mutation&&path.endsWith(series[0].id))series=[];
+    return {rules:series};
+  }
   if (path === base) return view;
   const history = base + '/conversation/history';
   if (archive && path === history) {
@@ -241,6 +251,34 @@ try {
     const cancel=[...document.querySelectorAll('#office-saved-list button')].find(b=>b.textContent==='中止');
     assert(cancel,'cancel action missing');cancel.click();await wait();
     assert(booked.status==='cancelled'&&admissions===1&&document.querySelector('#office-saved-list').textContent.includes('中止済み'),'cancel was not reflected');
+    const repeats=document.querySelector('#office-recurrences');
+    assert(!repeats.hidden,'missing recurring task entry');
+    assert(capability('repeat')==='利用可能','missing recurring task capability');
+    repeats.querySelector('details').open=true;
+    const form=repeats.querySelector('form');
+    form.elements.instruction.value='Write weekly text';
+    form.elements.start.value=original;
+    form.elements.cadence.value='weekly';
+    form.elements.cadence.dispatchEvent(new Event('change'));
+    const preview=document.querySelector('#office-repeat-preview');
+    assert(preview.textContent.includes('初回 → 最終回') && form.elements.total.max==='4','weekly preview missing');
+    const expires=trial.expiresAt;
+    trial.expiresAt=new Date(Date.now()+7*86400000).toISOString();
+    form.elements.start.dispatchEvent(new Event('input'));
+    assert(!form.elements.start.validity.valid && preview.textContent.includes('2回実行できません'),'short trial allows weekly repeats');
+    form.elements.cadence.value='daily';
+    form.elements.cadence.dispatchEvent(new Event('change'));
+    assert(form.elements.start.validity.valid && form.elements.total.max==='7','daily limit ignores expiry');
+    trial.expiresAt=expires;
+    form.elements.cadence.value='weekly';
+    form.elements.cadence.dispatchEvent(new Event('change'));
+    assert(!form.checkValidity(),'repeat consent missing');
+    form.elements.consent.click();
+    assert(document.documentElement.scrollWidth<=innerWidth+1,'recurring form overflow');
+    form.requestSubmit();form.requestSubmit();await wait();
+    assert(series.length===1&&repeats.querySelector('li')?.textContent.includes('毎週'),'recurring series not visible or duplicate');
+    repeats.querySelector('li button').click();await wait();
+    assert(!series.length&&!repeats.querySelector('li'),'stop repeating failed');
   } else if (enabled) {
     document.querySelector('#office-background').open = true;
     document.querySelector('#office-save-task').click();

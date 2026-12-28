@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 import {
   officeTrialPlanCode,
@@ -45,7 +45,7 @@ const trialJoinsFor = (plan: '$2' | '$7') => `
       WHERE u.tenant_id = o.tenant_id AND u.status = 'active'
         AND u.email_verified_at IS NOT NULL)
 `;
-const trialJoins = trialJoinsFor('$2');
+export const trialJoins = trialJoinsFor('$2');
 
 function toJob(row: JobRow): OfficeTaskJob {
   return {
@@ -62,6 +62,122 @@ function toJob(row: JobRow): OfficeTaskJob {
   };
 }
 
+export async function inTaskTransaction<T>(
+  pool: Pool,
+  run: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function admitTask(
+  client: PoolClient,
+  tenant: TenantId,
+  id: string,
+  payload: Uint8Array,
+  notify: boolean,
+  kind: OfficeTaskKind = 'leader_text',
+  scheduledAt?: Date,
+): Promise<OfficeTaskAdmission> {
+  // A usage charge and its task appear together. The lock is the same
+  // trial-row lock used for ordinary chat and Telegram admission.
+  const eligible = await client.query<{
+    operation_limit: number;
+    valid_time: boolean;
+    chat: string | null;
+  }>(
+    `SELECT o.operation_limit,
+          ($3::timestamptz IS NULL OR
+            ($3 > clock_timestamp() AND $3 <= transaction_timestamp() + interval '24 hours'
+             AND $3 < o.expires_at - interval '1 minute')) AS valid_time,
+          (SELECT b.chat_id FROM office_trial_telegram_bindings b WHERE b.tenant_id = o.tenant_id) AS chat
+          ${trialJoins} FOR UPDATE OF o`,
+    [tenant, officeTrialPlanCode, scheduledAt ?? null],
+  );
+  const trial = eligible.rows[0];
+  let result: OfficeTaskAdmission = { status: 'unavailable' };
+  if (trial !== undefined) {
+    const prior = (
+      await client.query<JobRow>(
+        `SELECT ${metadata} FROM office_task_jobs WHERE tenant_id = $1 AND id = $2
+             AND expires_at > clock_timestamp()`,
+        [tenant, id],
+      )
+    ).rows[0];
+    if (prior !== undefined) {
+      // Never replace a saved task or change its notification on retry.
+      result =
+        prior.scheduled_at?.getTime() === scheduledAt?.getTime()
+          ? { status: 'replay', job: toJob(prior) }
+          : { status: 'conflict' };
+    } else if (!trial.valid_time) {
+      result = { status: 'invalid_schedule' };
+    } else if (notify && trial.chat === null) {
+      result = { status: 'notification_unavailable' };
+    } else {
+      const usage = (
+        await client.query<{
+          used: number;
+          seen: boolean;
+          pending: number;
+        }>(
+          `SELECT count(*)::integer AS used,
+                    coalesce(bool_or(operation_id = $2), false) AS seen,
+                    (SELECT count(*)::integer FROM office_task_jobs j
+                       WHERE j.tenant_id = $1 AND status IN ('scheduled','queued', 'running')
+                         AND expires_at > clock_timestamp()) AS pending
+              FROM office_trial_operations WHERE tenant_id = $1`,
+          [tenant, id],
+        )
+      ).rows[0];
+      if (!usage) throw new Error('Office usage query returned no row');
+      if (usage.seen) result = { status: 'conflict' };
+      else if (usage.used >= trial.operation_limit)
+        result = { status: 'exhausted' };
+      else if (usage.pending >= 4) result = { status: 'busy' };
+      else {
+        await client.query(
+          `INSERT INTO office_trial_operations (tenant_id, operation_id, admitted_at)
+               VALUES ($1, $2, statement_timestamp())`,
+          [tenant, id],
+        );
+        const job = (
+          await client.query<JobRow>(
+            `INSERT INTO office_task_jobs (tenant_id,id,kind,status,payload,notify,notice_chat_id,created_at,updated_at,expires_at,scheduled_at)
+               VALUES ($1,$2,$6,CASE WHEN $7::timestamptz IS NULL THEN 'queued' ELSE 'scheduled' END,
+                 $3,$4,$5,transaction_timestamp(),statement_timestamp(),
+                 transaction_timestamp() + interval '7 days',$7)
+               RETURNING ${metadata}`,
+            [
+              tenant,
+              id,
+              Buffer.from(payload),
+              notify,
+              notify ? trial.chat : null,
+              kind,
+              scheduledAt ?? null,
+            ],
+          )
+        ).rows[0];
+        if (!job) throw new Error('Office task insertion returned no row');
+        result = { status: 'queued', job: toJob(job) };
+      }
+    }
+  }
+
+  return result;
+}
+
 export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
   public constructor(private readonly pool: Pool) {}
 
@@ -73,102 +189,9 @@ export class PostgresOfficeTaskRepository implements OfficeTaskRepository {
     kind: OfficeTaskKind = 'leader_text',
     scheduledAt?: Date,
   ): Promise<OfficeTaskAdmission> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      // A usage charge and its task appear together. The lock is the same
-      // trial-row lock used for ordinary chat and Telegram admission.
-      const eligible = await client.query<{
-        operation_limit: number;
-        valid_time: boolean;
-        chat: string | null;
-      }>(
-        `SELECT o.operation_limit,
-          ($3::timestamptz IS NULL OR
-            ($3 > clock_timestamp() AND $3 <= transaction_timestamp() + interval '24 hours'
-             AND $3 < o.expires_at - interval '1 minute')) AS valid_time,
-          (SELECT b.chat_id FROM office_trial_telegram_bindings b WHERE b.tenant_id = o.tenant_id) AS chat
-          ${trialJoins} FOR UPDATE OF o`,
-        [tenant, officeTrialPlanCode, scheduledAt ?? null],
-      );
-      const trial = eligible.rows[0];
-      let result: OfficeTaskAdmission = { status: 'unavailable' };
-      if (trial !== undefined) {
-        const prior = (
-          await client.query<JobRow>(
-            `SELECT ${metadata} FROM office_task_jobs WHERE tenant_id = $1 AND id = $2
-             AND expires_at > clock_timestamp()`,
-            [tenant, id],
-          )
-        ).rows[0];
-        if (prior !== undefined) {
-          // Never replace a saved task or change its notification on retry.
-          result =
-            prior.scheduled_at?.getTime() === scheduledAt?.getTime()
-              ? { status: 'replay', job: toJob(prior) }
-              : { status: 'conflict' };
-        } else if (!trial.valid_time) {
-          result = { status: 'invalid_schedule' };
-        } else if (notify && trial.chat === null) {
-          result = { status: 'notification_unavailable' };
-        } else {
-          const usage = (
-            await client.query<{
-              used: number;
-              seen: boolean;
-              pending: number;
-            }>(
-              `SELECT count(*)::integer AS used,
-                    coalesce(bool_or(operation_id = $2), false) AS seen,
-                    (SELECT count(*)::integer FROM office_task_jobs j
-                       WHERE j.tenant_id = $1 AND status IN ('scheduled','queued', 'running')
-                         AND expires_at > clock_timestamp()) AS pending
-              FROM office_trial_operations WHERE tenant_id = $1`,
-              [tenant, id],
-            )
-          ).rows[0];
-          if (!usage) throw new Error('Office usage query returned no row');
-          if (usage.seen) result = { status: 'conflict' };
-          else if (usage.used >= trial.operation_limit)
-            result = { status: 'exhausted' };
-          else if (usage.pending >= 4) result = { status: 'busy' };
-          else {
-            await client.query(
-              `INSERT INTO office_trial_operations (tenant_id, operation_id, admitted_at)
-               VALUES ($1, $2, statement_timestamp())`,
-              [tenant, id],
-            );
-            const job = (
-              await client.query<JobRow>(
-                `INSERT INTO office_task_jobs (tenant_id,id,kind,status,payload,notify,notice_chat_id,created_at,updated_at,expires_at,scheduled_at)
-               VALUES ($1,$2,$6,CASE WHEN $7::timestamptz IS NULL THEN 'queued' ELSE 'scheduled' END,
-                 $3,$4,$5,transaction_timestamp(),statement_timestamp(),
-                 transaction_timestamp() + interval '7 days',$7)
-               RETURNING ${metadata}`,
-                [
-                  tenant,
-                  id,
-                  Buffer.from(payload),
-                  notify,
-                  notify ? trial.chat : null,
-                  kind,
-                  scheduledAt ?? null,
-                ],
-              )
-            ).rows[0];
-            if (!job) throw new Error('Office task insertion returned no row');
-            result = { status: 'queued', job: toJob(job) };
-          }
-        }
-      }
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    return inTaskTransaction(this.pool, (client) =>
+      admitTask(client, tenant, id, payload, notify, kind, scheduledAt),
+    );
   }
 
   public async get(
