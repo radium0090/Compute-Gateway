@@ -19,6 +19,7 @@ export interface OfficeRecurrenceRepository {
     user: CustomerUserId,
     rule: OfficeRecurrence,
     sealed: Uint8Array,
+    matchesInstruction: (previous: Uint8Array) => boolean,
   ): Promise<
     | 'created'
     | 'replay'

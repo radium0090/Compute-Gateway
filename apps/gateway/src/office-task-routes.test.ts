@@ -174,6 +174,10 @@ describe('Office saved task endpoints and worker', () => {
         expect((await post(invalid)).statusCode).toBe(400);
       expect(create).not.toHaveBeenCalled();
       expect((await post()).statusCode).toBe(201);
+      const first = create.mock.calls[0];
+      if (!first) throw new Error('missing rule');
+      expect(first[4](first[3])).toBe(true);
+      expect(first[4](new Uint8Array())).toBe(false);
       create.mockResolvedValueOnce('busy');
       expect((await post()).statusCode).toBe(429);
       expect((await app.inject({ url })).json()).toEqual({ rules: [] });

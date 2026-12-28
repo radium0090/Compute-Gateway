@@ -195,6 +195,7 @@ export async function showOffice(app, request, options = {}) {
                 <label>実行回数<input name="total" type="number" min="2" max="28" required value="2"></label>
               </div>
               <p class="office-assist">固定のUTC時刻で実行します。夏時間の切り替えで現地時刻が変わります。本文のみを処理し、メールや外部ツールは使いません。</p>
+              <p class="office-assist" id="office-repeat-preview" aria-live="polite"></p>
               <label class="check"><input type="checkbox" name="consent" required>終了まで指示を暗号化して保管し、毎回1回分の利用枠を使うことに同意します。</label>
               <button class="button" type="submit">繰り返しを登録</button>
             </form>
@@ -225,6 +226,7 @@ export async function showOffice(app, request, options = {}) {
           <dl class="office-capabilities">
             <div><dt>会話履歴</dt><dd data-office-capability="history"></dd><dd>保存は選択制です。保存した会話から最大3件を固定できます。</dd></div>
             <div><dt>日時指定</dt><dd data-office-capability="schedule"></dd><dd>会話欄の作業オプションで、24時間以内に1回だけ予約できます。</dd></div>
+            <div><dt>繰り返しの作業</dt><dd data-office-capability="repeat"></dd><dd>作業ページで毎日・毎週の指示を登録、停止できます。</dd></div>
             <div><dt>Gmail</dt><dd>Coming Soon</dd><dd>まだメールの読み取りや送信はできません。</dd></div>
             <div><dt>会話と下書き</dt><dd data-office-capability="conversation"></dd><dd>質問、文章の作成・修正。利用可能な場合は「会話履歴」で保存を管理できます。</dd></div>
             <div><dt>バックグラウンドの作業</dt><dd data-office-capability="background"></dd><dd>依頼ごとに保存を選ぶと、ページを閉じても続きます。</dd></div>
@@ -628,6 +630,10 @@ export async function showOffice(app, request, options = {}) {
       lookup: lookup || '未提供',
       materials: library.hidden ? '未提供' : '利用可能',
       history: historyAvailable ? '利用可能' : '未提供',
+      repeat:
+        backgroundAvailable && taskCapabilities.recurrence_enabled
+          ? '利用可能'
+          : '未提供',
       schedule:
         backgroundAvailable && taskCapabilities.scheduling_enabled
           ? '利用可能'

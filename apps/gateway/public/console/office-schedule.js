@@ -92,9 +92,44 @@ export function setupRecurrences(root, request) {
   const failure = () => {
     feedback.textContent = tr('更新できません。作業一覧を再確認してください。');
   };
-  cadence.onchange = () => {
-    total.max = cadence.value === 'daily' ? '28' : '4';
-  };
+  const preview = form.querySelector('#office-repeat-preview');
+  const intervalMs = () => (cadence.value === 'daily' ? 1 : 7) * 86400000;
+  function updatePreview() {
+    const first = new Date(start.value);
+    const limit = cadence.value === 'daily' ? 28 : 4;
+    const end = Date.parse(trial?.expiresAt) - 60000;
+    const selected =
+      Number.isFinite(first.getTime()) && localMinute(first) === start.value;
+    // An occurrence exactly on the one-minute cutoff is not eligible.
+    const count =
+      selected && Number.isFinite(end)
+        ? Math.min(limit, Math.ceil((end - first.getTime()) / intervalMs()))
+        : limit;
+    total.max = String(Math.max(2, count));
+    const warning =
+      count < 2
+        ? tr(
+            '利用期限までに2回実行できません。開始日時や頻度を変更してください。',
+          )
+        : '';
+    start.setCustomValidity(warning);
+    const range =
+      tr('実行できる回数') + ': ' + (count === 2 ? '2' : '2–' + count);
+    preview.textContent = warning || range;
+    if (!warning && selected && total.validity.valid) {
+      const last = new Date(
+        first.getTime() + (total.valueAsNumber - 1) * intervalMs(),
+      );
+      preview.textContent +=
+        ' · ' +
+        tr('初回 → 最終回') +
+        ': ' +
+        taskTime(first) +
+        ' → ' +
+        taskTime(last);
+    }
+  }
+  cadence.onchange = start.oninput = total.oninput = updatePreview;
   async function load() {
     const { rules } = await request(url);
     const items = rules.map((rule) => {
@@ -110,7 +145,13 @@ export function setupRecurrences(root, request) {
         taskTime(rule.nextAt) +
         ' · ';
       if (rule.status === 'active') {
-        li.textContent += tr('残り回数') + ': ' + rule.remaining;
+        li.textContent =
+          tr('次回') +
+          ': ' +
+          li.textContent +
+          tr('残り回数') +
+          ': ' +
+          rule.remaining;
         const stop = document.createElement('button');
         stop.className = 'button secondary';
         stop.type = 'button';
@@ -155,7 +196,7 @@ export function setupRecurrences(root, request) {
     )
       return;
     const date = new Date(start.value);
-    const interval = (cadence.value === 'daily' ? 1 : 7) * 86400000;
+    const interval = intervalMs();
     const last = new Date(
       date.getTime() + interval * (total.valueAsNumber - 1),
     );
@@ -205,12 +246,16 @@ export function setupRecurrences(root, request) {
       });
       pending = undefined;
       form.reset();
-      cadence.onchange();
+      updatePreview();
       box.querySelector('details').open = false;
       feedback.textContent = tr('登録しました。');
       await load();
-    } catch {
-      failure();
+    } catch (error) {
+      if (error?.code === 'conflict') {
+        feedback.textContent = tr(
+          '登録内容が一致しません。作業一覧を確認してください。',
+        );
+      } else failure();
     } finally {
       busy = false;
       for (const field of form.elements) field.disabled = false;
@@ -221,6 +266,7 @@ export function setupRecurrences(root, request) {
       if (busy) return;
       busy = true;
       trial = usage;
+      updatePreview();
       box.hidden = false;
       box.querySelector('details').hidden = usage?.status !== 'active';
       try {

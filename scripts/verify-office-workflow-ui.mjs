@@ -43,7 +43,7 @@ let id;
 const base = '/console/api/office';
 const trial = {
   status: 'active', remaining: 9, operationLimit: 9, usedOperations: 0,
-  expiresAt: '2028-01-01T00:00:00Z',
+  expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
   ...(enabled ? { background_tasks: { workflow_enabled: true, telegram_enabled: true,scheduling_enabled:schedule,recurrence_enabled:schedule } } : {}),
   ...(knowledge ? { materials_enabled: true, materials_hosted: true } : {}),
   ...(archive ? { chat_history_available: true } : {}),
@@ -253,10 +253,23 @@ try {
     assert(booked.status==='cancelled'&&admissions===1&&document.querySelector('#office-saved-list').textContent.includes('中止済み'),'cancel was not reflected');
     const repeats=document.querySelector('#office-recurrences');
     assert(!repeats.hidden,'missing recurring task entry');
+    assert(capability('repeat')==='利用可能','missing recurring task capability');
     repeats.querySelector('details').open=true;
     const form=repeats.querySelector('form');
     form.elements.instruction.value='Write weekly text';
     form.elements.start.value=original;
+    form.elements.cadence.value='weekly';
+    form.elements.cadence.dispatchEvent(new Event('change'));
+    const preview=document.querySelector('#office-repeat-preview');
+    assert(preview.textContent.includes('初回 → 最終回') && form.elements.total.max==='4','weekly preview missing');
+    const expires=trial.expiresAt;
+    trial.expiresAt=new Date(Date.now()+7*86400000).toISOString();
+    form.elements.start.dispatchEvent(new Event('input'));
+    assert(!form.elements.start.validity.valid && preview.textContent.includes('2回実行できません'),'short trial allows weekly repeats');
+    form.elements.cadence.value='daily';
+    form.elements.cadence.dispatchEvent(new Event('change'));
+    assert(form.elements.start.validity.valid && form.elements.total.max==='7','daily limit ignores expiry');
+    trial.expiresAt=expires;
     form.elements.cadence.value='weekly';
     form.elements.cadence.dispatchEvent(new Event('change'));
     assert(!form.checkValidity(),'repeat consent missing');

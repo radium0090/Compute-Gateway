@@ -152,6 +152,13 @@ integration('Office Console detached text task', () => {
       ).toBe(404);
       expect((await post()).statusCode).toBe(201);
       expect((await post()).statusCode).toBe(200);
+      expect(
+        (await post({ message: 'A different instruction' })).statusCode,
+      ).toBe(409);
+      expect(
+        (await post({ message: '  ' + payload.message + '  ' })).statusCode,
+      ).toBe(200);
+      expect(await a.recurring(key)).toHaveLength(1);
       expect((await app.inject({ url, headers })).body).not.toContain(
         payload.message,
       );

@@ -24,6 +24,7 @@ export class PostgresOfficeRecurrences implements OfficeRecurrenceRepository {
     user: CustomerUserId,
     rule: OfficeRecurrence,
     sealed: Uint8Array,
+    matchesInstruction: (previous: Uint8Array) => boolean,
   ) {
     const step = rule.cadence === 'daily' ? day : 7 * day;
     return inTaskTransaction<
@@ -39,8 +40,10 @@ export class PostgresOfficeRecurrences implements OfficeRecurrenceRepository {
       ).rows[0];
       if (!trial) return 'unavailable';
       const prior = (
-        await client.query<OfficeRecurrenceState & { user_id: string }>(
-          `SELECT ${fields},user_id FROM office_recurrences WHERE tenant_id=$1 AND id=$2`,
+        await client.query<
+          OfficeRecurrenceState & { user_id: string; payload: Buffer | null }
+        >(
+          `SELECT ${fields},user_id,payload FROM office_recurrences WHERE tenant_id=$1 AND id=$2`,
           [tenant, rule.id],
         )
       ).rows[0];
@@ -49,7 +52,9 @@ export class PostgresOfficeRecurrences implements OfficeRecurrenceRepository {
           prior.status === 'active' &&
           prior.cadence === rule.cadence &&
           prior.firstAt.getTime() === rule.firstAt.getTime() &&
-          prior.total === rule.total
+          prior.total === rule.total &&
+          prior.payload !== null &&
+          matchesInstruction(prior.payload)
           ? 'replay'
           : 'conflict';
       const first = rule.firstAt.getTime(),

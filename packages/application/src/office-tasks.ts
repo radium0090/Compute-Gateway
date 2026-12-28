@@ -80,13 +80,19 @@ export class OfficeTasks {
       rule.total > (rule.cadence === 'weekly' ? 4 : 28)
     )
       return 'invalid_schedule' as const;
-    const payload = this.cipher.seal(
-      this.tenant,
-      'series:' + user + ':' + rule.id,
-      'request',
-      text,
-    );
-    return this.rules.create(this.tenant, user, rule, payload);
+    const binding = 'series:' + user + ':' + rule.id;
+    const payload = this.cipher.seal(this.tenant, binding, 'request', text);
+    // Sealing is randomized. Compare inside the application only on a retry,
+    // without storing a searchable plaintext fingerprint in PostgreSQL.
+    return this.rules.create(this.tenant, user, rule, payload, (previous) => {
+      try {
+        return (
+          this.cipher.open(this.tenant, binding, 'request', previous) === text
+        );
+      } catch {
+        return false;
+      }
+    });
   }
   public async recurring(user: CustomerUserId) {
     return this.rules?.list(this.tenant, user) ?? [];

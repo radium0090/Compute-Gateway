@@ -1,6 +1,30 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
   ['繰り返しの作業', ['循环任务', 'Recurring tasks']],
+  [
+    '作業ページで毎日・毎週の指示を登録、停止できます。',
+    [
+      '在任务页添加或停止每日、每周任务。',
+      'Add or stop daily and weekly instructions in Tasks.',
+    ],
+  ],
+  ['初回 → 最終回', ['首次 → 最后一次', 'First → last run']],
+  [
+    '利用期限までに2回実行できません。開始日時や頻度を変更してください。',
+    [
+      '到期前无法执行两次，请调整开始时间或频率。',
+      'Two runs won’t fit before expiry. Change the start or frequency.',
+    ],
+  ],
+  ['実行できる回数', ['可设置次数', 'Allowed runs']],
+  [
+    '登録内容が一致しません。作業一覧を確認してください。',
+    [
+      '与已登记的任务不一致，请核对任务列表。',
+      'The saved instructions differ. Check your task list.',
+    ],
+  ],
+  ['次回', ['下次执行', 'Next run']],
   ['繰り返しを追加', ['添加循环任务', 'Add recurring task']],
   ['毎回の指示', ['每次执行的指令', 'Instructions for each run']],
   ['頻度', ['频率', 'Frequency']],

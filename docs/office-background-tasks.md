@@ -45,6 +45,11 @@ do not grant mailbox, attachment, Telegram, tool or history access.
   seven-day trial cannot fit two weekly runs. Local start times convert
   to fixed UTC intervals (24 or 168 hours); daylight saving can change
   local display. Four active and 32 unexpired records per Office maximum.
+  The Console previews the allowed run count and first/last local times;
+  quota is checked at admission, not reserved by this preview.
+- Retry a creation with the same operation ID only for the same active rule
+  and trimmed instruction. A changed instruction returns HTTP 409, never
+  overwrites the earlier rule and does not create a second series.
 - The creator can list or stop their own rules. Each **admitted** occurrence
   consumes one request and produces a separate ordinary seven-day Office
   job, visible to the same enrolled workspace. Cancellation stops future
