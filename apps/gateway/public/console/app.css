@@ -558,6 +558,24 @@ html[data-product='office'] .logo {
   margin-bottom: 6px;
 }
 
+#office-gmail [hidden],
+#office-gmail[hidden],
+#office-gmail-placeholder[hidden] {
+  display: none;
+}
+#office-gmail li {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+#office-gmail input {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+#office-gmail .office-controls {
+  flex-wrap: wrap;
+}
 #office-recurrences .office-controls {
   flex-wrap: wrap;
 }

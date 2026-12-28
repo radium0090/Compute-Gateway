@@ -1,5 +1,58 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
+  [
+    'Google の読み取り専用権限を使用します。検索時のみ最大5件の差出人・件名・日付を表示します。本文の取得、AIへの送信、メール送信は行いません。',
+    [
+      '申请 Google 只读权限。仅在你搜索时显示最多 5 封邮件的发件人、主题和日期。不获取正文，不发送给 AI，也不会发邮件。',
+      'Google read-only access. Search shows the sender, subject and date of up to five messages. No bodies, AI processing or sending.',
+    ],
+  ],
+  ['Google で連携', ['使用 Google 连接', 'Connect with Google']],
+  ['Gmail の検索条件', ['Gmail 搜索条件', 'Gmail search query']],
+  ['検索を試す', ['试查邮件', 'Preview matches']],
+  ['表示を消す', ['清除预览', 'Clear preview']],
+  ['連携を解除', ['断开连接', 'Disconnect']],
+  ['連携済み・読み取り専用', ['已连接 · 只读', 'Connected · Read only']],
+  ['試用期間が終了しました。', ['试用已结束。', 'Trial ended.']],
+  [
+    '連携できませんでした。もう一度お試しください。',
+    ['连接失败，请重试。', 'Could not connect. Try again.'],
+  ],
+  [
+    '連携状態を確認できません。再読み込みしてください。',
+    [
+      '无法确认连接状态，请刷新。',
+      'Could not confirm connection status. Reload this page.',
+    ],
+  ],
+  [
+    '読み取り専用で連携し、解除まで認証情報を暗号化して保存しますか？',
+    [
+      '允许只读访问，并加密保存授权凭据直至你断开连接吗？',
+      'Allow read-only access and store the encrypted credential until you disconnect?',
+    ],
+  ],
+  ['Gmail の連携を解除しますか？', ['断开 Gmail 连接？', 'Disconnect Gmail?']],
+  [
+    'ローカルの連携は解除されました。Google アカウントでもアクセス権をご確認ください。',
+    [
+      '已在本地断开，请同时检查 Google 账号的访问权限。',
+      'Disconnected locally. Check permissions in your Google Account too.',
+    ],
+  ],
+  ['検索中…', ['搜索中…', 'Searching…']],
+  ['検索結果（最大5件）', ['搜索结果（最多 5 封）', 'Results (up to five)']],
+  [
+    '該当するメールはありません。',
+    ['没有匹配的邮件。', 'No matching messages.'],
+  ],
+  [
+    '検索できません。検索条件や連携状態をご確認ください。',
+    [
+      '搜索失败，请检查搜索条件和连接状态。',
+      'Search failed. Check the query and connection.',
+    ],
+  ],
   ['繰り返しの作業', ['循环任务', 'Recurring tasks']],
   [
     '作業ページで毎日・毎週の指示を登録、停止できます。',

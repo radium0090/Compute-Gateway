@@ -52,7 +52,7 @@ before enabling it on a host.
 | Conversation and revision | One composer; turn a reply or saved result into an editable follow-up. Nothing is submitted automatically. | Permission-scoped long-term memory and preferences |
 | Background work | [Saved, one-time and bounded recurring text tasks](office-background-tasks.md), scoped drafting/review, optional alerts for individual jobs | General task graphs and event triggers |
 | Research and knowledge | Feature-gated public lookups, file library, history and retrieval; check tenant and host configuration | Grounded responses with per-source access checks and revocation tests |
-| Connected tools | Bounded and separately authorized integrations only | Isolated computer execution, user OAuth, per-action approval and stop controls |
+| Connected tools | [Gmail consent and manual header preview](office-gmail.md) for an enrolled tenant, disabled by default | Live OAuth acceptance, private recurring searches with separate consent, per-action approval and stop controls |
 
 Do not market a general personal computer, arbitrary browser control, continuous email
 monitoring or unrestricted multi-agent execution as live features. A passing isolated

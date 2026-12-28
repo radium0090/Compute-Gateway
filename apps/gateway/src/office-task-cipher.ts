@@ -11,7 +11,10 @@ const headerSize = 1 + nonceSize + tagSize;
  * migrating rows intentionally prevents existing tasks from being read. */
 export function createOfficeTaskCipher(
   encodedKey: string,
-  namespace: 'rax-office-task' | 'rax-office-chat' = 'rax-office-task',
+  namespace:
+    | 'rax-office-task'
+    | 'rax-office-chat'
+    | 'rax-office-gmail' = 'rax-office-task',
 ): OfficeTaskCipher {
   const key = Buffer.from(encodedKey, 'base64url');
   if (key.length !== 32 || key.toString('base64url') !== encodedKey)

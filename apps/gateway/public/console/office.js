@@ -221,13 +221,28 @@ export async function showOffice(app, request, options = {}) {
           <button type="button" class="button secondary" data-shortcut="history" hidden>履歴と固定の管理</button>
           <button type="button" class="button secondary" data-shortcut="tasks" hidden>作業と予約を確認</button>
         </div>
+        <section class="panel office-panel" id="office-gmail" hidden aria-labelledby="office-gmail-title">
+          <h3 id="office-gmail-title">Gmail</h3>
+          <p class="office-assist">Google の読み取り専用権限を使用します。検索時のみ最大5件の差出人・件名・日付を表示します。本文の取得、AIへの送信、メール送信は行いません。</p>
+          <p role="status"></p>
+          <button class="button" type="button" data-connect hidden>Google で連携</button>
+          <form class="form" hidden>
+            <label>Gmail の検索条件<input name="query" type="search" required maxlength="256" placeholder="is:unread newer_than:1d" autocomplete="off" spellcheck="false"></label>
+            <div class="office-controls">
+              <button class="button" type="submit">検索を試す</button>
+              <button class="button secondary" type="reset">表示を消す</button>
+            </div>
+          </form>
+          <ul class="materials-list"></ul>
+          <button class="button secondary" type="button" data-disconnect hidden>連携を解除</button>
+        </section>
         <section class="panel office-panel" aria-labelledby="office-capabilities-title">
           <h2 id="office-capabilities-title">リーダーができること</h2>
           <dl class="office-capabilities">
             <div><dt>会話履歴</dt><dd data-office-capability="history"></dd><dd>保存は選択制です。保存した会話から最大3件を固定できます。</dd></div>
             <div><dt>日時指定</dt><dd data-office-capability="schedule"></dd><dd>会話欄の作業オプションで、24時間以内に1回だけ予約できます。</dd></div>
             <div><dt>繰り返しの作業</dt><dd data-office-capability="repeat"></dd><dd>作業ページで毎日・毎週の指示を登録、停止できます。</dd></div>
-            <div><dt>Gmail</dt><dd>Coming Soon</dd><dd>まだメールの読み取りや送信はできません。</dd></div>
+            <div id="office-gmail-placeholder"><dt>Gmail</dt><dd>Coming Soon</dd><dd>まだメールの読み取りや送信はできません。</dd></div>
             <div><dt>会話と下書き</dt><dd data-office-capability="conversation"></dd><dd>質問、文章の作成・修正。利用可能な場合は「会話履歴」で保存を管理できます。</dd></div>
             <div><dt>バックグラウンドの作業</dt><dd data-office-capability="background"></dd><dd>依頼ごとに保存を選ぶと、ページを閉じても続きます。</dd></div>
             <div><dt>担当者への分担</dt><dd data-office-capability="team"></dd><dd>保存した文章作成の依頼は、必要に応じて下書きとレビューに分けます。</dd></div>
@@ -366,6 +381,7 @@ export async function showOffice(app, request, options = {}) {
   const pixelStatus = root.querySelector('#office-pixel-status');
   let activeView = currentView();
   let workspaceReady = false;
+  let mailbox;
   let trialUsage;
   let pixelScene;
   let pixelRequested = false;
@@ -433,7 +449,7 @@ export async function showOffice(app, request, options = {}) {
     const available = {
       room: workspaceReady,
       history: historyAvailable,
-      settings: workspaceReady,
+      settings: workspaceReady || Boolean(mailbox),
       tasks: Boolean(taskCapabilities),
       usage: workspaceReady || Boolean(trialUsage),
       library: workspaceReady || !library.hidden,
@@ -459,6 +475,7 @@ export async function showOffice(app, request, options = {}) {
         page.querySelector('[tabindex="-1"]')?.focus({ preventScroll: true });
     }
     if (visible === 'room') loadPixelScene();
+    if (visible !== 'settings') mailbox?.clear();
     if (visible === 'history' && focus) void refreshChatHistory();
     if (visible === 'tasks' && focus) void loadSavedTasks();
   }
@@ -1534,6 +1551,23 @@ export async function showOffice(app, request, options = {}) {
       remaining = trial.remaining;
     }
     taskCapabilities = trial.background_tasks;
+    if (
+      trial.gmail_available &&
+      ['active', 'expired'].includes(trial.status) &&
+      !mailbox
+    ) {
+      const panel = root.querySelector('#office-gmail');
+      root.querySelector('#office-gmail-placeholder').hidden = true;
+      panel.hidden = false;
+      try {
+        const { setupMailbox } = await import('./office-gmail.js');
+        mailbox = setupMailbox(panel, request, trial.status === 'active');
+      } catch {
+        panel.querySelector('[role="status"]').textContent = tr(
+          '連携状態を確認できません。再読み込みしてください。',
+        );
+      }
+    }
     historyAvailable =
       trial.chat_history_available === true &&
       ['active', 'expired'].includes(trial.status);

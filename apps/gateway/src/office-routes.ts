@@ -123,6 +123,7 @@ export function registerOfficeRoutes(
     >;
     readonly tasks?: import('@rax-digital/application').OfficeTasks;
     readonly conversationTenant?: TenantId;
+    readonly gmailTenant?: TenantId;
     readonly connector?: OfficeGroupConnector;
     readonly bindings?: OfficeTrialBindingRepository;
     readonly origin: string;
@@ -270,6 +271,9 @@ export function registerOfficeRoutes(
         (await trialTelegram?.status(actor.tenantId)) ?? 'disabled';
       return {
         ...(await trials.status(actor.tenantId)),
+        ...(dependencies.gmailTenant === actor.tenantId
+          ? { gmail_available: true }
+          : {}),
         telegram,
         ...(dependencies.chatHistory?.tenant === actor.tenantId
           ? { chat_history_available: true }
