@@ -166,4 +166,6 @@ export type {
   OfficeChatPreference,
   OfficeSealedChatTurn,
   OfficeChatHistoryRepository,
+  TelegramChatPermissions,
+  TelegramChatConsent,
 } from './office-chat-history.js';

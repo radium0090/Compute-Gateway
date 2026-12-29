@@ -53,7 +53,8 @@ const trial = {
 };
 const view = {
   fixtures: [], runs: [], remaining: 9, conversation_enabled: enabled,
-  telegram: enabled ? 'unlinked' : 'disabled',
+  telegram: archive?'linked':enabled ? 'unlinked' : 'disabled',
+  ...(archive?{telegram_context:{personal:true,shared:false,latest:null}}:{}),
   conversation_information: enabled ? { weather: true, web_search: false } : undefined,
 };
 const runSteps = [
@@ -88,6 +89,12 @@ async function request(path, options) {
     return {rules:series};
   }
   if (path === base) return view;
+  if(archive&&path===base+'/telegram/context'&&options?.mutation){
+    if(options.method==='POST'&&archiveEnabled&&JSON.parse(options.body).consent===true)view.telegram_context.shared=true;
+    else if(options.method==='DELETE')view.telegram_context.shared=false;
+    else throw new Error('invalid sharing request');
+    return null;
+  }
   const history = base + '/conversation/history';
   if (archive && path === history) {
     if (options?.method === 'PUT') {
@@ -169,7 +176,10 @@ try {
   assert(capability('lookup') === (enabled ? '気象庁の天気' : '未提供'), 'incorrect public information access');
   assert(capability('background') === (enabled ? '利用可能' : '未提供'), 'incorrect background access');
   assert(capability('team') === (enabled ? '利用可能' : '未提供'), 'incorrect team access');
-  assert(capability('notification') === (enabled ? 'Telegram の連携が必要' : '未提供'), 'unlinked bot cannot send notices');
+  if(!archive)assert(capability('notification') === (enabled ? 'Telegram の連携が必要' : '未提供'), 'unlinked bot cannot send notices');
+  const sharing=document.querySelector('#office-telegram-context');
+  assert(sharing.hidden===!archive,'Telegram sharing must be gated');
+  if(archive)assert(sharing.querySelector('button').disabled,'sharing before history consent');
   assert(capability('materials') === (knowledge ? '利用可能' : '未提供'), 'materials flag must be granted separately');
   const shortcut = (v) => document.querySelector('[data-shortcut="' + v + '"]');
   assert(shortcut('history').hidden === !archive && shortcut('tasks').hidden === !enabled, 'shortcuts must follow server permissions');
@@ -231,6 +241,16 @@ try {
     btn.click();
     await wait();
     assert(archiveEnabled, 'history opt-in did not apply');
+    document.querySelector('[data-office-view="settings"]').click();
+    const toggle=sharing.querySelector('button');
+    window.confirm=()=>false;
+    toggle.click();await wait();
+    assert(!view.telegram_context.shared,'declined sharing was enabled');
+    window.confirm=()=>true;
+    toggle.click();await wait();
+    assert(view.telegram_context.shared&&toggle.textContent.includes('停止'),'sharing did not start');
+    toggle.click();await wait();
+    assert(!view.telegram_context.shared&&archiveEnabled,'stopping sharing disabled history');
     document.querySelector('[data-office-view="room"]').click();
     text.value = '日本語の案内';
     text.dispatchEvent(new InputEvent('input', { bubbles: true }));

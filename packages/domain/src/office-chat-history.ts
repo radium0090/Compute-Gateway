@@ -11,6 +11,19 @@ export interface OfficeChatPreference {
   readonly generation: string;
 }
 
+export interface TelegramChatConsent extends OfficeChatOwner {
+  readonly grant: string;
+  readonly generation: string;
+  readonly since: Date;
+}
+export interface TelegramChatPermissions {
+  chatStatus(
+    owner: OfficeChatOwner,
+  ): Promise<{ personal: boolean; shared: boolean; latest: string | null }>;
+  shareChat(owner: OfficeChatOwner, enabled: boolean): Promise<boolean>;
+  consent(tenant: TenantId, chat: number): Promise<TelegramChatConsent | null>;
+}
+
 export interface OfficeSealedChatTurn {
   readonly pinned: boolean;
   readonly id: string;
@@ -40,6 +53,7 @@ export interface OfficeChatHistoryRepository {
     id: string,
     sealed: Uint8Array,
     maxTurns: number,
+    telegramGrant?: string,
   ): Promise<boolean>;
   delete(owner: OfficeChatOwner, id?: string): Promise<void>;
   purgeExpired(): Promise<void>;

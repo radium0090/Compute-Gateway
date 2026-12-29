@@ -77,6 +77,7 @@ export {
 } from './office-semantic.js';
 export { OfficeGroundedAnswers } from './office-grounded-answer.js';
 export { OfficeChatHistory } from './office-chat-history.js';
+export { OfficeTelegramChat } from './office-telegram-chat.js';
 export {
   OfficeConversation,
   officeChatAttachmentLimits,

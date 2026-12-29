@@ -1,5 +1,12 @@
 import type { Pool } from 'pg';
 import { transaction } from './transaction.js';
+import {
+  officeTrialPlanCode,
+  type TenantId,
+  type TelegramChatConsent,
+  type TelegramChatPermissions,
+} from '@rax-digital/domain';
+import { trialJoins } from './office-task-repository.js';
 
 import type {
   OfficeChatHistoryRepository,
@@ -7,11 +14,73 @@ import type {
   OfficeChatPreference,
 } from '@rax-digital/domain';
 
-export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
+const activeMember = `EXISTS (SELECT 1 FROM customer_users u WHERE u.tenant_id=b.tenant_id
+  AND u.id=b.confirmed_by AND u.status='active' AND u.email_verified_at IS NOT NULL)
+  AND EXISTS (SELECT 1 ${trialJoins})`;
+const revoke = `UPDATE office_trial_telegram_bindings SET conversation_id=NULL,conversation_since=NULL
+    WHERE tenant_id=$1 AND confirmed_by=$2`;
+
+export class PostgresOfficeChatHistory
+  implements OfficeChatHistoryRepository, TelegramChatPermissions
+{
   public constructor(private readonly pool: Pool) {}
 
   private scope(owner: OfficeChatOwner) {
     return [owner.tenantId, owner.id];
+  }
+
+  async chatStatus(owner: OfficeChatOwner) {
+    const result = await this.pool.query<{
+      shared: boolean;
+      latest: string | null;
+    }>(
+      `SELECT b.conversation_id IS NOT NULL AS shared,
+        CASE WHEN b.conversation_id IS NOT NULL THEN
+          (SELECT id FROM office_chat_turns WHERE tenant_id=$1 AND user_id=$2
+            AND expires_at>now() ORDER BY created_at DESC,id DESC LIMIT 1) END AS latest
+       FROM office_trial_telegram_bindings b WHERE b.tenant_id=$1 AND b.confirmed_by=$2`,
+      this.scope(owner),
+    );
+    return {
+      personal: result.rowCount === 1,
+      shared: result.rows[0]?.shared ?? false,
+      latest: result.rows[0]?.latest ?? null,
+    };
+  }
+
+  async shareChat(owner: OfficeChatOwner, enabled: boolean) {
+    if (!enabled) {
+      await this.pool.query(revoke, this.scope(owner));
+      return true;
+    }
+    return transaction(this.pool, async (client) => {
+      // Same lock order as turning off history and appending a Telegram answer.
+      const preference = await client.query(
+        'SELECT 1 FROM office_chat_preferences WHERE tenant_id=$1 AND user_id=$2 AND enabled FOR UPDATE',
+        this.scope(owner),
+      );
+      if (!preference.rowCount) return false;
+      const result = await client.query(
+        `UPDATE office_trial_telegram_bindings b SET
+          conversation_id=COALESCE(conversation_id,gen_random_uuid()),
+          conversation_since=COALESCE(conversation_since,clock_timestamp())
+        WHERE tenant_id=$1 AND confirmed_by=$3 AND ${activeMember}`,
+        [owner.tenantId, officeTrialPlanCode, owner.id],
+      );
+      return result.rowCount === 1;
+    });
+  }
+
+  async consent(tenant: TenantId, chat: number) {
+    const result = await this.pool.query<TelegramChatConsent>(
+      `SELECT b.tenant_id AS "tenantId",b.confirmed_by AS id,b.conversation_id AS "grant",
+          b.conversation_since AS since,p.generation::text
+       FROM office_trial_telegram_bindings b JOIN office_chat_preferences p
+         ON p.tenant_id=b.tenant_id AND p.user_id=b.confirmed_by AND p.enabled
+       WHERE b.tenant_id=$1 AND b.chat_id=$3 AND b.conversation_id IS NOT NULL AND ${activeMember}`,
+      [tenant, officeTrialPlanCode, chat],
+    );
+    return result.rows[0] ?? null;
   }
 
   public async preference(owner: OfficeChatOwner) {
@@ -35,11 +104,13 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
           WHERE office_chat_preferences.tenant_id=excluded.tenant_id`,
         [...scope, enabled],
       );
-      if (!enabled)
+      if (!enabled) {
+        await client.query(revoke, scope);
         await client.query(
           'DELETE FROM office_chat_turns WHERE tenant_id=$1 AND user_id=$2',
           scope,
         );
+      }
     });
   }
 
@@ -116,6 +187,7 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
     id: string,
     sealed: Uint8Array,
     maxTurns: number,
+    telegramGrant?: string,
   ) {
     return transaction(this.pool, async (client) => {
       const scope = this.scope(owner);
@@ -127,6 +199,14 @@ export class PostgresOfficeChatHistory implements OfficeChatHistoryRepository {
         [...scope, generation],
       );
       if (rowCount !== 1) return false;
+      if (telegramGrant !== undefined) {
+        const grant = await client.query(
+          `SELECT 1 FROM office_trial_telegram_bindings b WHERE b.tenant_id=$1
+           AND b.confirmed_by=$3 AND b.conversation_id=$4 AND ${activeMember} FOR SHARE OF b`,
+          [owner.tenantId, officeTrialPlanCode, owner.id, telegramGrant],
+        );
+        if (!grant.rowCount) return false;
+      }
       await client.query(
         `INSERT INTO office_chat_turns (tenant_id,user_id,id,sealed) VALUES ($1,$2,$3,$4)
          ON CONFLICT (tenant_id,user_id,id) DO NOTHING`,

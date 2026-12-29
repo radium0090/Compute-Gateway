@@ -117,6 +117,7 @@ export function registerOfficeRoutes(
     readonly answers?: OfficeGroundedAnswers;
     readonly conversation?: OfficeConversation;
     readonly chatHistory?: import('@rax-digital/application').OfficeChatHistory;
+    readonly telegramChat?: import('@rax-digital/application').OfficeTelegramChat;
     readonly chatRetention?: Pick<
       import('@rax-digital/domain').OfficeChatHistoryRepository,
       'purgeExpired'
@@ -190,6 +191,9 @@ export function registerOfficeRoutes(
           origin: dependencies.origin,
           workspaces: trials,
           bindings: dependencies.bindings,
+          ...(dependencies.telegramChat
+            ? { conversation: dependencies.telegramChat }
+            : {}),
           ...(dependencies.chatHistory === undefined
             ? {}
             : { historyTenant: dependencies.chatHistory.tenant }),
@@ -324,8 +328,16 @@ export function registerOfficeRoutes(
     const workspace = await resolve(request, reply, false);
     if (workspace === undefined) return reply;
     const snapshot = workspace.pilot.workspace();
+    const sharing =
+      'tenant' in workspace && trialTelegram && dependencies.telegramChat
+        ? await dependencies.telegramChat.status({
+            tenantId: workspace.tenant,
+            id: workspace.member,
+          })
+        : undefined;
     return {
       ...snapshot,
+      ...(sharing ? { telegram_context: sharing } : {}),
       remaining:
         'trial' in workspace ? workspace.trial.remaining : snapshot.remaining,
       ...('trial' in workspace ? { usage: workspace.trial } : {}),
@@ -399,6 +411,38 @@ export function registerOfficeRoutes(
 
   const transport = trialTelegram ?? telegram;
   if (transport === undefined) return;
+  const chat = dependencies.telegramChat;
+  if (trialTelegram && chat) {
+    app.post<{ Body: { consent: boolean } }>(
+      base + '/telegram/context',
+      {
+        config,
+        bodyLimit: 128,
+        schema: {
+          body: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['consent'],
+            properties: { consent: { const: true } },
+          },
+        },
+      },
+      async (request, reply) => {
+        const actor = await authorize(request, reply, true);
+        if (!actor) return reply;
+        return reply.code((await chat.set(actor, true)) ? 204 : 409).send();
+      },
+    );
+    app.delete(
+      base + '/telegram/context',
+      { config },
+      async (request, reply) => {
+        const actor = await authorize(request, reply, true);
+        if (!actor) return reply;
+        return reply.code((await chat.set(actor, false)) ? 204 : 404).send();
+      },
+    );
+  }
   app.post(`${base}/telegram/link`, { config }, async (request, reply) => {
     const workspace = await resolve(request, reply, true);
     if (workspace === undefined) return reply;

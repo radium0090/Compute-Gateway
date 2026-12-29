@@ -29,11 +29,15 @@ rows in bounded batches; reads also exclude expired records. Infrastructure
 backups are separate and expire under the operator's documented schedule.
 
 Temporary attachments and their answers, material lookups, saved jobs,
-Telegram messages and group connector requests are not captured. Telegram's
+ordinary Telegram traffic and group connector requests are not captured.
+The separately gated [personal continuation preview](../office-operations.md)
+requires an additional explicit grant for future private text exchanges on
+a verified member binding. It never forwards an archive; a new answer may
+reflect the recent text context. Without that consent, Telegram's
 optional `/history` command returns a normal sign-in link only. It uses the
 verified private binding but does not trust that tenant binding as proof of
-an individual Console user's identity. No transcript or session credential
-crosses into Telegram. No data-plane change to
+an individual Console user's identity. No session credential crosses into
+Telegram. No data-plane change to
 [ADR 0009](0009-no-content-persistence-by-default.md).
 
 ## Activation and rollback

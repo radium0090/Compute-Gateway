@@ -14,6 +14,7 @@ import {
   OfficeGmail,
   OfficeMailWatches,
   OfficeChatHistory,
+  OfficeTelegramChat,
   OfficeMaterialsService,
   OfficePilot,
   OfficeGroundedAnswers,
@@ -750,6 +751,18 @@ export async function runGateway(
           ...(officeAnswers === undefined ? {} : { officeAnswers }),
           ...(officeConversation === undefined ? {} : { officeConversation }),
           ...(officeChatHistory === undefined ? {} : { officeChatHistory }),
+          ...(config.officeTelegramChatEnabled &&
+          officeChatHistory &&
+          chatHistoryStore &&
+          officeConversation
+            ? {
+                telegramChat: new OfficeTelegramChat(
+                  chatHistoryStore,
+                  officeChatHistory,
+                  officeConversation,
+                ),
+              }
+            : {}),
           ...(chatHistoryStore === undefined
             ? {}
             : { officeChatRetention: chatHistoryStore }),

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   OfficeChatHistory,
+  OfficeTelegramChat,
   type OfficeConversation,
 } from '@rax-digital/application';
 import {
@@ -128,6 +129,55 @@ function fixture() {
 }
 
 describe('Office chat history', () => {
+  it('continues a Console draft in private chat and rejects late or revoked context', async () => {
+    const { app, archive, repository, send, respond } = fixture();
+    const grant = {
+      ...owner,
+      grant: randomUUID(),
+      since: new Date(1000),
+      generation: '1',
+    };
+    const permissions = {
+      chatStatus: vi.fn(() =>
+        Promise.resolve({ personal: true, shared: true, latest: null }),
+      ),
+      shareChat: vi.fn(() => Promise.resolve(true)),
+      consent: vi.fn(() => Promise.resolve(grant)),
+    };
+    const chat = new OfficeTelegramChat(permissions, archive, { respond });
+    const turn = (message: string, at = 2000) =>
+      chat.reply(tenant, 12, at, randomUUID(), message);
+    try {
+      const other = { ...owner, tenantId: tenantId('other') };
+      expect(chat.status(other)).toBeUndefined();
+      expect(await chat.set(other, true)).toBe(false);
+      expect(await chat.set(owner, true)).toBe(true);
+      expect(await chat.status(owner)).toMatchObject({ personal: true });
+      expect(await turn('/history')).toBeUndefined();
+      expect(await turn('before', 100)).toBeNull();
+      expect(await turn('no history')).toBeNull();
+      await archive.setEnabled(owner, true);
+      await send('请草拟日语说明');
+      expect(await turn('礼貌一点')).toBe('審査は五営業日です。');
+      const latest = respond.mock.calls.at(-1)?.[0];
+      expect(latest?.history[0]?.text).toBe('请草拟日语说明');
+      expect(latest?.pinned).toBeUndefined();
+      expect(latest?.consoleLookup).toBeUndefined();
+      expect((await archive.page(owner)).turns[0]?.message).toBe('礼貌一点');
+      respond.mockResolvedValueOnce({ status: 'duplicate' });
+      expect(await turn('duplicate')).toBeNull();
+      respond.mockResolvedValueOnce({ status: 'exhausted' });
+      expect(await turn('quota')).toContain('额度');
+      respond.mockResolvedValueOnce({ status: 'model_unavailable' });
+      expect(await turn('error')).toContain('暂时');
+      repository.append.mockResolvedValueOnce(false);
+      expect(await turn('revoked')).toBeNull();
+      expect((await archive.page(owner)).turns).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('pins only the signed-in user message, not replies, attachments or arbitrary client notes', async () => {
     const { app, archive, send, respond } = fixture();
     try {

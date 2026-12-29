@@ -1,5 +1,7 @@
 # Office Gmail — search preview and optional private alerts
 
+[Google Cloud OAuth 测试客户端配置步骤（中文）](office-google-setup-zh.md)
+
 Off by default. This connector is **personal**, not shared with a tenant's
 Leader, other members, a runner or recurring text tasks. No mail is
 sent, edited, marked read or fed to a model.
