@@ -1,4 +1,5 @@
 export { PostgresGmailGrants } from './office-gmail.js';
+export { PostgresMailWatches } from './office-mail-watch.js';
 export { PostgresOperations } from './operations.js';
 export { PostgresApiKeyRepository } from './api-key-repository.js';
 export { PostgresDemoClaimRepository } from './demo-claim-repository.js';

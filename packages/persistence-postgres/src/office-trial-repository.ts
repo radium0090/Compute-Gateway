@@ -7,6 +7,7 @@ import {
   type OfficeTrialClaim,
   type OfficeTrialRepository,
   type OfficeTrialBindingRepository,
+  type CustomerUserId,
   type TenantId,
 } from '@rax-digital/domain';
 
@@ -128,13 +129,14 @@ export class PostgresOfficeTrialRepository
     tenant: TenantId,
     chatId: number,
     now: Date,
+    confirmedBy?: CustomerUserId,
   ): Promise<boolean> {
     const result = await this.pool.query(
-      `INSERT INTO office_trial_telegram_bindings (tenant_id, chat_id, linked_at)
-       SELECT o.tenant_id, $3, $4 FROM office_trials o
+      `INSERT INTO office_trial_telegram_bindings (tenant_id, chat_id, linked_at,confirmed_by)
+       SELECT o.tenant_id, $3, $4,$5 FROM office_trials o
         WHERE o.tenant_id = $1 AND o.expires_at > $4 AND EXISTS (${eligible})
        ON CONFLICT DO NOTHING`,
-      [tenant, officeTrialPlanCode, chatId, now],
+      [tenant, officeTrialPlanCode, chatId, now, confirmedBy ?? null],
     );
     return result.rowCount === 1;
   }

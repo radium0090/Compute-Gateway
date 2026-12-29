@@ -232,7 +232,7 @@ export function registerOfficeRoutes(
       });
       return undefined;
     }
-    return { ...workspace, trial, tenant: actor.tenantId };
+    return { ...workspace, trial, tenant: actor.tenantId, member: actor.id };
   }
 
   if (trials !== undefined) {
@@ -404,7 +404,7 @@ export function registerOfficeRoutes(
     if (workspace === undefined) return reply;
     const url =
       trialTelegram !== undefined && 'tenant' in workspace
-        ? await trialTelegram.initiate(workspace.tenant)
+        ? await trialTelegram.initiate(workspace.tenant, workspace.member)
         : telegram?.initiate();
     return url === undefined ? reply.code(409).send() : { url };
   });
@@ -416,7 +416,11 @@ export function registerOfficeRoutes(
       if (workspace === undefined) return reply;
       const confirmed =
         trialTelegram !== undefined && 'tenant' in workspace
-          ? await trialTelegram.confirm(workspace.tenant, request.body.code)
+          ? await trialTelegram.confirm(
+              workspace.tenant,
+              request.body.code,
+              workspace.member,
+            )
           : telegram?.confirm(request.body.code);
       return reply.code(confirmed === true ? 204 : 409).send();
     },

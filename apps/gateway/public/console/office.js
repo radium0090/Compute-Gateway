@@ -234,6 +234,20 @@ export async function showOffice(app, request, options = {}) {
             </div>
           </form>
           <ul class="materials-list"></ul>
+          <section data-reminder hidden>
+            <h4>Telegram でメール確認の通知</h4>
+            <p data-state role="status" class="office-assist"></p>
+            <form class="form" hidden>
+              <label>繰り返し<select name="cadence"><option value="daily">毎日</option><option value="weekly">毎週</option></select></label>
+              <label>初回の確認日時（現地時間）<input name="firstAt" type="datetime-local" required></label>
+              <p class="office-assist">検索条件を暗号化して保存します。24時間または168時間ごとに1回分の利用枠を消費し、最長28日間、試用期限まで確認します。上位5件に変化があり該当メールがあるときだけ、内容を含まない通知を送ります。</p>
+              <button class="button" type="submit" disabled>この条件で通知を開始</button>
+            </form>
+            <div class="office-controls" data-existing hidden>
+              <button class="button secondary" type="button" data-use>検索条件を表示</button>
+              <button class="button secondary" type="button" data-stop>通知を停止</button>
+            </div>
+          </section>
           <button class="button secondary" type="button" data-disconnect hidden>連携を解除</button>
         </section>
         <section class="panel office-panel" aria-labelledby="office-capabilities-title">
@@ -1511,9 +1525,11 @@ export async function showOffice(app, request, options = {}) {
         onResult: () => confirm.reset(),
       },
     );
+    await mailbox?.load();
   });
   unlink.addEventListener('click', async () => {
     await mutate('/telegram/link', undefined, { method: 'DELETE' });
+    await mailbox?.load();
   });
 
   async function loadSponsor() {

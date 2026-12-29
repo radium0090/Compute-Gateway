@@ -8,7 +8,10 @@ Semantic Versioning and keeps release dates in UTC.
 - Schedule bounded daily or weekly text tasks (migration 0018). Repeating
   tasks do not inherit mailbox or other tool permissions.
 - Add opt-in Gmail consent and manual search previews for one enrolled
-  Office (migration 0019). Disabled by default; no automated mailbox access.
+  Office (migration 0019). Disabled by default.
+- Add separately authorized daily or weekly Gmail change alerts for a verified
+  private Telegram binding. Migration 0020 is required before deploying this
+  version. Neither Gmail nor the reminder worker is enabled by default.
 
 ## 0.5.1 - 2026-12-27
 

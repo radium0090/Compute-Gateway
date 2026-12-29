@@ -14,6 +14,7 @@ export function createOfficeTaskCipher(
   namespace:
     | 'rax-office-task'
     | 'rax-office-chat'
+    | 'rax-office-mail-watch'
     | 'rax-office-gmail' = 'rax-office-task',
 ): OfficeTaskCipher {
   const key = Buffer.from(encodedKey, 'base64url');

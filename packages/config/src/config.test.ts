@@ -298,6 +298,15 @@ describe('loadConfig', () => {
       RCG_OFFICE_GMAIL_KEY: Buffer.alloc(32, 17).toString('base64url'),
     };
     expect(loadConfig(gmail).officeGmailEnabled).toBe(true);
+    expect(loadConfig(gmail).officeMailWatchEnabled).toBe(false);
+    const watch = { ...gmail, RCG_OFFICE_MAIL_WATCH_ENABLED: 'true' };
+    expect(() => loadConfig(watch)).toThrow(/RCG_OFFICE_MAIL_WATCH_ENABLED/);
+    expect(
+      loadConfig({
+        ...watch,
+        RCG_OFFICE_TASK_TELEGRAM_TOKEN: '000000:synthetic_test_token_not_real',
+      }).officeMailWatchEnabled,
+    ).toBe(true);
     for (const changes of [
       { RCG_OFFICE_GMAIL_CLIENT_SECRET: undefined },
       { RCG_OFFICE_GMAIL_CLIENT_ID: 'unexpected' },

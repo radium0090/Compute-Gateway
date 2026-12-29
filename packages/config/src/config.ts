@@ -74,6 +74,7 @@ export const RuntimeConfigSchema = Type.Object(
     officeConversationEnabled: Type.Boolean(),
     officeChatHistoryEnabled: Type.Boolean(),
     officeGmailEnabled: Type.Boolean(),
+    officeMailWatchEnabled: Type.Boolean(),
     officeGmailClientId: Type.Optional(
       Type.String({
         pattern: '^[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com$',
@@ -216,6 +217,7 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
   officeChatHistoryEnabled: 'RCG_OFFICE_CHAT_HISTORY_ENABLED',
   officeGmailEnabled: 'RCG_OFFICE_GMAIL_ENABLED',
+  officeMailWatchEnabled: 'RCG_OFFICE_MAIL_WATCH_ENABLED',
   officeGmailClientId: 'RCG_OFFICE_GMAIL_CLIENT_ID',
   officeGmailClientSecret: 'RCG_OFFICE_GMAIL_CLIENT_SECRET',
   officeGmailKey: 'RCG_OFFICE_GMAIL_KEY',
@@ -429,6 +431,10 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
       : { consoleResendApiKey: source.RCG_CONSOLE_RESEND_API_KEY }),
     officeTrialEnabled: parseBoolean(source.RCG_OFFICE_TRIAL_ENABLED, false),
     officeGmailEnabled: parseBoolean(source.RCG_OFFICE_GMAIL_ENABLED, false),
+    officeMailWatchEnabled: parseBoolean(
+      source.RCG_OFFICE_MAIL_WATCH_ENABLED,
+      false,
+    ),
     ...(source.RCG_OFFICE_GMAIL_CLIENT_ID === undefined
       ? {}
       : { officeGmailClientId: source.RCG_OFFICE_GMAIL_CLIENT_ID }),
@@ -727,6 +733,16 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
   ) {
     issues.push('RCG_OFFICE_TRIAL_MODEL requires RCG_OFFICE_TRIAL_ENABLED');
   }
+  if (
+    candidate.officeMailWatchEnabled &&
+    (!candidate.officeGmailEnabled ||
+      !candidate.officeBackgroundTasksEnabled ||
+      !candidate.officeTaskTelegramToken ||
+      !candidate.officeTelegramUsername)
+  )
+    issues.push(
+      'RCG_OFFICE_MAIL_WATCH_ENABLED requires scoped Gmail, background tasks and Telegram notifications',
+    );
   if (
     candidate.officeGmailEnabled &&
     (!candidate.officeConversationEnabled ||

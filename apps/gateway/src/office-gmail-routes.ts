@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import type { OfficeGmail } from '@rax-digital/application';
+import type { OfficeGmail, OfficeMailWatches } from '@rax-digital/application';
 import type { GmailSession } from '@rax-digital/auth';
 
 const base = '/console/api/office/gmail';
@@ -18,6 +18,7 @@ export function registerOfficeGmail(
   app: FastifyInstance,
   gmail: OfficeGmail,
   authorize: Authorize,
+  watches?: OfficeMailWatches,
 ) {
   app.register((scope, _opts, done) => {
     scope.setErrorHandler((error, _request, reply) => {
@@ -36,7 +37,13 @@ export function registerOfficeGmail(
     scope.get(base, { config }, async (request, reply) => {
       const owner = await authorize(request, reply, false);
       if (!owner) return reply;
-      return { connected: await gmail.connected(owner) };
+      const connected = await gmail.connected(owner);
+      return {
+        connected,
+        ...(connected && watches
+          ? { reminder: await watches.status(owner) }
+          : {}),
+      };
     });
     scope.post<{ Body: { consent: boolean } }>(
       base + '/connect',
@@ -130,6 +137,85 @@ export function registerOfficeGmail(
         return { messages };
       },
     );
+    if (watches) {
+      scope.post<{ Body: Parameters<OfficeMailWatches['create']>[1] }>(
+        base + '/reminder',
+        {
+          config,
+          bodyLimit: 2048,
+          schema: {
+            body: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['query', 'cadence', 'firstAt', 'consent'],
+              properties: {
+                query: {
+                  type: 'string',
+                  minLength: 1,
+                  maxLength: 256,
+                  pattern: '\\S',
+                },
+                cadence: { enum: ['daily', 'weekly'] },
+                firstAt: { type: 'string', format: 'date-time', maxLength: 32 },
+                consent: { const: true },
+              },
+            },
+          },
+        },
+        async (request, reply) => {
+          const owner = await authorize(request, reply, true);
+          if (!owner) return reply;
+          if (!(await watches.create(owner, request.body)))
+            return reply
+              .code(409)
+              .send({ error: { code: 'reminder_unavailable' } });
+          return reply.code(201).send(await watches.status(owner));
+        },
+      );
+      scope.delete<{ Params: { id: string } }>(
+        base + '/reminder/:id',
+        {
+          config,
+          schema: {
+            params: {
+              type: 'object',
+              properties: { id: { type: 'string', format: 'uuid' } },
+              required: ['id'],
+            },
+          },
+        },
+        async (request, reply) => {
+          const owner = await authorize(request, reply, true);
+          if (!owner) return reply;
+          await watches.cancel(owner, request.params.id);
+          return reply.code(204).send();
+        },
+      );
+      const shutdown = new AbortController();
+      let timer: NodeJS.Timeout | undefined;
+      let pending: Promise<void> | undefined;
+      const schedule = () => {
+        if (shutdown.signal.aborted) return;
+        timer = setTimeout(() => {
+          pending = watches
+            .tick(shutdown.signal)
+            .catch(() => {
+              scope.log.error('Mail check failed');
+            })
+            .finally(schedule);
+        }, 30000);
+        timer.unref();
+      };
+      scope.addHook('onReady', (ready) => {
+        schedule();
+        ready();
+      });
+      scope.addHook('onClose', async () => {
+        shutdown.abort();
+        clearTimeout(timer);
+        await pending;
+      });
+    }
     done();
   });
 }

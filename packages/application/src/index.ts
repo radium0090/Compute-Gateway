@@ -1,3 +1,4 @@
+export { OfficeMailWatches } from './office-mail-watch.js';
 export {
   OfficeGmail,
   type GmailReader,

@@ -159,7 +159,7 @@ describe('customer and product routes', () => {
             }),
           ),
       }),
-      { preview: search },
+      { preview: search, matches: () => Promise.resolve([]) },
       () => 'a'.repeat(64),
     );
     const app = await buildGateway({

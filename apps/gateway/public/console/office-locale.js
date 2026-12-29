@@ -1,6 +1,77 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
   [
+    'Telegram でメール確認の通知',
+    ['Telegram 邮件提醒', 'Email alerts via Telegram'],
+  ],
+  [
+    '初回の確認日時（現地時間）',
+    ['首次检查时间（本地时间）', 'First check (local time)'],
+  ],
+  [
+    '検索条件を暗号化して保存します。24時間または168時間ごとに1回分の利用枠を消費し、最長28日間、試用期限まで確認します。上位5件に変化があり該当メールがあるときだけ、内容を含まない通知を送ります。',
+    [
+      '搜索条件加密保存。每 24 或 168 小时检查一次，每次消耗 1 次额度，最长 28 天且不超过试用期。仅当前 5 条匹配结果发生变化且有匹配邮件时提醒，不附带邮件内容。',
+      'The filter is encrypted. Each check costs one use every 24 or 168 hours, for up to 28 days or until trial expiry. A generic alert is sent only if the first five matches change and at least one remains.',
+    ],
+  ],
+  [
+    'この条件で通知を開始',
+    ['按此条件开启提醒', 'Start alerts with this filter'],
+  ],
+  ['検索条件を表示', ['查看搜索条件', 'Show filter']],
+  ['通知を停止', ['停止提醒', 'Stop alerts']],
+  ['該当なし', ['无匹配', 'No matches']],
+  ['変化なし', ['无变化', 'No change']],
+  ['通知済み', ['已通知', 'Alert sent']],
+  ['結果未確認', ['结果未确认', 'Unconfirmed']],
+  ['検索失敗・停止中', ['查询失败，已停止', 'Stopped: search failed']],
+  ['停止中', ['已停止', 'Stopped']],
+  ['利用枠不足・停止中', ['额度不足，已停止', 'Stopped: quota exhausted']],
+  [
+    '上で検索を試してから日時を指定してください。',
+    [
+      '先在上方试查邮件，再选择检查时间。',
+      'Preview a search above before choosing the time.',
+    ],
+  ],
+  [
+    '本人確認のため、Telegram をこのアカウントで連携し直してください。',
+    [
+      '请使用此账号绑定或重新绑定 Telegram，确认私聊归属。',
+      'Link or reconnect Telegram with this account to verify ownership.',
+    ],
+  ],
+  ['前回', ['上次', 'Last check']],
+  ['次回の予定なし', ['无后续检查', 'No further checks']],
+  ['終了期限', ['截止', 'Expires']],
+  [
+    '検索条件を保存し、Telegram 通知を開始しますか？',
+    [
+      '保存搜索条件并开启 Telegram 提醒？',
+      'Save this search and start Telegram alerts?',
+    ],
+  ],
+  [
+    '保存できません。初回日時・試用期限・連携状態を確認し、再読み込みしてください。',
+    [
+      '无法保存，请核对首次时间、试用期限和绑定状态后刷新。',
+      'Could not save. Check the first run, trial expiry and connections, then reload.',
+    ],
+  ],
+  [
+    '通知を停止し、保存した検索条件を削除しますか？',
+    [
+      '停止提醒并删除已保存的搜索条件？',
+      'Stop alerts and delete the saved filter?',
+    ],
+  ],
+  [
+    '確認日時を指定してください。',
+    ['请选择检查时间。', 'Choose a time to check.'],
+  ],
+  ['繰り返し', ['重复', 'Repeat']],
+  [
     'Google の読み取り専用権限を使用します。検索時のみ最大5件の差出人・件名・日付を表示します。本文の取得、AIへの送信、メール送信は行いません。',
     [
       '申请 Google 只读权限。仅在你搜索时显示最多 5 封邮件的发件人、主题和日期。不获取正文，不发送给 AI，也不会发邮件。',

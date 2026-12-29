@@ -386,7 +386,7 @@ async function validateWorkflows(): Promise<void> {
       xserverDeploy.includes('public_signup=false') &&
       xserverDeploy.includes('verification_phase=launched') &&
       xserverDeploy.includes('RCG_XSERVER_PUBLIC_OFFICE=true') &&
-      /compose run --rm --no-deps -T --pull never[\s\\]+-e RCG_OFFICE_GMAIL_ENABLED=false[\s\\]+-e RCG_OFFICE_CONVERSATION_ENABLED=false[\s\\]+-e RCG_OFFICE_CHAT_HISTORY_ENABLED=false[\s\\]+-e RCG_OFFICE_BACKGROUND_TASKS_ENABLED=false[\s\\]+-e RCG_OFFICE_WORKFLOW_ENABLED=false[\s\\]+migrate <\/dev\/null/u.test(
+      /compose run --rm --no-deps -T --pull never[\s\\]+-e RCG_OFFICE_MAIL_WATCH_ENABLED=false[\s\\]+-e RCG_OFFICE_GMAIL_ENABLED=false[\s\\]+-e RCG_OFFICE_CONVERSATION_ENABLED=false[\s\\]+-e RCG_OFFICE_CHAT_HISTORY_ENABLED=false[\s\\]+-e RCG_OFFICE_BACKGROUND_TASKS_ENABLED=false[\s\\]+-e RCG_OFFICE_WORKFLOW_ENABLED=false[\s\\]+migrate <\/dev\/null/u.test(
         xserverDeploy,
       ) &&
       xserverDeploy.includes(

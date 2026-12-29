@@ -1,4 +1,5 @@
 export type * from './office-gmail.js';
+export type * from './office-mail-watch.js';
 export type * from './operations.js';
 export type {
   OfficeRecurrence,
