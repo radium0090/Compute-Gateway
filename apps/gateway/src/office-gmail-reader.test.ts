@@ -47,6 +47,23 @@ describe('read-only Gmail search', () => {
       'Date',
     ]);
   });
+  it('uses one ID-only search for reminders without fetching any headers', async () => {
+    const call = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ messages: [{ id: 'a' }, { id: 'b' }] }),
+      )
+      .mockRejectedValueOnce(new Error('private'));
+    const search = () =>
+      gmailReader(call).matches(
+        'fixture',
+        'is:unread',
+        new AbortController().signal,
+      );
+    expect(await search()).toEqual(['a', 'b']);
+    expect(call).toHaveBeenCalledTimes(1);
+    await expect(search()).rejects.toThrow('Gmail search unavailable');
+  });
   it('bounds malformed replies and hides provider errors', async () => {
     const call = vi
       .fn<typeof fetch>()

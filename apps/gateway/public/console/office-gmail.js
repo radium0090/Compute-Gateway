@@ -12,6 +12,7 @@ export function setupMailbox(panel, request, active) {
   let generation = 0;
   let search;
   let connected = false;
+  const reminder = setupReminder(panel, request, base, form.elements.query);
   const say = (text) => {
     status.textContent = tr(text);
   };
@@ -20,6 +21,7 @@ export function setupMailbox(panel, request, active) {
     search?.abort();
     list.replaceChildren();
     form.elements.query.value = '';
+    reminder.reset();
     if (connected && active) say('連携済み・読み取り専用');
   }
   function render(value) {
@@ -37,7 +39,9 @@ export function setupMailbox(panel, request, active) {
   }
   async function load() {
     try {
-      render((await request(base)).connected);
+      const result = await request(base);
+      render(result.connected);
+      reminder.show(active && result.connected ? result.reminder : null);
       if (
         !connected &&
         new URLSearchParams(location.search).get('gmail') === 'failed'
@@ -86,6 +90,7 @@ export function setupMailbox(panel, request, active) {
     try {
       const result = await request(base, { method: 'DELETE', mutation: true });
       render(false);
+      reminder.show(null);
       if (result.status !== 'revoked')
         say(
           'ローカルの連携は解除されました。Google アカウントでもアクセス権をご確認ください。',
@@ -115,6 +120,7 @@ export function setupMailbox(panel, request, active) {
         body: JSON.stringify({ query }),
       });
       if (current !== generation || !panel.isConnected) return;
+      reminder.preview(query);
       for (const mail of messages) {
         const item = document.createElement('li');
         for (const [tag, value] of [
@@ -144,5 +150,157 @@ export function setupMailbox(panel, request, active) {
   // Clear private data before the browser may cache a page for Back/Forward.
   window.addEventListener('pagehide', clear);
   void load();
-  return { clear };
+  return { clear, load };
+}
+
+function setupReminder(panel, request, base, query) {
+  const box = panel.querySelector('[data-reminder]');
+  const state = box.querySelector('[data-state]');
+  const form = box.querySelector('form');
+  const start = form.querySelector('button');
+  const stop = box.querySelector('[data-stop]');
+  const use = box.querySelector('[data-use]');
+  const existing = box.querySelector('[data-existing]');
+  const first = form.elements.firstAt;
+  const frequency = form.elements.cadence;
+  const url = base + '/reminder';
+  const outcomes = {
+    scheduled: '予約済み',
+    empty: '該当なし',
+    unchanged: '変化なし',
+    sent: '通知済み',
+    unconfirmed: '結果未確認',
+    failed: '検索失敗・停止中',
+    stopped: '停止中',
+    exhausted: '利用枠不足・停止中',
+  };
+  const local = (d) =>
+    new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  const date = (value) =>
+    new Date(value).toLocaleString(document.documentElement.lang);
+  let rule, previewed;
+  function bounds() {
+    const now = Date.now();
+    first.min = local(new Date(now + 60000));
+    first.max = local(
+      new Date(now + (frequency.value === 'weekly' ? 7 : 1) * 86400000),
+    );
+  }
+  frequency.onchange = bounds;
+  function reset() {
+    previewed = undefined;
+    start.disabled = true;
+    form.reset();
+    bounds();
+  }
+  query.addEventListener('input', reset);
+  function show(data) {
+    box.hidden = !data;
+    rule = data?.rule;
+    reset();
+    if (!data) return;
+    existing.hidden = !rule;
+    form.hidden = Boolean(rule) || !data.linked;
+    if (!rule) {
+      state.textContent = tr(
+        data.linked
+          ? '上で検索を試してから日時を指定してください。'
+          : '本人確認のため、Telegram をこのアカウントで連携し直してください。',
+      );
+      return;
+    }
+    use.disabled = !rule.query;
+    const next =
+      rule.nextAt && !['stopped', 'exhausted', 'failed'].includes(rule.outcome);
+    state.textContent = [
+      tr(rule.cadence === 'daily' ? '毎日' : '毎週') +
+        ' · ' +
+        tr(outcomes[rule.outcome]),
+      rule.checkedAt ? tr('前回') + ' · ' + date(rule.checkedAt) : '',
+      next ? tr('次回') + ' · ' + date(rule.nextAt) : tr('次回の予定なし'),
+      tr('終了期限') + ' · ' + date(rule.expiresAt),
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  use.onclick = () => {
+    panel.querySelector('form').reset();
+    query.value = rule.query;
+    query.focus();
+  };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    bounds();
+    if (
+      start.disabled ||
+      !previewed ||
+      query.value.trim() !== previewed ||
+      !form.reportValidity()
+    )
+      return;
+    const firstAt = new Date(first.value).toISOString();
+    if (
+      !window.confirm(
+        [
+          tr('検索条件を保存し、Telegram 通知を開始しますか？'),
+          previewed,
+          frequency.selectedOptions[0].textContent + ' · ' + date(firstAt),
+        ].join('\n'),
+      )
+    )
+      return;
+    start.disabled = true;
+    try {
+      const result = await request(url, {
+        method: 'POST',
+        mutation: true,
+        body: JSON.stringify({
+          query: previewed,
+          firstAt,
+          cadence: frequency.value,
+          consent: true,
+        }),
+      });
+      if (!panel.querySelector('[data-disconnect]').hidden) show(result);
+    } catch {
+      state.textContent = tr(
+        '保存できません。初回日時・試用期限・連携状態を確認し、再読み込みしてください。',
+      );
+      start.disabled = !previewed;
+    }
+  };
+  stop.onclick = async () => {
+    if (
+      !rule ||
+      stop.disabled ||
+      !window.confirm(tr('通知を停止し、保存した検索条件を削除しますか？'))
+    )
+      return;
+    stop.disabled = true;
+    try {
+      await request(url + '/' + rule.id, { method: 'DELETE', mutation: true });
+      panel.querySelector('form').reset();
+      show((await request(base)).reminder);
+    } catch {
+      state.textContent = tr(
+        '連携状態を確認できません。再読み込みしてください。',
+      );
+    } finally {
+      stop.disabled = false;
+    }
+  };
+  return {
+    show,
+    reset,
+    preview(value) {
+      if (!box.hidden && !form.hidden && value === query.value.trim()) {
+        previewed = value;
+        bounds();
+        start.disabled = false;
+        state.textContent = tr('確認日時を指定してください。');
+      }
+    },
+  };
 }

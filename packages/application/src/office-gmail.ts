@@ -24,6 +24,7 @@ export interface MailPreview {
   readonly date: string;
 }
 export interface GmailReader {
+  matches(token: string, query: string, signal: AbortSignal): Promise<string[]>;
   preview(
     token: string,
     query: string,
@@ -89,16 +90,51 @@ export class OfficeGmail {
     }
     return 'local_only';
   }
-  async preview(owner: GmailOwner, query: string, signal: AbortSignal) {
+  preview(owner: GmailOwner, query: string, signal: AbortSignal) {
+    return this.search(
+      owner,
+      query,
+      signal,
+      () => Promise.resolve(true),
+      (token) => this.reader.preview(token, query.trim(), signal),
+    );
+  }
+  matches(
+    owner: GmailOwner,
+    query: string,
+    signal: AbortSignal,
+    attempt: string,
+    current: () => Promise<boolean>,
+  ) {
+    return this.search(
+      owner,
+      query,
+      signal,
+      current,
+      (token) => this.reader.matches(token, query, signal),
+      attempt,
+    );
+  }
+  private async search<T>(
+    owner: GmailOwner,
+    query: string,
+    signal: AbortSignal,
+    current: () => Promise<boolean>,
+    read: (token: string) => Promise<T>,
+    attempt?: string,
+  ) {
     this.assertOwner(owner);
     const grant = await this.store.read(owner);
     if (!grant || !query.trim() || query.length > 256) return null;
+    if (attempt !== undefined && grant.attempt !== attempt) return null;
     const valid = async () =>
-      (await this.store.active(owner, grant.attempt)) && !signal.aborted;
+      (await this.store.active(owner, grant.attempt)) &&
+      (await current()) &&
+      !signal.aborted;
     if (!(await valid())) return null;
     const token = await this.oauth.refresh(this.open(owner, grant));
     if (!(await valid())) return null;
-    const result = await this.reader.preview(token, query.trim(), signal);
+    const result = await read(token);
     // A concurrent unlink or re-link invalidates even a successful response.
     return (await valid()) ? result : null;
   }

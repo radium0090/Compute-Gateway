@@ -136,6 +136,7 @@ export interface CustomerRouteDependencies {
   readonly office?: OfficePilot;
   readonly officeTrial?: OfficeTrialWorkspaces;
   readonly officeGmail?: import('@rax-digital/application').OfficeGmail;
+  readonly mailWatches?: import('@rax-digital/application').OfficeMailWatches;
   readonly officeConversation?: import('@rax-digital/application').OfficeConversation;
   readonly officeChatHistory?: import('@rax-digital/application').OfficeChatHistory;
   readonly officeChatRetention?: Pick<
@@ -493,27 +494,32 @@ export async function registerCustomerRoutes(
       app.get('/console/office-gmail.js', async (_request, reply) =>
         reply.type('text/javascript; charset=utf-8').send(script),
       );
-      registerOfficeGmail(app, gmail, async (request, reply, mutation) => {
-        if (mutation && !checkOrigin(request, reply, dependencies.origin))
-          return null;
-        const actor = await requirePrincipal(
-          request,
-          reply,
-          dependencies.service,
-          mutation,
-        );
-        if (!actor) return null;
-        const token = cookieValue(request.headers.cookie);
-        if (!token || actor.tenantId !== gmail.tenant) {
-          apiError(reply, 404, 'office_unavailable', 'Office not available.');
-          return null;
-        }
-        return {
-          userId: actor.id,
-          tenantId: actor.tenantId,
-          sessionHash: createHash('sha256').update(token).digest('hex'),
-        };
-      });
+      registerOfficeGmail(
+        app,
+        gmail,
+        async (request, reply, mutation) => {
+          if (mutation && !checkOrigin(request, reply, dependencies.origin))
+            return null;
+          const actor = await requirePrincipal(
+            request,
+            reply,
+            dependencies.service,
+            mutation,
+          );
+          if (!actor) return null;
+          const token = cookieValue(request.headers.cookie);
+          if (!token || actor.tenantId !== gmail.tenant) {
+            apiError(reply, 404, 'office_unavailable', 'Office not available.');
+            return null;
+          }
+          return {
+            userId: actor.id,
+            tenantId: actor.tenantId,
+            sessionHash: createHash('sha256').update(token).digest('hex'),
+          };
+        },
+        dependencies.mailWatches,
+      );
     }
     registerOfficeRoutes(app, {
       ...(gmail ? { gmailTenant: gmail.tenant } : {}),

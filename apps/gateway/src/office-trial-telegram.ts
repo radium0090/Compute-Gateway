@@ -8,6 +8,7 @@ import {
 
 import type {
   OfficeTrialBindingRepository,
+  CustomerUserId,
   TenantId,
 } from '@rax-digital/domain';
 
@@ -19,6 +20,7 @@ import type { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 
 type Pending = {
   readonly expiresAt: number;
+  readonly member: CustomerUserId | undefined;
 } & (
   | { readonly kind: 'link'; readonly nonce: Buffer }
   | {
@@ -76,7 +78,10 @@ export class OfficeTrialTelegram {
         : 'unlinked';
   }
 
-  public async initiate(tenant: TenantId): Promise<string | undefined> {
+  public async initiate(
+    tenant: TenantId,
+    member?: CustomerUserId,
+  ): Promise<string | undefined> {
     if (
       (await this.options.bindings.chatForTenant(tenant)) !== null ||
       this.linking.has(tenant)
@@ -87,16 +92,22 @@ export class OfficeTrialTelegram {
     const nonce = randomBytes(32).toString('base64url');
     this.pending.set(tenant, {
       kind: 'link',
+      member,
       nonce: digest(nonce),
       expiresAt: this.now() + fiveMinutes,
     });
     return `https://t.me/${this.options.username}?start=${nonce}`;
   }
 
-  public async confirm(tenant: TenantId, code: string): Promise<boolean> {
+  public async confirm(
+    tenant: TenantId,
+    code: string,
+    confirmedBy?: CustomerUserId,
+  ): Promise<boolean> {
     this.prune();
     const pending = this.pending.get(tenant);
-    if (pending?.kind !== 'claim') return false;
+    if (pending?.kind !== 'claim' || pending.member !== confirmedBy)
+      return false;
     pending.attempts += 1;
     if (!timingSafeEqual(pending.code, digest(code))) {
       if (pending.attempts >= 3) this.pending.delete(tenant);
@@ -107,6 +118,7 @@ export class OfficeTrialTelegram {
       tenant,
       pending.chat,
       new Date(this.now()),
+      confirmedBy,
     );
     this.linking.set(tenant, link);
     try {
@@ -197,6 +209,7 @@ export class OfficeTrialTelegram {
       const code = String(randomInt(1_000_000)).padStart(6, '0');
       this.pending.set(tenant, {
         kind: 'claim',
+        member: pending.member,
         chat,
         code: digest(code),
         attempts: 0,

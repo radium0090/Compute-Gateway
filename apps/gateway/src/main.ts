@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, hkdfSync, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 
 import type { FastifyInstance } from 'fastify';
@@ -12,6 +12,7 @@ import {
   ListModelsService,
   OfficeConversation,
   OfficeGmail,
+  OfficeMailWatches,
   OfficeChatHistory,
   OfficeMaterialsService,
   OfficePilot,
@@ -61,6 +62,7 @@ import {
   PostgresOfficeTrialRepository,
   PostgresOfficeRecurrences,
   PostgresGmailGrants,
+  PostgresMailWatches,
   PostgresOfficeTaskRepository,
   PostgresOfficeChatHistory,
   PostgresOfficeWorkflowRepository,
@@ -84,7 +86,10 @@ import type { ReadinessProbe } from './health.js';
 import { createOfficeInformationWorker } from './office-information-worker.js';
 import { createOfficeTaskCipher } from './office-task-cipher.js';
 import { gmailReader } from './office-gmail-reader.js';
-import { createOfficeTaskTelegramNotifier } from './office-task-telegram.js';
+import {
+  createMailNotifier,
+  createOfficeTaskTelegramNotifier,
+} from './office-task-telegram.js';
 import { createOfficeWorkflowRuntime } from './office-workflow-runtime.js';
 import {
   createOfficeBoundedCompletion,
@@ -580,6 +585,7 @@ export async function runGateway(
               )
             : undefined;
         let officeGmail: OfficeGmail | undefined;
+        let mailWatches: OfficeMailWatches | undefined;
         if (config.officeGmailEnabled) {
           if (
             !config.officeConversationTenantId ||
@@ -600,6 +606,32 @@ export async function runGateway(
             gmailReader(),
             (state) => createHash('sha256').update(state).digest('hex'),
           );
+          if (config.officeMailWatchEnabled && config.officeTaskTelegramToken) {
+            const key = hkdfSync(
+              'sha256',
+              Buffer.from(config.officeGmailKey, 'base64url'),
+              '',
+              'rax-mail-comparison-v1',
+              32,
+            );
+            mailWatches = new OfficeMailWatches(
+              officeGmail,
+              new PostgresMailWatches(pool),
+              createOfficeTaskCipher(
+                config.officeGmailKey,
+                'rax-office-mail-watch',
+              ),
+              randomUUID,
+              (value) =>
+                createHmac('sha256', Buffer.from(key))
+                  .update(value)
+                  .digest('hex'),
+              createMailNotifier(
+                config.consoleOrigin,
+                config.officeTaskTelegramToken,
+              ),
+            );
+          }
         }
         let officeTasks: OfficeTasks | undefined;
         if (config.officeBackgroundTasksEnabled) {
@@ -723,6 +755,7 @@ export async function runGateway(
             : { officeChatRetention: chatHistoryStore }),
           ...(officeTasks === undefined ? {} : { officeTasks }),
           ...(officeGmail === undefined ? {} : { officeGmail }),
+          ...(mailWatches === undefined ? {} : { mailWatches }),
           ...(config.officeConversationTenantId === undefined
             ? {}
             : {

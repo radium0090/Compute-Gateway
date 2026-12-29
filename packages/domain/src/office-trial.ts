@@ -1,4 +1,5 @@
 import type { TenantId } from './api-key.js';
+import type { CustomerUserId } from './customer.js';
 
 /** Approval uses the standard verified-customer operator workflow. */
 export const officeTrialPlanCode = 'office_trial';
@@ -34,6 +35,11 @@ export interface OfficeTrialRepository {
 export interface OfficeTrialBindingRepository {
   chatForTenant(tenantId: TenantId): Promise<number | null>;
   tenantForChat(chatId: number): Promise<TenantId | null>;
-  link(tenantId: TenantId, chatId: number, now: Date): Promise<boolean>;
+  link(
+    tenantId: TenantId,
+    chatId: number,
+    now: Date,
+    confirmedBy?: CustomerUserId,
+  ): Promise<boolean>;
   unlink(tenantId: TenantId): Promise<void>;
 }

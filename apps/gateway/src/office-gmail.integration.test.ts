@@ -1,11 +1,17 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
-import { OfficeGmail, type MailPreview } from '@rax-digital/application';
+import {
+  OfficeGmail,
+  OfficeMailWatches,
+  type MailPreview,
+} from '@rax-digital/application';
 import { GmailOAuthClient } from '@rax-digital/auth';
 import { customerUserId, tenantId } from '@rax-digital/domain';
 import {
   createPostgresPool,
   PostgresGmailGrants,
+  PostgresMailWatches,
+  PostgresOfficeTrialRepository,
   runMigrations,
 } from '@rax-digital/persistence-postgres';
 import { createOfficeTaskCipher } from './office-task-cipher.js';
@@ -51,6 +57,9 @@ describe.skipIf(!url)('Office Gmail consent on PostgreSQL', () => {
   );
   const entered = Promise.withResolvers<boolean>();
   const results = Promise.withResolvers<MailPreview[]>();
+  const matches = vi.fn<() => Promise<string[]>>(() =>
+    Promise.resolve(['id1']),
+  );
   const build = () =>
     new OfficeGmail(
       tenant,
@@ -58,6 +67,7 @@ describe.skipIf(!url)('Office Gmail consent on PostgreSQL', () => {
       cipher,
       new GmailOAuthClient({ ...profile, fetchImpl: transport }),
       {
+        matches,
         preview: () => {
           entered.resolve(true);
           return results.promise;
@@ -125,6 +135,114 @@ describe.skipIf(!url)('Office Gmail consent on PostgreSQL', () => {
     results.resolve([{ subject: 'late', from: 'test', date: 'today' }]);
     expect(await pending).toBeNull();
     expect(await store.read(actor)).toBeNull();
+  });
+  it('uses personal bindings, charges once under concurrent checks, deduplicates and fences revoked work', async () => {
+    const mail = build();
+    const auth = new URL((await mail.begin(actor)) ?? '');
+    expect(
+      await mail.complete(
+        actor,
+        auth.searchParams.get('state') ?? '',
+        randomUUID(),
+      ),
+    ).toBe(true);
+    const bindings = new PostgresOfficeTrialRepository(pool);
+    const send = vi.fn(() => Promise.resolve(true));
+    const watchStore = new PostgresMailWatches(pool);
+    const worker = () =>
+      new OfficeMailWatches(
+        mail,
+        watchStore,
+        cipher,
+        randomUUID,
+        (value) => createHash('sha256').update(value).digest('hex'),
+        send,
+      );
+    const rules = worker();
+    const input = {
+      firstAt: new Date(Date.now() + 300000).toISOString(),
+      cadence: 'daily' as const,
+      consent: true,
+      query: 'label:private-orders',
+    };
+    const due = () =>
+      pool.query(
+        "UPDATE office_mail_watches SET next_at=now()-interval '3 seconds' WHERE tenant_id=$1",
+        [tenant],
+      );
+    const tick = () => worker().tick(new AbortController().signal);
+    try {
+      for (const member of [undefined, coworker.userId]) {
+        expect(await bindings.link(tenant, 10234, new Date(), member)).toBe(
+          true,
+        );
+        expect(await rules.create(actor, input)).toBe(false);
+        await bindings.unlink(tenant);
+      }
+      expect(await bindings.link(tenant, 10234, new Date(), actor.userId)).toBe(
+        true,
+      );
+      expect(await rules.create(actor, input)).toBe(true);
+      expect(await rules.create(actor, input)).toBe(false);
+      expect((await rules.status(coworker)).rule).toBeNull();
+      const first = (await rules.status(actor)).rule;
+      expect(first?.query).toBe(input.query);
+      expect(
+        Buffer.from(
+          (await watchStore.status(actor)).watch?.payload ?? [],
+        ).includes(input.query),
+      ).toBe(false);
+      await rules.cancel(coworker, first?.id ?? '');
+      await due();
+      await Promise.all([tick(), tick()]);
+      expect((await rules.status(actor)).rule?.outcome).toBe('sent');
+      expect(send).toHaveBeenCalledWith(10234, expect.any(AbortSignal));
+      expect(matches).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          await pool.query(
+            'SELECT 1 FROM office_trial_operations WHERE tenant_id=$1',
+            [tenant],
+          )
+        ).rowCount,
+      ).toBe(1);
+      await due();
+      await tick();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect((await rules.status(actor)).rule?.outcome).toBe('unchanged');
+      const pending = Promise.withResolvers<string[]>();
+      const started = Promise.withResolvers<boolean>();
+      matches.mockImplementationOnce(() => {
+        started.resolve(true);
+        return pending.promise;
+      });
+      await due();
+      const checking = tick();
+      await Promise.race([started.promise, checking]);
+      await bindings.unlink(tenant);
+      pending.resolve(['id2']);
+      await checking;
+      expect(send).toHaveBeenCalledTimes(1);
+      expect((await rules.status(actor)).rule).toBeNull();
+      await bindings.link(tenant, 10234, new Date(), actor.userId);
+      expect(await rules.create(actor, { ...input, cadence: 'weekly' })).toBe(
+        true,
+      );
+      await rules.cancel(actor, first?.id ?? '');
+      expect((await rules.status(actor)).rule?.cadence).toBe('weekly');
+      await pool.query(
+        'UPDATE office_trials SET operation_limit=3 WHERE tenant_id=$1',
+        [tenant],
+      );
+      await due();
+      await tick();
+      expect((await rules.status(actor)).rule?.outcome).toBe('exhausted');
+      await mail.disconnect(actor);
+      expect((await rules.status(actor)).rule).toBeNull();
+    } finally {
+      await bindings.unlink(tenant);
+      await store.remove(actor);
+    }
   });
   it('prevents stale commits after cancellation, cross-process restart and account suspension', async () => {
     const a = 'a'.repeat(64),

@@ -35,6 +35,7 @@ let writes = 0;
 let lookups = 0;
 const schedule=params.get('features')==='schedule';
 let gmailConnected=true;
+let mailRule=null;
 let booked;
 let series=[];
 let recoveredNow=false;
@@ -63,7 +64,17 @@ async function request(path, options) {
   if (path === base + '/trial') return trial;
   if(schedule && path===base+'/gmail'){
     if(options?.method==='DELETE' && options.mutation){gmailConnected=false;return {status:'revoked'};}
-    return {connected:gmailConnected};
+    return {connected:gmailConnected,reminder:{linked:true,rule:mailRule}};
+  }
+  if(schedule && path===base+'/gmail/reminder' && options?.mutation && options.method==='POST'){
+    const input=JSON.parse(options.body);
+    if(!input.consent||input.query!=='label:orders'||input.cadence!=='weekly')throw new Error('incorrect reminder');
+    mailRule={...input,id:'rule',outcome:'scheduled',expiresAt:input.firstAt,nextAt:input.firstAt};
+    return {linked:true,rule:mailRule};
+  }
+  if(schedule && path===base+'/gmail/reminder/rule' && options?.mutation && options.method==='DELETE'){
+    mailRule=null;
+    return null;
   }
   if(schedule && path===base+'/gmail/preview' && options?.mutation && JSON.parse(options.body).query==='label:orders')
     return {messages:[{from:'Test',subject:'<b>Invoice</b>',date:'Monday'}]};
@@ -167,10 +178,28 @@ try {
   assert(gmail.hidden===!schedule,'mailbox gate');
   if(schedule){
     const form=gmail.querySelector('form');
+    const reminder=gmail.querySelector('[data-reminder] form');
+    assert(reminder.querySelector('button').disabled,'mail schedule requires preview');
     form.elements.query.value='label:orders';
     form.requestSubmit();
     await new Promise(resolve=>setTimeout(resolve,50));
     assert(gmail.querySelector('li strong')?.textContent==='<b>Invoice</b>'&&!gmail.querySelector('li b'),'mail preview must be plain text');
+    assert(!reminder.hidden&&!reminder.querySelector('button').disabled,'missing mail schedule');
+    const confirm=window.confirm;
+    window.confirm=()=>true;
+    reminder.elements.cadence.value='weekly';
+    reminder.elements.cadence.dispatchEvent(new Event('change'));
+    reminder.elements.firstAt.value=reminder.elements.firstAt.max;
+    reminder.requestSubmit();
+    await new Promise(resolve=>setTimeout(resolve,50));
+    assert(mailRule&&reminder.hidden&&!gmail.querySelector('[data-existing]').hidden,'mail schedule not created');
+    assert(document.documentElement.scrollWidth<=innerWidth+1,'mail schedule overflows');
+    gmail.querySelector('[data-use]').click();
+    assert(form.elements.query.value==='label:orders','mail filter cannot be inspected');
+    gmail.querySelector('[data-stop]').click();
+    await new Promise(resolve=>setTimeout(resolve,50));
+    window.confirm=confirm;
+    assert(!mailRule&&!reminder.hidden&&reminder.querySelector('button').disabled,'mail reminder not stopped');
   }
   shortcut('library').click();
   assert(!gmail.querySelector('li')&&!gmail.querySelector('form').elements.query.value,'mail preview must clear when leaving settings');

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { OfficeTrialService } from '@rax-digital/application';
 import {
   tenantId,
+  customerUserId,
+  type CustomerUserId,
   type OfficeTrial,
   type OfficeTrialBindingRepository,
   type OfficeTrialRepository,
@@ -100,8 +102,12 @@ function fixture(historyTenant?: TenantId) {
       text,
     },
   });
-  async function codeFor(tenant: TenantId, chat: number) {
-    const link = await telegram.initiate(tenant);
+  async function codeFor(
+    tenant: TenantId,
+    chat: number,
+    member?: CustomerUserId,
+  ) {
+    const link = await telegram.initiate(tenant, member);
     if (link === undefined) throw new Error('Expected a pending trial link');
     const challenge = new URL(link).searchParams.get('start') ?? '';
     const reply = await telegram.update(update(chat, `/start ${challenge}`));
@@ -122,6 +128,24 @@ function fixture(historyTenant?: TenantId) {
 }
 
 describe('standard Office trial Telegram', () => {
+  it('only the member who started the link may confirm a private chat', async () => {
+    const { telegram, codeFor, workspaces } = fixture();
+    try {
+      await workspaces.open(first);
+      const member = customerUserId('00000000-0000-4000-8000-000000000001');
+      const code = await codeFor(first, 42, member);
+      expect(
+        await telegram.confirm(
+          first,
+          code,
+          customerUserId('00000000-0000-4000-8000-000000000002'),
+        ),
+      ).toBe(false);
+      expect(await telegram.confirm(first, code, member)).toBe(true);
+    } finally {
+      await workspaces.close();
+    }
+  });
   it('links to the authenticated history screen without sharing old messages or using quota', async () => {
     const { workspaces, telegram, update, codeFor } = fixture(first);
     try {

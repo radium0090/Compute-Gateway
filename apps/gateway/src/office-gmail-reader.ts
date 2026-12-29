@@ -35,42 +35,56 @@ function headers(item: unknown): MailPreview {
 
 /** One explicit query, one page. Never fetch bodies, snippets or attachments. */
 export function gmailReader(transport: typeof fetch = fetch): GmailReader {
-  return {
-    async preview(token, query, signal) {
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
-      async function get(url: URL) {
-        const response = await transport(url, {
-          headers: { authorization: 'Bearer ' + token },
-          redirect: 'error',
-          signal: deadline,
-        });
-        if (!response.ok) {
-          await response.body?.cancel();
-          throw new Error('Gmail request failed');
-        }
-        return readJsonBounded(response, 32768);
+  function client(token: string, query: string, signal: AbortSignal) {
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
+    async function get(url: URL) {
+      const response = await transport(url, {
+        headers: { authorization: 'Bearer ' + token },
+        redirect: 'error',
+        signal: deadline,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error('Gmail request failed');
       }
-      try {
-        const url = new URL(endpoint);
-        url.search = new URLSearchParams({
-          q: query,
-          maxResults: '5',
-          fields: 'messages(id)',
-        }).toString();
-        const list = await get(url);
-        if (!object(list)) throw new Error();
-        if (list.messages === undefined) return [];
-        if (!Array.isArray(list.messages) || list.messages.length > 5)
+      return readJsonBounded(response, 32768);
+    }
+    async function ids() {
+      const url = new URL(endpoint);
+      url.search = new URLSearchParams({
+        q: query,
+        maxResults: '5',
+        fields: 'messages(id)',
+      }).toString();
+      const list = await get(url);
+      if (!object(list)) throw new Error();
+      if (list.messages === undefined) return [];
+      if (!Array.isArray(list.messages) || list.messages.length > 5)
+        throw new Error();
+      return list.messages.map((row: unknown) => {
+        if (
+          !object(row) ||
+          typeof row.id !== 'string' ||
+          !/^[a-zA-Z0-9_-]{1,128}$/u.test(row.id)
+        )
           throw new Error();
-        const ids = list.messages.map((row: unknown) => {
-          if (
-            !object(row) ||
-            typeof row.id !== 'string' ||
-            !/^[a-zA-Z0-9_-]{1,128}$/u.test(row.id)
-          )
-            throw new Error();
-          return row.id;
-        });
+        return row.id;
+      });
+    }
+    return { ids, get };
+  }
+  return {
+    async matches(token, query, signal) {
+      try {
+        return await client(token, query, signal).ids();
+      } catch {
+        throw new Error('Gmail search unavailable');
+      }
+    },
+    async preview(token, query, signal) {
+      try {
+        const search = client(token, query, signal);
+        const ids = await search.ids();
         return await Promise.all(
           ids.map(async (id) => {
             const message = new URL(endpoint + '/' + id);
@@ -78,7 +92,7 @@ export function gmailReader(transport: typeof fetch = fetch): GmailReader {
             message.searchParams.set('fields', 'payload(headers(name,value))');
             for (const name of ['From', 'Subject', 'Date'])
               message.searchParams.append('metadataHeaders', name);
-            return headers(await get(message));
+            return headers(await search.get(message));
           }),
         );
       } catch {

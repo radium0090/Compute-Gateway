@@ -576,6 +576,20 @@ html[data-product='office'] .logo {
 #office-gmail .office-controls {
   flex-wrap: wrap;
 }
+#office-gmail [data-reminder] {
+  margin-block: 1rem;
+  padding-block: 1rem;
+  border-block: 1px solid #8884;
+}
+#office-gmail [data-reminder] :is(form, label, select, input) {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 1rem;
+}
+#office-gmail [data-state] {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 #office-recurrences .office-controls {
   flex-wrap: wrap;
 }

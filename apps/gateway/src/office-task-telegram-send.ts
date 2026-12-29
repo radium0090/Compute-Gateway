@@ -14,7 +14,9 @@ export async function postOfficeTaskNotice(
     typeof input.chatId !== 'number' ||
     !Number.isSafeInteger(input.chatId) ||
     input.chatId <= 0 ||
-    (input.outcome !== 'completed' && input.outcome !== 'failed') ||
+    (input.outcome !== 'completed' &&
+      input.outcome !== 'failed' &&
+      input.outcome !== 'mail') ||
     !/^\d{5,20}:[A-Za-z0-9_-]{20,100}$/u.test(token)
   )
     return false;
@@ -24,7 +26,11 @@ export async function postOfficeTaskNotice(
     destination.username ||
     destination.password ||
     destination.pathname !== '/console/office' ||
-    destination.search !== '?product=office&view=tasks'
+    destination.hash ||
+    destination.search !==
+      (input.outcome === 'mail'
+        ? '?product=office&view=settings'
+        : '?product=office&view=tasks')
   )
     return false;
   try {
@@ -38,9 +44,11 @@ export async function postOfficeTaskNotice(
         body: JSON.stringify({
           chat_id: input.chatId,
           text:
-            input.outcome === 'completed'
-              ? 'RAX AI Office：バックグラウンドの作業が完了しました。'
-              : 'RAX AI Office：作業を完了できませんでした。状況をご確認ください。',
+            input.outcome === 'mail'
+              ? 'RAX AI Office：確認する項目があります。Office の設定をご覧ください。'
+              : input.outcome === 'completed'
+                ? 'RAX AI Office：バックグラウンドの作業が完了しました。'
+                : 'RAX AI Office：作業を完了できませんでした。状況をご確認ください。',
           reply_markup: {
             inline_keyboard: [
               [{ text: 'Office で確認する', url: destination.href }],
