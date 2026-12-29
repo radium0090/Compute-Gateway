@@ -5,16 +5,21 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   OfficeChatHistory,
+  OfficeTelegramChat,
+  OfficeTrialService,
   type OfficeConversation,
 } from '@rax-digital/application';
 import { customerUserId, tenantId } from '@rax-digital/domain';
 import {
   createPostgresPool,
   PostgresOfficeChatHistory,
+  PostgresOfficeTrialRepository,
   runMigrations,
 } from '@rax-digital/persistence-postgres';
 
 import { registerOfficeConversationRoutes } from './office-conversation-routes.js';
+import { registerOfficeRoutes } from './office-routes.js';
+import { OfficeTrialWorkspaces } from './office-trial-workspaces.js';
 import { createOfficeTaskCipher } from './office-task-cipher.js';
 
 const databaseUrl = process.env.RCG_TEST_DATABASE_URL;
@@ -101,6 +106,187 @@ exercise('encrypted Console history on PostgreSQL', () => {
     await pool.end();
   });
 
+  it('shares three exchanges only with a verified private binding and fences delayed responses', async () => {
+    const history = service();
+    const reply = vi.fn<OfficeConversation['respond']>(() =>
+      Promise.resolve({ status: 'answered', text: '短くしました。' }),
+    );
+    const chat = new OfficeTelegramChat(repo, history, { respond: reply });
+    const send = () =>
+      chat.reply(workspace, 71321, Date.now() + 2000, randomUUID(), '再短一点');
+    await pool.query(
+      'UPDATE customer_users SET email_verified_at=now() WHERE id=$1',
+      [owner.id],
+    );
+    await pool.query(
+      "INSERT INTO customer_tenant_entitlements(tenant_id,status,plan_code,created_at,updated_at) VALUES ($1,'active','office_trial',now(),now())",
+      [workspace],
+    );
+    await pool.query(
+      "INSERT INTO office_trials(tenant_id,opened_at,expires_at,operation_limit) VALUES($1,now(),now()+interval '1 day',5)",
+      [workspace],
+    );
+    await pool.query(
+      'INSERT INTO office_trial_telegram_bindings(tenant_id,chat_id,linked_at,confirmed_by) VALUES($1,71321,now(),$2)',
+      [workspace, owner.id],
+    );
+    try {
+      expect(await chat.set(owner, true)).toBe(false);
+      await history.setEnabled(owner, true);
+      await history.setEnabled(coworker, true);
+      expect(await chat.set(coworker, true)).toBe(false);
+      expect(await chat.status(coworker)).toMatchObject({
+        personal: false,
+        shared: false,
+        latest: null,
+      });
+      expect(await send()).toBeUndefined();
+      const gateway = Fastify();
+      const trials = new PostgresOfficeTrialRepository(pool);
+      const webhookSecret = randomUUID();
+      registerOfficeRoutes(gateway, {
+        trials: new OfficeTrialWorkspaces(new OfficeTrialService(trials)),
+        telegram: { username: 'fixture', webhookSecret },
+        bindings: trials,
+        chatHistory: history,
+        telegramChat: chat,
+        origin: 'https://fixture.invalid',
+        authorize: () => Promise.resolve(owner),
+      });
+      const setting = '/console/api/office/telegram/context';
+      try {
+        expect(
+          (
+            await gateway.inject({
+              method: 'POST',
+              url: setting,
+              payload: { consent: false },
+            })
+          ).statusCode,
+        ).toBe(400);
+        expect(
+          (
+            await gateway.inject({
+              method: 'POST',
+              url: setting,
+              payload: { consent: true },
+            })
+          ).statusCode,
+        ).toBe(204);
+        expect(
+          (await gateway.inject({ url: '/console/api/office' })).json(),
+        ).toMatchObject({ telegram_context: { shared: true, personal: true } });
+        const update = {
+          method: 'POST' as const,
+          url: '/hooks/office/telegram',
+          headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
+          payload: {
+            update_id: 77,
+            message: {
+              date: Math.floor(Date.now() / 1000) + 2,
+              from: { id: 71321, is_bot: false },
+              chat: { id: 71321, type: 'private' },
+              text: 'お礼の案内を書いて',
+            },
+          },
+        };
+        expect(
+          (await gateway.inject({ ...update, headers: {} })).statusCode,
+        ).toBe(401);
+        const response = (await gateway.inject(update)).json<{
+          chat_id: number;
+          text: string;
+        }>();
+        expect(response.chat_id).toBe(71321);
+        expect(response.text).toContain('短くしました。');
+        expect((await gateway.inject(update)).statusCode).toBe(204);
+        expect((await history.page(owner)).turns[0]?.message).toBe(
+          'お礼の案内を書いて',
+        );
+        expect(
+          (await gateway.inject({ method: 'DELETE', url: setting })).statusCode,
+        ).toBe(204);
+        expect(await repo.consent(workspace, 71321)).toBeNull();
+      } finally {
+        await gateway.close();
+      }
+      reply.mockClear();
+      await history.delete(owner);
+      expect(await chat.set(owner, true)).toBe(true);
+      const grant = await repo.consent(workspace, 71321);
+      if (!grant) throw new Error('missing consent');
+      for (const message of ['old', 'one', 'two', 'three'])
+        await history.save(owner, grant.generation, randomUUID(), message, {
+          status: 'answered',
+          text: '回答',
+        });
+      expect(
+        await chat.reply(
+          workspace,
+          71322,
+          Date.now(),
+          randomUUID(),
+          'wrong chat',
+        ),
+      ).toBeUndefined();
+      expect(
+        await chat.reply(workspace, 71321, 0, randomUUID(), 'old'),
+      ).toBeNull();
+      expect(reply).not.toHaveBeenCalled();
+      expect(await send()).toBe('短くしました。');
+      expect(reply.mock.calls[0]?.[0].history.map((t) => t.text)).toEqual([
+        'one',
+        '回答',
+        'two',
+        '回答',
+        'three',
+        '回答',
+      ]);
+      const latest = (await history.page(owner)).turns[0];
+      expect(latest?.message).toBe('再短一点');
+      expect(await chat.status(owner)).toMatchObject({
+        shared: true,
+        latest: latest?.id,
+      });
+      expect((await history.page(coworker)).turns).toHaveLength(0);
+      reply.mockImplementationOnce(async () => {
+        await chat.set(owner, false);
+        await chat.set(owner, true);
+        return { status: 'answered', text: 'stale' };
+      });
+      expect(await send()).toBeNull();
+      expect(
+        await history.save(
+          owner,
+          grant.generation,
+          randomUUID(),
+          'stale',
+          { status: 'answered', text: 'no' },
+          grant.grant,
+        ),
+      ).toBe(false);
+      expect((await history.page(owner)).turns).toHaveLength(5);
+      await history.setEnabled(owner, false);
+      await history.setEnabled(owner, true);
+      expect(await repo.consent(workspace, 71321)).toBeNull();
+      await chat.set(owner, true);
+      await pool.query(
+        'DELETE FROM office_trial_telegram_bindings WHERE tenant_id=$1',
+        [workspace],
+      );
+      expect(await send()).toBeUndefined();
+    } finally {
+      await history.setEnabled(owner, false);
+      await history.setEnabled(coworker, false);
+      await pool.query('DELETE FROM office_trials WHERE tenant_id=$1', [
+        workspace,
+      ]);
+      await pool.query(
+        'DELETE FROM customer_tenant_entitlements WHERE tenant_id=$1',
+        [workspace],
+      );
+    }
+  });
   it('bounds concurrent pins across devices and forgets expired, deleted and revoked notes', async () => {
     const archive = service();
     await archive.setEnabled(owner, true);

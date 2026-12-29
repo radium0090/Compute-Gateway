@@ -78,15 +78,17 @@ export class OfficeChatHistory {
     );
   }
 
-  public async prepare(owner: OfficeChatOwner) {
+  public async prepare(owner: OfficeChatOwner, includePins = true) {
     this.assertScope(owner);
     const state = await this.repository.preference(owner);
     if (!state.enabled) return undefined;
     const [rows, notes] = await Promise.all([
       this.repository.read(owner, state.generation, 3),
-      this.repository.read(owner, state.generation, maxPins, {
-        pinnedOnly: true,
-      }),
+      includePins
+        ? this.repository.read(owner, state.generation, maxPins, {
+            pinnedOnly: true,
+          })
+        : [],
     ]);
     return {
       pinned: notes.map((row) => this.decode(owner, row).message),
@@ -107,6 +109,7 @@ export class OfficeChatHistory {
     id: string,
     message: string,
     reply: OfficePublicReply,
+    telegramGrant?: string,
   ) {
     this.assertScope(owner);
     const sealed = this.cipher.seal(
@@ -126,6 +129,7 @@ export class OfficeChatHistory {
       id,
       sealed,
       officeChatRetention.turns,
+      telegramGrant,
     );
   }
 

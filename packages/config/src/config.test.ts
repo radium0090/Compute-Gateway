@@ -289,6 +289,17 @@ describe('loadConfig', () => {
       RCG_OFFICE_CHAT_HISTORY_KEY: Buffer.alloc(32, 8).toString('base64url'),
     };
     expect(loadConfig(hostedChat).officeChatHistoryEnabled).toBe(true);
+    expect(loadConfig(hostedChat).officeTelegramChatEnabled).toBe(false);
+    expect(
+      loadConfig({ ...hostedChat, RCG_OFFICE_TELEGRAM_CHAT_ENABLED: 'true' })
+        .officeTelegramChatEnabled,
+    ).toBe(true);
+    expect(() =>
+      loadConfig({
+        ...hostedBackground,
+        RCG_OFFICE_TELEGRAM_CHAT_ENABLED: 'true',
+      }),
+    ).toThrow(/TELEGRAM_CHAT/);
     expect(hosted.officeGmailEnabled).toBe(false);
     const gmail = {
       ...hostedChat,

@@ -234,6 +234,7 @@ if [[ "$verification_phase" == launched ]]; then
     -e RCG_OFFICE_MAIL_WATCH_ENABLED=false \
     -e RCG_OFFICE_GMAIL_ENABLED=false \
     -e RCG_OFFICE_CONVERSATION_ENABLED=false \
+    -e RCG_OFFICE_TELEGRAM_CHAT_ENABLED=false \
     -e RCG_OFFICE_CHAT_HISTORY_ENABLED=false \
     -e RCG_OFFICE_BACKGROUND_TASKS_ENABLED=false \
     -e RCG_OFFICE_WORKFLOW_ENABLED=false \

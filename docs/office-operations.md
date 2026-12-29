@@ -45,6 +45,28 @@ limits, deletion and opt-out apply to pins. History remains off by default;
 follow [the activation checklist](adr/0021-private-office-chat-history.md)
 before enabling it on a host.
 
+## Telegram conversation continuation (opt-in preview)
+
+Apply migration 0021 before deploying. Keep `RCG_OFFICE_TELEGRAM_CHAT_ENABLED`
+off until the encrypted history rollout gates and private Telegram acceptance
+are complete. This is independent of Gmail. It requires the enrolled tenant,
+encrypted history and an existing webhook. Re-link legacy tenant-only chats
+using the same member for setup and confirmation.
+
+Enable history for that account, then explicitly opt in from Settings →
+Telegram. Only new private text messages after consent use the same bounded
+Leader. The last three saved exchanges may inform answers sent through
+Telegram. No old messages are imported or bulk forwarded. No separate
+pinned-note lookup, attachments, Gmail, public search or external actions on
+this path. Telegram commands stay separate; /history is still a sign-in link.
+
+Stopping sharing preserves saved turns. Unlinking or opting out of history
+revokes the grant. Opting out of history also removes saved turns. Deleting
+here cannot erase messages already delivered to Telegram. Before rollback,
+stop sharing for enrolled accounts; the deployment flag pauses routing but
+does not itself delete consent. Verify revoke during delivery, quota,
+deduplication and cross-member isolation with a dedicated test bot.
+
 ## Agent capability boundaries
 
 | Capability | Available scope | Next gate |

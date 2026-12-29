@@ -1,6 +1,51 @@
 // Only product UI literals are localized, never customer messages or document text.
 const labels = new Map([
   [
+    'リーダーとの会話を続ける',
+    ['接着和 Leader 聊', 'Continue with your Leader'],
+  ],
+  [
+    '共有中です。停止しても保存済みの会話は残ります。',
+    [
+      '已共享。停止共享不会删除已保存的记录。',
+      'Sharing is on. Stopping does not delete saved history.',
+    ],
+  ],
+  [
+    '本人確認のため、このアカウントで Telegram を再連携してください。',
+    [
+      '请用当前账号重新绑定 Telegram，确认私聊归属。',
+      'Relink Telegram with this account to confirm ownership.',
+    ],
+  ],
+  [
+    '先に「会話履歴」で保存を有効にしてください。',
+    ['请先在“聊天记录”中开启保存。', 'Enable saving in Chat history first.'],
+  ],
+  [
+    '直近3往復までを参照し、個人チャットの新しい会話を履歴に保存します。',
+    [
+      '使用最近 3 轮对话作为上下文，新私聊也会保存到聊天记录。',
+      'Use up to three recent exchanges and save new private messages and replies to history.',
+    ],
+  ],
+  ['共有を停止', ['停止共享', 'Stop sharing']],
+  ['会話を共有', ['共享对话', 'Share conversation']],
+  [
+    '今後の Telegram 個人チャットを回答モデルへ送り、会話履歴に保存します。直近3往復の内容が Telegram の回答に含まれる場合があります。共有しますか？',
+    [
+      '新的 Telegram 私聊会发送给回答模型并保存到历史。最近 3 轮对话的内容可能出现在 Telegram 回复里。确认共享？',
+      'New private Telegram messages go to the model and are saved with replies. Telegram replies may include the last three exchanges. Share?',
+    ],
+  ],
+  [
+    '共有設定を変更できませんでした。再読み込みしてください。',
+    [
+      '无法更改共享设置，请刷新后重试。',
+      'Could not update sharing. Reload and try again.',
+    ],
+  ],
+  [
     'Telegram でメール確認の通知',
     ['Telegram 邮件提醒', 'Email alerts via Telegram'],
   ],

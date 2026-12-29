@@ -277,6 +277,11 @@ export async function showOffice(app, request, options = {}) {
           <summary>Telegram の連携</summary>
           <p>連携後は Telegram の個人チャットでも、同じ依頼の進捗や下書きを確認できます。機密情報は送らないでください。</p>
           <p id="office-telegram-state" role="status"></p>
+          <div id="office-telegram-context" hidden>
+            <h4>リーダーとの会話を続ける</h4>
+            <p class="office-assist" role="status"></p>
+            <button type="button" class="button secondary"></button>
+          </div>
           <div class="office-controls">
             <button class="button secondary" id="office-link" type="button">連携リンクを作る</button>
             <a class="button secondary" id="office-open-telegram" target="_blank" rel="noopener noreferrer" hidden>Telegram を開く</a>
@@ -376,6 +381,11 @@ export async function showOffice(app, request, options = {}) {
   const unlink = root.querySelector('#office-unlink');
   const confirm = root.querySelector('#office-confirm');
   const telegram = root.querySelector('#office-telegram');
+  const contextBox = root.querySelector('#office-telegram-context');
+  const contextToggle = contextBox.querySelector('button');
+  const contextState = contextBox.querySelector('[role="status"]');
+  let sharing;
+  let latestSaved;
   const form = root.querySelector('#office-assign');
   const select = form.elements.namedItem('fixture');
   const submit = form.querySelector('button');
@@ -708,6 +718,7 @@ export async function showOffice(app, request, options = {}) {
     const label = labels[telegramState] ?? '';
     if (telegramStatus.textContent !== label)
       telegramStatus.textContent = tr(label);
+    renderSharing();
     submit.disabled = mutating || working(run) || (remaining === 0 && !pending);
     root.querySelector('#office-budget').textContent =
       language === 'ja' ? `${remaining} 回` : String(remaining);
@@ -767,6 +778,44 @@ export async function showOffice(app, request, options = {}) {
     updatePixelScene();
   }
 
+  function renderSharing() {
+    contextBox.hidden = !sharing || telegramState !== 'linked';
+    if (contextBox.hidden) return;
+    const on = sharing.shared;
+    const state = on
+      ? '共有中です。停止しても保存済みの会話は残ります。'
+      : !sharing.personal
+        ? '本人確認のため、このアカウントで Telegram を再連携してください。'
+        : !historyEnabled
+          ? '先に「会話履歴」で保存を有効にしてください。'
+          : '直近3往復までを参照し、個人チャットの新しい会話を履歴に保存します。';
+    if (contextState.textContent !== tr(state))
+      contextState.textContent = tr(state);
+    contextToggle.textContent = tr(on ? '共有を停止' : '会話を共有');
+    contextToggle.disabled =
+      mutating || !sharing.personal || (!on && !historyEnabled);
+  }
+  contextToggle.onclick = async () => {
+    if (contextToggle.disabled || !sharing) return;
+    const off = sharing.shared;
+    if (
+      !off &&
+      !window.confirm(
+        tr(
+          '今後の Telegram 個人チャットを回答モデルへ送り、会話履歴に保存します。直近3往復の内容が Telegram の回答に含まれる場合があります。共有しますか？',
+        ),
+      )
+    )
+      return;
+    await mutate('/telegram/context', off ? undefined : { consent: true }, {
+      method: off ? 'DELETE' : 'POST',
+      onError: () => {
+        contextState.textContent = tr(
+          '共有設定を変更できませんでした。再読み込みしてください。',
+        );
+      },
+    });
+  };
   async function refresh() {
     const current = ++version;
     clearTimeout(poll);
@@ -787,6 +836,17 @@ export async function showOffice(app, request, options = {}) {
         feedback.textContent = 'この依頼は期限切れか、利用できません。';
       }
       telegramState = data.telegram ?? 'disabled';
+      sharing = data.telegram_context;
+      if (
+        sharing?.shared &&
+        sharing.latest !== latestSaved &&
+        !mutating &&
+        activeView === 'room'
+      ) {
+        latestSaved = sharing.latest;
+        void refreshChatHistory();
+      }
+      if (!sharing?.shared) latestSaved = undefined;
       conversationActive = data.conversation_active === true;
       attachmentLimits = data.conversation_attachment;
       conversationEnabled = data.conversation_enabled === true;
@@ -923,6 +983,7 @@ export async function showOffice(app, request, options = {}) {
   function showRecentHistory(data) {
     if (historyEnabled !== data.enabled) conversationHistory.length = 0;
     historyEnabled = data.enabled;
+    renderSharing();
     if (!mutating) {
       const saved = document.createDocumentFragment();
       for (const turn of [...data.turns.slice(0, 8)].reverse()) {

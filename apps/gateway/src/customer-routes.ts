@@ -139,6 +139,7 @@ export interface CustomerRouteDependencies {
   readonly mailWatches?: import('@rax-digital/application').OfficeMailWatches;
   readonly officeConversation?: import('@rax-digital/application').OfficeConversation;
   readonly officeChatHistory?: import('@rax-digital/application').OfficeChatHistory;
+  readonly telegramChat?: import('@rax-digital/application').OfficeTelegramChat;
   readonly officeChatRetention?: Pick<
     import('@rax-digital/domain').OfficeChatHistoryRepository,
     'purgeExpired'
@@ -545,6 +546,9 @@ export async function registerCustomerRoutes(
       ...(dependencies.officeChatHistory === undefined
         ? {}
         : { chatHistory: dependencies.officeChatHistory }),
+      ...(dependencies.telegramChat
+        ? { telegramChat: dependencies.telegramChat }
+        : {}),
       ...(dependencies.officeChatRetention === undefined
         ? {}
         : { chatRetention: dependencies.officeChatRetention }),

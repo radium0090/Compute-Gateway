@@ -50,6 +50,7 @@ export class OfficeTrialTelegram {
       readonly workspaces: OfficeTrialWorkspaces;
       readonly bindings: OfficeTrialBindingRepository;
       readonly historyTenant?: TenantId;
+      readonly conversation?: import('@rax-digital/application').OfficeTelegramChat;
       readonly clock?: () => number;
     },
   ) {
@@ -172,13 +173,28 @@ export class OfficeTrialTelegram {
         `Web 版の会話履歴は Console にログインして確認してください。\n${url.href}`,
       );
     }
+    const id = this.operationId(tenant, update.chat, update.id);
+    const answer = await this.options.conversation?.reply(
+      tenant,
+      update.chat,
+      update.sentAt,
+      id,
+      update.text,
+    );
+    if (answer === null) return;
+    if (answer !== undefined) {
+      const text =
+        answer.length > 3900
+          ? Array.from(answer).slice(0, 1900).join('') + '…\n/history'
+          : answer;
+      return officeTelegramResponse(this.options.origin, update.chat, text);
+    }
     const workspace = await this.options.workspaces.workspace(tenant);
     if (
       workspace === undefined ||
       (await this.options.bindings.tenantForChat(update.chat)) !== tenant
     )
       return;
-    const id = this.operationId(tenant, update.chat, update.id);
     const result = await workspace.leader.message(id, update.text);
     if (
       (await this.options.workspaces.status(tenant)).status !== 'active' ||

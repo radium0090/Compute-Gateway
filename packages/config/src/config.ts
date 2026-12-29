@@ -73,6 +73,7 @@ export const RuntimeConfigSchema = Type.Object(
     officeTrialEnabled: Type.Boolean(),
     officeConversationEnabled: Type.Boolean(),
     officeChatHistoryEnabled: Type.Boolean(),
+    officeTelegramChatEnabled: Type.Boolean(),
     officeGmailEnabled: Type.Boolean(),
     officeMailWatchEnabled: Type.Boolean(),
     officeGmailClientId: Type.Optional(
@@ -216,6 +217,7 @@ const fieldToEnvironmentVariable: Readonly<Record<string, string>> = {
   officeTrialEnabled: 'RCG_OFFICE_TRIAL_ENABLED',
   officeConversationEnabled: 'RCG_OFFICE_CONVERSATION_ENABLED',
   officeChatHistoryEnabled: 'RCG_OFFICE_CHAT_HISTORY_ENABLED',
+  officeTelegramChatEnabled: 'RCG_OFFICE_TELEGRAM_CHAT_ENABLED',
   officeGmailEnabled: 'RCG_OFFICE_GMAIL_ENABLED',
   officeMailWatchEnabled: 'RCG_OFFICE_MAIL_WATCH_ENABLED',
   officeGmailClientId: 'RCG_OFFICE_GMAIL_CLIENT_ID',
@@ -450,6 +452,10 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
     ),
     officeChatHistoryEnabled: parseBoolean(
       source.RCG_OFFICE_CHAT_HISTORY_ENABLED,
+      false,
+    ),
+    officeTelegramChatEnabled: parseBoolean(
+      source.RCG_OFFICE_TELEGRAM_CHAT_ENABLED,
       false,
     ),
     ...(source.RCG_OFFICE_CHAT_HISTORY_KEY === undefined
@@ -762,6 +768,15 @@ export function loadConfig(source: EnvironmentSource): RuntimeConfig {
   )
     issues.push(
       'RCG_OFFICE_GMAIL_ENABLED requires scoped Office conversation, HTTPS, OAuth credentials and an independent RCG_OFFICE_GMAIL_KEY',
+    );
+  if (
+    candidate.officeTelegramChatEnabled &&
+    (!candidate.officeChatHistoryEnabled ||
+      !candidate.officeTelegramUsername ||
+      !candidate.officeTelegramWebhookSecret)
+  )
+    issues.push(
+      'RCG_OFFICE_TELEGRAM_CHAT_ENABLED requires scoped history and a Telegram webhook',
     );
   if (
     candidate.officeChatHistoryEnabled &&
