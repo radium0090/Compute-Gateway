@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>浏览器任务 · RAX AI Office</title>
+    <link rel="stylesheet" href="/preview.css" />
+    <script src="/preview.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><b>R</b> RAX <span>AI Office</span></div>
+      <span class="tag">本机体验</span>
+    </header>
+    <main>
+      <p class="kicker">BROWSER AGENT</p>
+      <h1>把店铺交给助手看一眼</h1>
+      <p class="lead">
+        你负责登录和授权，助手只读取你选中的一项。全程使用模拟数据，无需密码。
+      </p>
+      <div class="grid">
+        <section class="task">
+          <div class="agent">
+            <b>✦</b>
+            <div>
+              <strong>Leader</strong><small id="status">等待你选择任务</small>
+            </div>
+          </div>
+          <div id="choose">
+            <h2>你想查什么？</h2>
+            <button data-field="order-summary">
+              <span>今天有多少订单？<small>查看新增和待发货数量</small></span
+              >↗
+            </button>
+            <button data-field="inventory-summary">
+              <span
+                >哪些库存需要关注？<small>查看库存不足的商品数量</small></span
+              >↗
+            </button>
+          </div>
+          <div id="steps" hidden>
+            <p id="question"></p>
+            <h2 id="heading" tabindex="-1"></h2>
+            <p id="explain"></p>
+            <button class="primary" id="action"></button>
+            <button class="link" id="cancel">结束并撤销</button>
+          </div>
+          <p role="alert" id="error"></p>
+        </section>
+        <section class="screen" aria-label="模拟店铺预览">
+          <div class="bar">
+            <i></i><i></i><i></i><span>store.example</span
+            ><small id="timer"></small>
+          </div>
+          <div class="viewport">
+            <img alt="木森商店模拟页面" hidden />
+            <div id="empty">
+              <div class="shop" aria-hidden="true"><div></div></div>
+              <strong id="screen-title">木森商店</strong
+              ><small id="screen-note">选择任务后打开独立浏览器</small>
+            </div>
+          </div>
+          <footer>
+            <span id="guard">尚未授权</span
+            ><span>只读 · 单次 · 最长 5 分钟</span>
+          </footer>
+        </section>
+      </div>
+      <p class="fine">
+        本地原型 / Chromium +
+        MCP　·　不使用生产账号，不调用付费模型，不发送或修改订单。
+      </p>
+    </main>
+  </body>
+</html>

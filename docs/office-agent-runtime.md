@@ -35,6 +35,21 @@ the browser. Ordinary chat is not saved by default.
 
 ## Browser handoff prototype (not enabled or deployed)
 
+For a hands-on **local fixture only**, install the locked dev dependencies
+with Node 24, then run `corepack pnpm browser:preview` from the repo root.
+Open the printed loopback URL (default `http://127.0.0.1:43817/`). Chrome
+is required unless `RCG_BROWSER_BINARY` points to a compatible Chromium.
+Select orders or inventory, simulate the owner's sign-in, then cancel or
+grant a single read. This exercise uses a scripted MCP client, not an LLM.
+Only the fixture owner's UI receives synthetic page images. Store requests
+are intercepted. No credentials or real site URLs are accepted. Stop with
+Ctrl+C. Do not publish or tunnel this single-user local fixture.
+
+After building the Runner, run
+`node apps/office-runner/fixtures/browser-preview/check.mjs` to exercise the
+desktop and mobile layouts, consent, stale authorization after reload, and
+cancellation on a separate local port. No production configuration is needed.
+
 The Runner has an offline, read-only prototype for two synthetic site recipes:
 order count and inventory status. A human controls sign-in. A trusted control
 plane must derive the authenticated owner and match the exact approved Office,
