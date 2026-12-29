@@ -1,9 +1,12 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { chromium, type Browser } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { customerUserId, tenantId } from '@rax-digital/domain';
 import { createBrowserHandoff } from './browser-handoff.js';
 import { createSummaryReader } from './browser-summary-reader.js';
+import { createOfficeMcpSession } from './office-tools.js';
 
 const executablePath = process.env.RCG_BROWSER_BINARY;
 const site = 'https://store.example';
@@ -78,7 +81,76 @@ describe.skipIf(!executablePath)('Isolated browser handoff', () => {
   );
   it('refuses the login page even after explicit handoff', async () => {
     const { tab, grant, handoff } = await open('order-summary');
-    handoff.confirm(grant);
+    expect(handoff.confirm(grant)).toBe(false);
+    expect(await handoff.read()).toEqual({ status: 'denied' });
+    await handoff.close();
+    expect(tab.isClosed()).toBe(true);
+  });
+  it('offers only one approved field over MCP without exposing the browser or other tools', async () => {
+    const { tab, grant, handoff } = await open('inventory-summary');
+    const client = new Client({ name: 'fixture-worker', version: '0.1.0' });
+    const [incoming, outgoing] = InMemoryTransport.createLinkedPair();
+    const server = createOfficeMcpSession({
+      binding: {
+        ...grant,
+        role: 'researcher',
+        browser: grant,
+        publicQuery: 'test',
+        library: 'test',
+      },
+      browserWorker: handoff.worker,
+      allowed: () => Promise.resolve(true),
+      publicSearch: () => Promise.resolve([]),
+      knowledgeSearch: () => Promise.resolve([]),
+    });
+    const name = 'read_browser_summary';
+    try {
+      await server.connect(outgoing);
+      await client.connect(incoming);
+      expect((await client.listTools()).tools).toEqual([]);
+      expect(await client.callTool({ name })).toMatchObject({ isError: true });
+      await tab.getByRole('link').click();
+      expect(handoff.confirm(grant)).toBe(true);
+      const catalog = await client.listTools();
+      expect(catalog.tools.map((tool) => tool.name)).toEqual([name]);
+      expect(JSON.stringify(catalog)).not.toContain(site);
+      for (const args of [
+        { url: login },
+        { field: 'order-summary' },
+        { script: 'unapproved' },
+      ]) {
+        expect(await client.callTool({ name, arguments: args })).toMatchObject({
+          isError: true,
+        });
+      }
+      expect(
+        await client.callTool({
+          name: 'search_public',
+          arguments: { query: 'test' },
+        }),
+      ).toMatchObject({ isError: true });
+      const result = await client.callTool({ name });
+      expect(result.content).toEqual([
+        {
+          type: 'text',
+          text: JSON.stringify({
+            evidence: { kind: 'untrusted_text', text: '库存不足 2 件' },
+          }),
+        },
+      ]);
+      expect(tab.isClosed()).toBe(true);
+      expect((await client.listTools()).tools).toEqual([]);
+      expect(await client.callTool({ name })).toMatchObject({ isError: true });
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+  it('rejects a replacement document even on the identical URL', async () => {
+    const { tab, grant, handoff } = await open('order-summary');
+    await tab.getByRole('link').click();
+    expect(handoff.confirm(grant)).toBe(true);
+    await tab.reload();
     expect(await handoff.read()).toEqual({ status: 'denied' });
     expect(tab.isClosed()).toBe(true);
   });
@@ -86,8 +158,9 @@ describe.skipIf(!executablePath)('Isolated browser handoff', () => {
     const { tab, grant, handoff } = await open('order-summary');
     await tab.getByRole('link').click();
     await tab.context().newPage();
-    handoff.confirm(grant);
+    expect(handoff.confirm(grant)).toBe(false);
     expect(await handoff.read()).toEqual({ status: 'denied' });
+    await handoff.close();
     expect(tab.isClosed()).toBe(true);
   });
 });

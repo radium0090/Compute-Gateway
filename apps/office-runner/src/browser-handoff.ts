@@ -16,6 +16,8 @@ export interface BrowserReadGrant {
 
 /** One disposable context. No navigation, cookie, screenshot or script API is exposed to the agent. */
 export interface BrowserReadPort {
+  /** Pin the visible document at confirmation, before asynchronous policy checks. */
+  pin(target: string): boolean;
   /** Read only the approved field. Check the URL in the same document as the read. */
   readSummary(
     target: string,
@@ -52,7 +54,7 @@ function validTarget(target: string) {
 
 /**
  * One short-lived read capability. Keep confirm() on the authenticated owner
- * side; the worker receives only read(). Never persist or replay a handoff.
+ * side; pass only the worker handle to MCP. Never persist or replay a handoff.
  */
 export function createBrowserHandoff(
   input: BrowserReadGrant,
@@ -102,20 +104,25 @@ export function createBrowserHandoff(
   )
     revoke();
 
+  function matches(actor: BrowserReadGrant) {
+    return (
+      actor.tenant === grant.tenant &&
+      actor.owner === grant.owner &&
+      actor.task === grant.task &&
+      actor.step === grant.step &&
+      actor.lease === grant.lease &&
+      actor.target === grant.target &&
+      actor.field === grant.field &&
+      actor.expiresAt === grant.expiresAt
+    );
+  }
+
   function confirm(actor: BrowserReadGrant) {
-    if (
-      state !== 'waiting' ||
-      !active() ||
-      actor.tenant !== grant.tenant ||
-      actor.owner !== grant.owner ||
-      actor.task !== grant.task ||
-      actor.step !== grant.step ||
-      actor.lease !== grant.lease ||
-      actor.target !== grant.target ||
-      actor.field !== grant.field ||
-      actor.expiresAt !== grant.expiresAt
-    )
+    if (state !== 'waiting' || !active() || !matches(actor)) return false;
+    if (!options.browser.pin(grant.target)) {
+      revoke();
       return false;
+    }
     state = 'ready';
     return true;
   }
@@ -123,11 +130,13 @@ export function createBrowserHandoff(
   const permitted = async () =>
     active() && (await options.allowed(grant, signal)) && active();
 
-  async function read(): Promise<Outcome> {
+  async function read(request?: AbortSignal): Promise<Outcome> {
     if (state === 'waiting' && active()) return { status: 'waiting_for_owner' };
     if (state !== 'ready') return { status: 'denied' };
     state = 'reading';
+    request?.addEventListener('abort', revoke, { once: true });
     try {
+      if (request?.aborted) return { status: 'denied' };
       if (!(await permitted())) return { status: 'denied' };
       const result = await options.browser.readSummary(
         grant.target,
@@ -144,7 +153,11 @@ export function createBrowserHandoff(
       )
         return { status: 'unavailable' };
       if (!(await close())) return { status: 'unavailable' };
-      if (options.revoked.aborted || options.now() >= expiresAt)
+      if (
+        request?.aborted ||
+        options.revoked.aborted ||
+        options.now() >= expiresAt
+      )
         return { status: 'denied' };
       return {
         status: 'completed',
@@ -153,9 +166,17 @@ export function createBrowserHandoff(
     } catch {
       return { status: 'unavailable' };
     } finally {
+      request?.removeEventListener('abort', revoke);
       await close();
     }
   }
 
-  return { confirm, read, close };
+  // The worker cannot grant itself access or choose another account or field.
+  const worker = Object.freeze({
+    available: (scope: BrowserReadGrant) =>
+      state === 'ready' && active() && matches(scope),
+    read,
+    close,
+  });
+  return { confirm, read, close, worker };
 }

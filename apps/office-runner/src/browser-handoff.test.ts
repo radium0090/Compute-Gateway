@@ -1,3 +1,5 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customerUserId, tenantId } from '@rax-digital/domain';
 import {
@@ -5,6 +7,7 @@ import {
   type BrowserReadGrant,
   type BrowserReadPort,
 } from './browser-handoff.js';
+import { createOfficeMcpSession } from './office-tools.js';
 
 const grant: BrowserReadGrant = {
   tenant: tenantId('51286b45-a276-4c05-a90e-ed9f4a5ab4e3'),
@@ -27,7 +30,7 @@ function setup(overrides: Partial<BrowserReadGrant> = {}) {
     { ...grant, ...overrides },
     {
       now: () => Date.now(),
-      browser: { close, readSummary },
+      browser: { pin: () => true, close, readSummary },
       allowed,
       revoked: revocation.signal,
     },
@@ -38,6 +41,52 @@ function setup(overrides: Partial<BrowserReadGrant> = {}) {
 describe('One-use Browser Agent handoff', () => {
   beforeEach(() => vi.useFakeTimers({ now: 0 }));
   afterEach(() => vi.useRealTimers());
+  it('does not start a browser read on a cancelled tool request', async () => {
+    const s = setup();
+    s.confirm(grant);
+    expect(await s.read(AbortSignal.abort())).toEqual({ status: 'denied' });
+    expect(s.readSummary).not.toHaveBeenCalled();
+    expect(s.closeBrowser).toHaveBeenCalledOnce();
+  });
+  it.each(['lease', 'revocation'])(
+    'blocks a browser tool on %s mismatch',
+    async (kind) => {
+      const s = setup();
+      s.confirm(grant);
+      const [incoming, outgoing] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 'test-worker', version: '0.1.0' });
+      let allowed = true;
+      const server = createOfficeMcpSession({
+        binding: {
+          ...grant,
+          role: 'researcher',
+          browser: {
+            ...grant,
+            lease: kind === 'lease' ? 'other' : grant.lease,
+          },
+        },
+        now: () => 0,
+        allowed: () => Promise.resolve(allowed),
+        browserWorker: s.worker,
+      });
+      s.readSummary.mockImplementation(() => {
+        allowed = false;
+        return Promise.resolve({ url: grant.target, text: 'never disclose' });
+      });
+      try {
+        await server.connect(outgoing);
+        await client.connect(incoming);
+        const result = await client.callTool({ name: 'read_browser_summary' });
+        expect(result).toMatchObject({ isError: true });
+        expect(JSON.stringify(result)).not.toContain('never disclose');
+        expect(s.readSummary).toHaveBeenCalledTimes(kind === 'lease' ? 0 : 1);
+      } finally {
+        await client.close();
+        await server.close();
+      }
+      expect(s.closeBrowser).toHaveBeenCalledOnce();
+    },
+  );
   it('requires the authenticated owner, exact step and lease before any observation', async () => {
     const session = setup();
     for (const change of [

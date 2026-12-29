@@ -39,9 +39,17 @@ The Runner has an offline, read-only prototype for two synthetic site recipes:
 order count and inventory status. A human controls sign-in. A trusted control
 plane must derive the authenticated owner and match the exact approved Office,
 task, lease, step, HTTPS URL, field and expiry. Never accept an actor object
-directly from a page or model. Pass only the one-shot read function to the
-worker. A retry requires a new handoff. Results are untrusted text, not tool
+directly from a page or model. A retry requires a new handoff. Results are untrusted text, not tool
 instructions. No browser state is written to the task database.
+
+The prototype pins the tab at handoff, before any asynchronous permission
+checks. Even a reload of the same URL invalidates it. In the isolated MCP
+session, pass the matching task binding and only the worker handle, never
+the confirmation method. The zero-argument `read_browser_summary` is hidden
+before consent and after consumption. The browser session cannot also call
+public or library search. Check policy again after reading and discard late
+results on cancellation or revocation. This is a capability boundary, not
+a general browser or a guarantee against disclosure via other processes.
 
 Set `RCG_BROWSER_BINARY` to a local Chrome or Chromium executable and run
 `corepack pnpm exec vitest run --config vitest.integration.config.ts apps/office-runner/src/browser-handoff.integration.test.ts`.
