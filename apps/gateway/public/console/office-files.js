@@ -44,6 +44,11 @@ export async function readOfficeAttachment(file, limits) {
   } catch {
     throw new Error('UTF-8 のテキストファイルを選んでください。');
   }
+  return officeTextAttachment(name, text);
+}
+
+// Used for decoded files and pasted text after checking the byte limit.
+export function officeTextAttachment(name, text) {
   if (
     !text.trim() ||
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)

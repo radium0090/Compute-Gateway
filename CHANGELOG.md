@@ -5,9 +5,12 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-29
+
+- Draft a reply in Office chat from pasted email text without connecting
+  a mailbox. This uses the existing temporary attachment path.
 - Add a separate, opt-in Telegram private chat continuation for a verified
   Office member. Apply migration 0021 before rollout. Disabled by default.
-
 - Schedule bounded daily or weekly text tasks (migration 0018). Repeating
   tasks do not inherit mailbox or other tool permissions.
 - Add opt-in Gmail consent and manual search previews for one enrolled

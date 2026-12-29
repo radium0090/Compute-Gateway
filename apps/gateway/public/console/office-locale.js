@@ -266,8 +266,62 @@ const labels = new Map([
     ],
   ],
   [
-    'まだメールの読み取りや送信はできません。',
-    ['目前不读取或发送邮件。', 'Reading and sending email are not available.'],
+    '受信トレイの検索には別途連携が必要です。返信案の作成には連携不要です。',
+    [
+      '搜索收件箱需要单独授权。起草邮件回复无需绑定邮箱。',
+      'Inbox search requires a separate connection. Drafting a reply does not.',
+    ],
+  ],
+  ['メール返信案', ['邮件草稿', 'Draft reply']],
+  [
+    'UTF-8 テキスト 1 件（最大 {size} KiB）。送信すると回答モデルに渡され、資料庫には保存されません。',
+    [
+      '一个 UTF-8 文本附件（最多 {size} KiB）。发送后交给模型处理，不保存到资料库。',
+      'One UTF-8 text file (up to {size} KiB). Sent to the model, not stored in the library.',
+    ],
+  ],
+  ['メールの返信案を作成', ['起草邮件回复', 'Draft an email reply']],
+  ['メール本文', ['邮件正文', 'Email text']],
+  ['キャンセル', ['取消', 'Cancel']],
+  ['チャットに追加', ['添加到对话', 'Add to chat']],
+  [
+    'Outlook、Yahoo!メール、会社メールなどの本文を貼り付けてください。機密情報は除いてください。',
+    [
+      '粘贴 Outlook、Yahoo 或企业邮箱等的邮件正文。请先去掉敏感信息。',
+      'Paste the email text from Outlook, Yahoo, work email or any other inbox. Remove sensitive information first.',
+    ],
+  ],
+  [
+    'チャットで送ると本文と指示が AI に渡ります。会話履歴には保存されず、メールも送信されません。',
+    [
+      '在聊天框点击发送后，正文和指令才会交给 AI。本轮不存入聊天历史，也不会发出邮件。',
+      'Sending in chat shares the text and instructions with AI. This exchange is excluded from chat history. No email is sent.',
+    ],
+  ],
+  [
+    '容量を超えています。必要な部分だけ貼り付けてください。',
+    [
+      '超过大小限制，请只粘贴需要回复的部分。',
+      'Too large. Paste just the relevant part.',
+    ],
+  ],
+  [
+    '送るまではファイルはアップロードされません。',
+    [
+      '点击发送前不会上传文件。',
+      'The file stays on this device until you send.',
+    ],
+  ],
+  [
+    '内容のある UTF-8 のテキストファイルを選んでください。',
+    ['请使用有效的非空 UTF-8 文本。', 'Use valid, non-empty UTF-8 text.'],
+  ],
+  [
+    '添付メールへの返信案を元の言語で作成してください。未確認の事実は補わないでください。',
+    [
+      '请用原邮件的语言起草回复，不要编造未经确认的事实。',
+      'Draft a reply in the original email’s language. Do not invent unverified details.',
+    ],
   ],
   [
     'このアカウントでは資料庫が有効になっていません。利用をご希望の場合は管理者にお問い合わせください。会話への添付は資料庫に保存されません。',
