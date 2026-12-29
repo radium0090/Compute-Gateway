@@ -33,6 +33,30 @@ the browser. Ordinary chat is not saved by default.
   receives database credentials. No mail, posting, production changes, or
   arbitrary connector installation are permitted by this profile.
 
+## Browser handoff prototype (not enabled or deployed)
+
+The Runner has an offline, read-only prototype for two synthetic site recipes:
+order count and inventory status. A human controls sign-in. A trusted control
+plane must derive the authenticated owner and match the exact approved Office,
+task, lease, step, HTTPS URL, field and expiry. Never accept an actor object
+directly from a page or model. Pass only the one-shot read function to the
+worker. A retry requires a new handoff. Results are untrusted text, not tool
+instructions. No browser state is written to the task database.
+
+Set `RCG_BROWSER_BINARY` to a local Chrome or Chromium executable and run
+`corepack pnpm exec vitest run --config vitest.integration.config.ts apps/office-runner/src/browser-handoff.integration.test.ts`.
+This uses a disposable browser with intercepted fixture requests, not a
+personal profile. Without the executable these tests are skipped.
+
+Do not use this with customer accounts. The prototype has no hosted browser
+service, real site recipes, Console takeover channel or production task wiring.
+URL validation is not a network sandbox. Before rollout require a disposable
+isolated process per task, network egress policy blocking private destinations
+and unapproved redirects, authenticated owner-only sign-in with observation
+paused, atomic lease consumption, and enforced process cleanup on timeout,
+revocation or worker loss. Never record sign-in screens or credentials.
+Do not grant arbitrary navigation, submission, downloads or writes.
+
 ## Verification matrix
 
 | Scenario | What must be true |

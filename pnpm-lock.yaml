@@ -141,6 +141,9 @@ importers:
       '@rax-digital/persistence-postgres':
         specifier: workspace:*
         version: link:../../packages/persistence-postgres
+      playwright-core:
+        specifier: 1.66.1
+        version: 1.66.1
 
   packages/api-contract:
     dependencies:
@@ -2048,6 +2051,11 @@ packages:
   pkce-challenge@5.0.2:
     resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
     engines: {node: '>=16.20.0'}
+
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   pluralize@8.0.0:
     resolution: {integrity: sha512-Nc3IT5yHzflTfbjgqWcCPpo7DaKy4FnpB0l/zCAW0Tc7jxAiuqSxHasntB3D7887LSrA93kDJ9IXovxJYxyLCA==}
@@ -4222,6 +4230,8 @@ snapshots:
       thread-stream: 4.2.0
 
   pkce-challenge@5.0.2: {}
+
+  playwright-core@1.66.1: {}
 
   pluralize@8.0.0: {}
 
