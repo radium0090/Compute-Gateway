@@ -974,6 +974,32 @@ html[data-product='office'] .logo {
 .office-composer-actions > #office-attach {
   margin-right: auto;
 }
+#office-mail-draft {
+  width: min(32rem, 94vw);
+  max-height: 88dvh;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--panel);
+}
+#office-mail-draft::backdrop {
+  background: rgb(3 6 16 / 76%);
+}
+#office-mail-draft h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+#office-mail-draft textarea {
+  font-size: 16px;
+}
+#office-mail-size {
+  margin: 0;
+  text-align: right;
+}
+#office-mail-draft [role='alert'] {
+  color: var(--danger);
+}
 .office-composer p {
   margin: 0 4px;
 }

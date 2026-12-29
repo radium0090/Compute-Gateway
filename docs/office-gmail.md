@@ -2,7 +2,13 @@
 
 [Google Cloud OAuth 测试客户端配置步骤（中文）](office-google-setup-zh.md)
 
-Off by default. This connector is **personal**, not shared with a tenant's
+Office sign-in does not require Google. With text attachments enabled, choose
+**Draft reply** in chat to paste a redacted email from any provider. Review
+the instruction, then send in chat. The pasted text goes to the model as an
+attachment without previous chat turns. Neither side of this exchange is
+saved in Office chat history. This does not connect an inbox or deliver mail.
+
+The Gmail connector is off by default. It is **personal**, not shared with a tenant's
 Leader, other members, a runner or recurring text tasks. No mail is
 sent, edited, marked read or fed to a model.
 

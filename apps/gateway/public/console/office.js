@@ -1,6 +1,7 @@
 import {
   contextForOfficeChat,
   downloadOfficeFile,
+  officeTextAttachment,
   readOfficeAttachment,
 } from './office-files.js';
 
@@ -104,6 +105,7 @@ export async function showOffice(app, request, options = {}) {
               <textarea name="message" aria-label="リーダーへのメッセージ" aria-describedby="office-composer-note" placeholder="リーダーにメッセージを送る…" rows="2" maxlength="2000" required></textarea>
               <div class="office-composer-actions">
                 <button class="button secondary" id="office-attach" type="button" aria-describedby="office-attachment-info" hidden>＋ 添付</button>
+                <button class="button secondary" id="office-paste-mail" type="button" aria-haspopup="dialog" hidden>メール返信案</button>
                 <button class="button secondary" id="office-locate" type="button" aria-describedby="office-locate-note" hidden>資料を調べる</button>
                 <button class="button" type="submit">送る ↑</button>
               </div>
@@ -133,6 +135,18 @@ export async function showOffice(app, request, options = {}) {
               <p class="office-assist" id="office-composer-note"></p>
               <p id="office-compose-feedback" class="office-assist" role="status"></p>
             </form>
+            <dialog id="office-mail-draft" aria-labelledby="office-mail-title">
+              <h2 id="office-mail-title">メールの返信案を作成</h2>
+              <p class="office-assist" id="office-mail-note">Outlook、Yahoo!メール、会社メールなどの本文を貼り付けてください。機密情報は除いてください。</p>
+              <textarea rows="7" autofocus autocomplete="off" spellcheck="false" aria-label="メール本文" aria-describedby="office-mail-note office-mail-size"></textarea>
+              <p id="office-mail-size" class="office-assist"></p>
+              <p class="office-assist">チャットで送ると本文と指示が AI に渡ります。会話履歴には保存されず、メールも送信されません。</p>
+              <p role="alert"></p>
+              <div class="office-composer-actions">
+                <button class="button secondary" type="button" data-cancel>キャンセル</button>
+                <button class="button" type="button" data-add>チャットに追加</button>
+              </div>
+            </dialog>
           </section>
           <div class="office-results-column">
             <section class="panel office-panel office-live-room" aria-labelledby="office-room-title">
@@ -256,7 +270,7 @@ export async function showOffice(app, request, options = {}) {
             <div><dt>会話履歴</dt><dd data-office-capability="history"></dd><dd>保存は選択制です。保存した会話から最大3件を固定できます。</dd></div>
             <div><dt>日時指定</dt><dd data-office-capability="schedule"></dd><dd>会話欄の作業オプションで、24時間以内に1回だけ予約できます。</dd></div>
             <div><dt>繰り返しの作業</dt><dd data-office-capability="repeat"></dd><dd>作業ページで毎日・毎週の指示を登録、停止できます。</dd></div>
-            <div id="office-gmail-placeholder"><dt>Gmail</dt><dd>Coming Soon</dd><dd>まだメールの読み取りや送信はできません。</dd></div>
+            <div id="office-gmail-placeholder"><dt>Gmail</dt><dd>Coming Soon</dd><dd>受信トレイの検索には別途連携が必要です。返信案の作成には連携不要です。</dd></div>
             <div><dt>会話と下書き</dt><dd data-office-capability="conversation"></dd><dd>質問、文章の作成・修正。利用可能な場合は「会話履歴」で保存を管理できます。</dd></div>
             <div><dt>バックグラウンドの作業</dt><dd data-office-capability="background"></dd><dd>依頼ごとに保存を選ぶと、ページを閉じても続きます。</dd></div>
             <div><dt>担当者への分担</dt><dd data-office-capability="team"></dd><dd>保存した文章作成の依頼は、必要に応じて下書きとレビューに分けます。</dd></div>
@@ -325,6 +339,10 @@ export async function showOffice(app, request, options = {}) {
   const attachmentBox = chat.querySelector('#office-attachment');
   const attachmentInput = chat.querySelector('#office-attachment-file');
   const attachmentPick = chat.querySelector('#office-attach');
+  const pasteMail = chat.querySelector('#office-paste-mail');
+  const mailDialog = root.querySelector('#office-mail-draft');
+  const mailBody = mailDialog.querySelector('textarea');
+  const mailAdd = mailDialog.querySelector('[data-add]');
   const attachmentName = chat.querySelector('#office-attachment-name');
   const attachmentRemove = chat.querySelector('#office-attachment-remove');
   const attachmentInfo = chat.querySelector('#office-attachment-info');
@@ -583,12 +601,17 @@ export async function showOffice(app, request, options = {}) {
       attachmentPick.hidden ||
       (!readingAttachment && !attached && !attachmentStatus.textContent);
     attachmentPick.disabled = mutating || readingAttachment || isSaved;
+    pasteMail.hidden =
+      attachmentPick.hidden || !attachmentLimits?.extensions.includes('.txt');
+    pasteMail.disabled = attachmentPick.disabled || Boolean(attached);
     attachmentRemove.disabled = mutating || readingAttachment;
     attachmentRemove.hidden = !attached;
     attachmentName.textContent = attached?.request.name ?? '';
     if (attachmentLimits) {
       attachmentInput.accept = attachmentLimits.extensions.join(',');
-      attachmentInfo.textContent = `UTF-8 テキスト 1 件（最大 ${attachmentLimits.max_bytes / 1024} KiB）。送信すると回答モデルに渡され、資料庫には保存されません。`;
+      attachmentInfo.textContent = tr(
+        'UTF-8 テキスト 1 件（最大 {size} KiB）。送信すると回答モデルに渡され、資料庫には保存されません。',
+      ).replace('{size}', String(attachmentLimits.max_bytes / 1024));
     }
   }
 
@@ -629,8 +652,9 @@ export async function showOffice(app, request, options = {}) {
         file,
         request: await readOfficeAttachment(file, attachmentLimits),
       };
-      attachmentStatus.textContent =
-        '送るまではファイルはアップロードされません。';
+      attachmentStatus.textContent = tr(
+        '送るまではファイルはアップロードされません。',
+      );
     } catch (error) {
       attachmentStatus.textContent = error.message;
     } finally {
@@ -638,6 +662,63 @@ export async function showOffice(app, request, options = {}) {
       readingAttachment = false;
       renderComposer();
     }
+  });
+
+  function updateMailSize() {
+    const size = new Blob([mailBody.value]).size;
+    const limit = attachmentLimits.max_bytes;
+    mailDialog.querySelector('#office-mail-size').textContent =
+      `${size} / ${limit} bytes`;
+    mailAdd.disabled = !mailBody.value.trim() || size > limit;
+    mailDialog.querySelector('[role="alert"]').textContent =
+      size > limit
+        ? tr('容量を超えています。必要な部分だけ貼り付けてください。')
+        : '';
+  }
+  pasteMail.addEventListener('click', () => {
+    updateMailSize();
+    mailDialog.showModal();
+  });
+  mailBody.addEventListener('input', updateMailSize);
+  function closeMailDraft() {
+    mailBody.value = '';
+    mailDialog.close();
+  }
+  mailDialog
+    .querySelector('[data-cancel]')
+    .addEventListener('click', closeMailDraft);
+  mailDialog.addEventListener('cancel', closeMailDraft);
+  window.addEventListener('pagehide', closeMailDraft, { once: true });
+  mailAdd.addEventListener('click', () => {
+    if (pasteMail.disabled || pasteMail.hidden || !mailDialog.open) return;
+    updateMailSize();
+    if (mailAdd.disabled) return;
+    const file = new File([mailBody.value], 'email.txt', {
+      type: 'text/plain',
+    });
+    try {
+      attached = {
+        file,
+        request: officeTextAttachment(file.name, mailBody.value),
+        isolated: true,
+      };
+    } catch (error) {
+      mailDialog.querySelector('[role="alert"]').textContent = tr(
+        error.message,
+      );
+      return;
+    }
+    pendingConversation = undefined;
+    attachmentStatus.textContent = tr(
+      '送るまではファイルはアップロードされません。',
+    );
+    closeMailDraft();
+    if (!message.value.trim())
+      message.value = tr(
+        '添付メールへの返信案を元の言語で作成してください。未確認の事実は補わないでください。',
+      );
+    renderComposer();
+    message.focus();
   });
   draftDownload.addEventListener('click', () => {
     if (run?.draft) downloadOfficeFile(run.draft, 'rax-office-draft.txt');
@@ -1482,10 +1563,9 @@ export async function showOffice(app, request, options = {}) {
         pendingConversation = {
           operation_id: crypto.randomUUID(),
           message: text,
-          history: contextForOfficeChat(
-            conversationHistory,
-            selection?.request,
-          ),
+          history: selection?.isolated
+            ? []
+            : contextForOfficeChat(conversationHistory, selection?.request),
           ...(selection === undefined ? {} : { attachment: selection.request }),
         };
       }

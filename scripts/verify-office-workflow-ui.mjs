@@ -23,6 +23,8 @@ const params = new URLSearchParams(location.search);
 const enabled = params.get('features') !== 'off';
 const knowledge = params.get('features') === 'knowledge';
 const archive = params.get('features') === 'archive';
+const mail = params.get('features') === 'mail';
+const exchanges = [];
 let archiveEnabled = false;
 let transcript = [];
 const source = {
@@ -53,6 +55,7 @@ const trial = {
 };
 const view = {
   fixtures: [], runs: [], remaining: 9, conversation_enabled: enabled,
+  ...(mail ? { conversation_attachment: { max_bytes: 6144, extensions: ['.txt'] } } : {}),
   telegram: archive?'linked':enabled ? 'unlinked' : 'disabled',
   ...(archive?{telegram_context:{personal:true,shared:false,latest:null}}:{}),
   conversation_information: enabled ? { weather: true, web_search: false } : undefined,
@@ -119,6 +122,10 @@ async function request(path, options) {
     if (!options.mutation) throw new Error('Missing delete CSRF');
     transcript = transcript.filter(t => history + '/' + t.id !== path);
     return null;
+  }
+  if (mail && path === base + '/conversation') {
+    exchanges.push(JSON.parse(options.body));
+    return { text: exchanges.length === 2 ? 'Confidential reply' : 'Ordinary reply' };
   }
   if (archive && path === base + '/conversation') {
     const input = JSON.parse(options.body);
@@ -230,7 +237,50 @@ try {
   const locate = document.querySelector('#office-locate');
   assert(locate.hidden !== knowledge, 'composer must respect materials entitlement');
   if(!schedule)assert(document.querySelector('#office-schedule').hidden,'schedule must be gated');
-  if (archive) {
+  const paste=document.querySelector('#office-paste-mail');
+  assert(paste.hidden===!mail,'email draft must follow attachment entitlement');
+  if (mail) {
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,150));
+    const dialog=document.querySelector('#office-mail-draft');
+    const field=dialog.querySelector('textarea');
+    const add=dialog.querySelector('[data-add]');
+    const fill=(value)=>{field.value=value;field.dispatchEvent(new Event('input'));};
+    const send=async(value)=>{
+      text.value=value;
+      text.dispatchEvent(new Event('input'));
+      composer.requestSubmit();
+      await wait();
+    };
+    await send('Private conversation');
+    paste.click();
+    assert(dialog.open && add.disabled && dialog.scrollWidth<=dialog.clientWidth+1,'draft dialog invalid');
+    fill('日'.repeat(2049));
+    assert(add.disabled && dialog.querySelector('[role="alert"]').textContent,'byte limit missed');
+    dialog.querySelector('[data-cancel]').click();
+    await wait();
+    assert(!field.value,'cancel retained content');
+    assert(exchanges.length===1,'unexpected request count: '+exchanges.length);
+    paste.click();
+    fill('Confidential inquiry');
+    add.click();
+    await wait();
+    assert(!dialog.open && !field.value,'draft must clear on add');
+    assert(paste.disabled && text.value && exchanges.length===1,'draft must await send');
+    assert(document.querySelector('#office-save-task').disabled,'draft cannot be scheduled');
+    await send('Reply in Japanese');
+    const turn=exchanges[1];
+    assert(turn.message==='Reply in Japanese' && turn.history.length===0 && turn.attachment.text==='Confidential inquiry' && turn.attachment.allow_model_processing===true,'wrong draft payload');
+    await send('Ordinary follow-up');
+    assert(exchanges.length===3 && !exchanges[2].attachment && !JSON.stringify(exchanges[2]).includes('Confidential'),'email leaked to follow-up');
+    text.value='Keep my instruction';
+    paste.click();
+    fill('Other mail');
+    add.click();
+    await wait();
+    assert(text.value==='Keep my instruction','overwrote existing instruction');
+    document.querySelector('#office-attachment-remove').click();
+    assert(!paste.disabled && exchanges.length===3,'remove must be local');
+  } else if (archive) {
     const wait = () => new Promise((resolve) => setTimeout(resolve, 180));
     const link = document.querySelector('[data-office-view="history"]');
     assert(!link.hidden, 'archive not navigable');
@@ -413,9 +463,13 @@ const server = createServer((request, response) => {
     if (path === '/') {
       const desktop = url.searchParams.get('width') === '1440';
       const requested = url.searchParams.get('features');
-      const features = ['off', 'knowledge', 'archive', 'schedule'].includes(
-        requested,
-      )
+      const features = [
+        'off',
+        'knowledge',
+        'archive',
+        'schedule',
+        'mail',
+      ].includes(requested)
         ? requested
         : 'on';
       const [width, height] = desktop ? [1440, 940] : [390, 844];
@@ -454,6 +508,8 @@ try {
   const port = server.address().port;
   const run = promisify(execFile);
   for (const [size, features] of [
+    ['390,844', 'mail'],
+    ['1440,940', 'mail'],
     ['1440,940', 'on'],
     ['390,844', 'on'],
     ['390,844', 'off'],
