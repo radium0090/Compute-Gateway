@@ -1,0 +1,106 @@
+import { language } from './office-locale.js';
+import { officeTextAttachment } from './office-files.js';
+
+const t = (zh, ja, en) =>
+  language === 'zh' ? zh : language === 'ja' ? ja : en;
+const hosted = location.origin === 'https://gateway.rax-digital.com';
+
+// Data enters a local, editable review first, never a direct tool call.
+// Only the existing authenticated composer can submit a turn to the model.
+export function setupBrowser(root, add) {
+  const button = root.querySelector('#office-browser-open');
+  button.textContent = t('网页任务', 'ブラウザ', 'Browser');
+  const dialog = document.createElement('dialog');
+  dialog.id = 'office-browser';
+  dialog.setAttribute('aria-labelledby', 'office-browser-title');
+  dialog.innerHTML = `<h2 id="office-browser-title">${t('从已登录的网页派任务', 'ログイン済みのページで依頼', 'Work with a signed-in page')}</h2>
+  <p>${t('在另一个标签页自行登录。选择需要的文字，点 Chrome 的 RAX 扩展，核对后交给 Console。也可以直接粘贴。', '別タブでログインし、必要な箇所を選択。Chrome の RAX 拡張で内容を確認し、Console に渡します。貼り付けも可能です。', 'Sign in in a separate tab. Select text, open the RAX Chrome extension, review and share it here. You can also paste text.')}</p>
+  <details><summary>${t('首次安装与权限', '初回設定と権限', 'Setup and permissions')}</summary>
+  <p>${t('桌面 Chrome：解压下载包，在 chrome://extensions 打开开发者模式，选择「加载已解压的扩展程序」，安装后刷新 Console。只安装你信任的版本。', 'PC 版 Chrome で ZIP を解凍し、chrome://extensions のデベロッパーモードから「パッケージ化されていない拡張機能を読み込む」を選択。信頼できる版のみ使用し、Console を再読み込みします。', 'Desktop Chrome: extract the ZIP, open chrome://extensions, enable Developer mode and choose Load unpacked. Only install a version you trust. Reload Console after installing.')}</p>
+  <p>${t('扩展能在你点击的标签页读取文字，并在 RAX Console 页面接收。无需邮箱密码。不支持写入。', '操作したタブのテキストを読み、RAX Console で受け取ります。パスワード入力やサイトへの書き込みはありません。', 'Reads text in the tab you activate and delivers it to RAX Console. No passwords or external writes.')}</p>
+  <a download href="/console/office-browser.zip">${t('下载 Chrome 扩展', 'Chrome 拡張をダウンロード', 'Download Chrome extension')}</a></details>
+  <p data-wait role="status"></p>
+  <label>${t('网页内容 · 请删除密码、验证码和隐私信息', 'ページ本文 · パスワードや個人情報は除いてください', 'Page text · remove secrets and personal data')}<textarea rows="6" autocomplete="off" spellcheck="false"></textarea></label>
+  <p data-count></p>
+  <label>${t('交给 Leader 的任务', 'リーダーへの依頼', 'Task for Leader')}<textarea rows="2" maxlength="2000" data-task></textarea></label>
+  <p>${t('下一步仅添加到对话。点发送才会交给 AI，消耗 1 次，不存入聊天历史。', '次はチャットに追加のみ。送信時に AI に共有し、利用枠を1回消費します。履歴には保存されません。', 'Review in chat before sending to AI. Sending uses one request. Excluded from chat history.')}</p>
+  <div class="office-composer-actions"><button class="button secondary" type="button" data-dismiss>${t('取消', 'キャンセル', 'Cancel')}</button><button class="button" type="button" data-add>${t('添加到对话', 'チャットに追加', 'Add to chat')}</button></div>`;
+  root.querySelector('#office-chat').after(dialog);
+  const body = dialog.querySelector('textarea');
+  const task = dialog.querySelector('[data-task]');
+  const submit = dialog.querySelector('[data-add]');
+  const status = dialog.querySelector('[data-wait]');
+  let limit = 0;
+  let timeout;
+  function disarm() {
+    clearTimeout(timeout);
+    delete dialog.dataset.ticket;
+    delete dialog.dataset.until;
+    status.textContent = '';
+  }
+  function dismiss() {
+    disarm();
+    body.value = task.value = '';
+    dialog.close();
+  }
+  function update() {
+    if (body.value) disarm();
+    const size = new TextEncoder().encode(body.value).length;
+    dialog.querySelector('[data-count]').textContent =
+      size + ' / ' + limit + ' bytes';
+    submit.disabled = !body.value.trim() || size > limit || !task.value.trim();
+  }
+  dialog.querySelector('[data-dismiss]').onclick = dismiss;
+  dialog.addEventListener('cancel', dismiss);
+  window.addEventListener('pagehide', dismiss);
+  body.oninput = task.oninput = update;
+  submit.onclick = () => {
+    if (!dialog.open || button.hidden || button.disabled || submit.disabled)
+      return;
+    try {
+      const request = officeTextAttachment('webpage.txt', body.value);
+      const instruction = task.value.trim();
+      dismiss();
+      add(request, instruction);
+    } catch {
+      status.textContent = t(
+        '请删除无效字符。',
+        '無効な文字を削除してください。',
+        'Remove invalid characters.',
+      );
+    }
+  };
+  return {
+    button,
+    dismiss,
+    open(maxBytes, instruction) {
+      limit = maxBytes;
+      task.value =
+        instruction ||
+        t(
+          '请根据网页内容总结重点，列出需要我跟进的事项。',
+          'このページの要点と、私が対応すべき項目をまとめてください。',
+          'Summarize the page and list what I need to follow up on.',
+        );
+      if (hosted) {
+        dialog.dataset.ticket = crypto.randomUUID();
+        dialog.dataset.until = String(Date.now() + 300000);
+        status.textContent = t(
+          '等待同一窗口的扩展 · 5 分钟内可接收一次',
+          '同じウィンドウの拡張から受信待機中 · 5 分間、1 回のみ',
+          'Waiting for the extension in this window · one transfer within 5 minutes',
+        );
+        timeout = setTimeout(() => {
+          disarm();
+          status.textContent = t(
+            '接收已到期，请重新打开。',
+            '期限切れです。開き直してください。',
+            'Transfer expired. Reopen to connect.',
+          );
+        }, 300000);
+      } else dialog.querySelector('details').hidden = true;
+      update();
+      dialog.showModal();
+    },
+  };
+}

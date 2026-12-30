@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>RAX AI Office</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>RAX <span>AI Office</span></header>
+    <h1 id="title"></h1>
+    <p id="hint"></p>
+    <div id="actions">
+      <button id="selection"></button
+      ><button class="secondary" id="visible"></button>
+    </div>
+    <section hidden>
+      <label for="review" id="label"></label>
+      <textarea
+        id="review"
+        spellcheck="false"
+        autocomplete="off"
+        rows="9"
+      ></textarea>
+      <small></small>
+      <button id="send"></button>
+    </section>
+    <p id="status" role="status"></p>
+    <button id="close" class="secondary"></button>
+    <script src="popup.js"></script>
+  </body>
+</html>

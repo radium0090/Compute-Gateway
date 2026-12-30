@@ -33,7 +33,35 @@ the browser. Ordinary chat is not saved by default.
   receives database credentials. No mail, posting, production changes, or
   arbitrary connector installation are permitted by this profile.
 
-## Browser handoff prototype (not enabled or deployed)
+## Signed-in web tasks in Console (v0.5.3)
+
+This is a user-initiated read, not unattended browser control. Members with
+temporary text attachments can use **Browser** in chat, paste a passage or
+install the optional desktop Chrome extension. The extension targets only
+the hosted RAX Office Console. Self-hosted users can paste text.
+
+1. From the signed-in Console, choose Browser → Setup and permissions. Download
+   the ZIP from the same site, extract it and inspect the files. To load a
+   trusted build on your own computer, open `chrome://extensions`, enable
+   Developer mode and select **Load unpacked** on the extracted directory.
+   Reload the Console. This is manual distribution, not a Chrome Web Store listing;
+   updates require reinstalling a trusted build. Remove it when not in use.
+2. Open Browser, then sign in yourself on a different HTTPS tab in the same
+   window. Select text and invoke the extension. Visible text mode is optional
+   and approximate. Check for sensitive information and redact before sharing.
+   Form values, URLs, cookies, credentials and screenshots are not requested.
+3. Transfer once within five minutes. Review again in Console, edit the task,
+   add to chat, then explicitly send to the AI provider. The 6 KiB text limit,
+   active trial, remaining quota, account authorization and CSRF checks still
+   apply. One sent turn uses one request. This temporary attachment turn is
+   excluded from Office history, scheduled tasks and web search. No external
+   navigation, writing, posting or mailbox access is granted to Leader.
+
+For Chromium tests use `corepack pnpm --filter @rax-digital/office-runner exec playwright-core install chromium --no-shell`
+then `node apps/office-runner/fixtures/check-office-extension.mjs`. The test
+uses a disposable profile and synthetic pages intercepted before navigation.
+
+## Separate hosted browser handoff prototype (not enabled or deployed)
 
 For a hands-on **local fixture only**, install the locked dev dependencies
 with Node 24, then run `corepack pnpm browser:preview` from the repo root.

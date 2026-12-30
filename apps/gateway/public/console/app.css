@@ -974,6 +974,7 @@ html[data-product='office'] .logo {
 .office-composer-actions > #office-attach {
   margin-right: auto;
 }
+#office-browser,
 #office-mail-draft {
   width: min(32rem, 94vw);
   max-height: 88dvh;
@@ -983,19 +984,56 @@ html[data-product='office'] .logo {
   color: var(--text);
   background: var(--panel);
 }
+#office-browser::backdrop,
 #office-mail-draft::backdrop {
   background: rgb(3 6 16 / 76%);
 }
+#office-browser h2,
 #office-mail-draft h2 {
   margin: 0;
   font-size: 1.2rem;
 }
+#office-browser textarea,
 #office-mail-draft textarea {
   font-size: 16px;
 }
 #office-mail-size {
   margin: 0;
   text-align: right;
+}
+#office-browser {
+  width: min(36rem, 94vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#office-browser p,
+#office-browser details {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#office-browser summary,
+#office-browser [data-wait] {
+  color: var(--cyan);
+}
+#office-browser summary {
+  cursor: pointer;
+}
+#office-browser label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+#office-browser [data-count] {
+  margin: 0 0 12px;
+  text-align: right;
+}
+#office-browser .office-composer-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding: 8px 0;
 }
 #office-mail-draft [role='alert'] {
   color: var(--danger);

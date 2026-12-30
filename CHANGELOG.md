@@ -5,6 +5,15 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.5.3 - 2026-12-30
+
+- Give Office members with text attachments a read-only browser task in the
+  authenticated composer. Review web text before sending one isolated turn
+  to Leader. An optional Chrome extension transfers text from a signed-in
+  HTTPS tab to one waiting RAX Console. No extension is required for paste.
+- Add separate offline Runner handoff tests. Hosted browser execution remains
+  disabled. No schema migrations or new VPS services are required.
+
 ## 0.5.2 - 2026-12-29
 
 - Draft a reply in Office chat from pasted email text without connecting

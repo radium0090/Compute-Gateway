@@ -415,6 +415,8 @@ describe('customer and product routes', () => {
     for (const url of [
       '/console/office',
       '/console/office.js',
+      '/console/office-browser.js',
+      '/console/office-browser.zip',
       '/console/api/office',
     ]) {
       expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
@@ -734,6 +736,22 @@ describe('customer and product routes', () => {
     const app = await gateway(service(), true, workspaces);
     try {
       const entry = await app.inject('/console/office.js');
+      expect(entry.body).toContain('id="office-browser-open"');
+      const browserZip = await app.inject('/console/office-browser.zip');
+      expect(browserZip.statusCode).toBe(200);
+      expect(browserZip.headers['content-type']).toContain('application/zip');
+      const { unzipSync } = await import('fflate');
+      const files = unzipSync(browserZip.rawPayload);
+      expect(Object.keys(files).sort()).toEqual([
+        'manifest.json',
+        'popup.css',
+        'popup.html',
+        'popup.js',
+        'receive.js',
+      ]);
+      expect(
+        JSON.parse(new TextDecoder().decode(files['manifest.json'])),
+      ).toMatchObject({ permissions: ['activeTab', 'scripting'] });
       expect(entry.body).toContain('id="office-pixel-map"');
       expect(entry.body.match(/<textarea name="message"/gu)).toHaveLength(1);
       expect(entry.body).not.toContain('data-chat-mode');

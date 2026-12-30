@@ -1,4 +1,4 @@
-# AI Office operations (v0.5.2)
+# AI Office operations (v0.5.3)
 
 Use the private operator UI at `/admin/`. Customer credentials do not grant operator access.
 Do not expose this route on the public customer origin. The same admin session, password-change

@@ -239,7 +239,18 @@ try {
   if(!schedule)assert(document.querySelector('#office-schedule').hidden,'schedule must be gated');
   const paste=document.querySelector('#office-paste-mail');
   assert(paste.hidden===!mail,'email draft must follow attachment entitlement');
+  const webpage=document.querySelector('#office-browser-open');
+  assert(webpage.hidden===!mail,'webpage requires attachment entitlement');
   if (mail) {
+    webpage.click();
+    const reader=document.querySelector('#office-browser');
+    const article=reader.querySelector('textarea');
+    assert(reader.open && reader.scrollWidth<=reader.clientWidth+1,'webpage review overflow');
+    article.value='文'.repeat(2049);
+    article.dispatchEvent(new Event('input'));
+    assert(reader.querySelector('[data-add]').disabled,'oversize page should not be attached');
+    reader.querySelector('[data-dismiss]').click();
+    assert(!article.value && exchanges.length===0,'discarded web text must remain local');
     const wait=()=>new Promise(resolve=>setTimeout(resolve,150));
     const dialog=document.querySelector('#office-mail-draft');
     const field=dialog.querySelector('textarea');
@@ -444,6 +455,7 @@ const served = new Map([
     'office.js',
     'office-locale.js',
     'office-files.js',
+    'office-browser.js',
     'office-materials.js',
     'office-chat-history.js',
     'office-schedule.js',

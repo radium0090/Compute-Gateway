@@ -1,0 +1,156 @@
+// End-to-end check of the exact unpacked MV3 assets. Use a new empty profile,
+// mock both sites before navigation and never interact with personal Chrome.
+import { chromium } from 'playwright-core';
+import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+const assets = new URL('../../gateway/public/console/', import.meta.url);
+const context = await chromium.launchPersistentContext('', {
+  executablePath: chromium.executablePath(),
+  channel: 'chromium',
+  chromiumSandbox: true,
+  headless: true,
+  serviceWorkers: 'block',
+  ignoreDefaultArgs: ['--disable-extensions'],
+  args: ['--enable-unsafe-extension-debugging', '--no-first-run'],
+});
+const office = 'https://gateway.rax-digital.com/console/office?product=office';
+const source = 'https://example.org/orders';
+const requests = [];
+try {
+  await context.route('**/*', async (route) => {
+    const url = route.request().url();
+    if (url.startsWith('chrome-extension://')) return route.continue();
+    if (url === office)
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<meta charset="utf-8"><main id="app"></main><script type="module" src="/start.js"></script>',
+      });
+    if (url === source)
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<meta charset="utf-8"><p>受注 42 件</p><p hidden>hidden text</p><input value="personal"><p>库存 10</p>',
+      });
+    if (url === new URL('/start.js', office).href)
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: `
+      import {showOffice} from '/console/office.js';
+      await showOffice(document.querySelector('#app'),async(path,options)=>{
+        if(path.endsWith('/trial'))return {status:'active',remaining:9,operationLimit:9,usedOperations:0,expiresAt:new Date(Date.now()+86400000).toISOString()};
+        if(path==='/console/api/office')return {fixtures:[],runs:[],remaining:9,conversation_enabled:true,conversation_attachment:{extensions:['.txt'],max_bytes:6144}};
+        if(path.endsWith('/conversation')){
+          await fetch('/record',{method:'POST',body:options.body});
+          return {text:'Leader reply'};
+        }
+        return {};
+      });
+    `,
+      });
+    if (url === new URL('/record', office).href) {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
+    if (url.startsWith('https://gateway.rax-digital.com/console/')) {
+      const filename = new URL(url).pathname.slice('/console/'.length);
+      if (/^[a-z-]+\.js$/.test(filename))
+        return route.fulfill({
+          contentType: 'text/javascript',
+          body: await readFile(new URL(filename, assets)),
+        });
+    }
+    return route.abort();
+  });
+  context.setDefaultTimeout(6000);
+  const tab = context.pages()[0];
+  tab.on('pageerror', (error) => process.stderr.write(error.message + '\n'));
+  const cdp = await context.browser().newBrowserCDPSession();
+  const { id } = await cdp.send('Extensions.loadUnpacked', {
+    path: fileURLToPath(new URL('browser-agent/', assets)),
+  });
+  await tab.goto(office);
+  await tab.locator('#office-browser-open').click();
+  const store = await context.newPage();
+  await store.goto(source);
+  await store.bringToFront();
+  const { targetInfos } = await cdp.send('Target.getTargets', {
+    filter: [{ type: 'tab' }],
+  });
+  const targetInfo = targetInfos.find((info) => info.url === source);
+  assert.ok(
+    targetInfo,
+    JSON.stringify(targetInfos.map((t) => [t.type, t.url])),
+  );
+  async function popup() {
+    await cdp.send('Extensions.triggerAction', {
+      id,
+      targetId: targetInfo.targetId,
+    });
+    // Exercise the same popup document as a test tab, keeping the source
+    // tab active. Native Chrome toolbar popups are not Playwright pages.
+    const result = await context.newPage();
+    result.on('pageerror', (error) =>
+      process.stderr.write(error.message + '\\n'),
+    );
+    result.on('console', (message) => {
+      if (message.type() === 'error')
+        process.stderr.write(message.text() + '\\n');
+    });
+    await result.goto('chrome-extension://' + id + '/popup.html');
+    await store.bringToFront();
+    return result;
+  }
+  const first = await popup();
+  await first.locator('#visible').click();
+  await first
+    .locator('#review')
+    .waitFor()
+    .catch(async (error) => {
+      throw new Error(await first.locator('body').innerText(), {
+        cause: error,
+      });
+    });
+  const text = await first.locator('#review').inputValue();
+  assert.match(text, /受注 42 件/);
+  assert.match(text, /库存 10/);
+  assert.doesNotMatch(text, /hidden|personal/);
+  assert.equal(requests.length, 0);
+  await first.locator('#send').click();
+  const dialog = tab.locator('#office-browser');
+  await tab.waitForFunction(() =>
+    document.querySelector('#office-browser textarea').value.includes('受注'),
+  );
+  await dialog.locator('textarea').first().fill('受注 42 件');
+  await dialog.locator('[data-task]').fill('请提取订单数量');
+  await dialog.locator('[data-add]').click();
+  assert.equal(requests.length, 0);
+  await tab.locator('#office-chat button[type=submit]').click();
+  await tab.getByText('Leader reply').waitFor();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].attachment.text, '受注 42 件');
+  assert.equal(requests[0].message, '请提取订单数量');
+  assert.deepEqual(requests[0].history, []);
+  assert.equal(requests[0].attachment.allow_model_processing, true);
+  await first.close();
+  await tab.locator('#office-browser-open').click();
+  await store.bringToFront();
+  await store.locator('p').first().selectText();
+  const second = await popup();
+  await second.locator('#selection').click();
+  await second.locator('#review').waitFor();
+  assert.equal(await second.locator('#review').inputValue(), '受注 42 件');
+  // A transfer prepared before cancellation cannot reach a later dialog.
+  await dialog.locator('[data-dismiss]').click();
+  await tab.locator('#office-browser-open').click();
+  await second.locator('#send').click();
+  await second.locator('#status:not(:empty)').waitFor();
+  assert.equal(await dialog.locator('textarea').first().inputValue(), '');
+  await dialog.locator('[data-dismiss]').click();
+  assert.equal(requests.length, 1);
+  process.stdout.write(
+    'Chrome extension → Console → single authorized chat turn passed.\n',
+  );
+} finally {
+  await context.close();
+}
