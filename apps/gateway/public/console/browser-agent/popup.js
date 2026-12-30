@@ -59,7 +59,7 @@ function collect(mode) {
     document.activeElement?.closest(sensitive) ||
     Array.from(
       document.querySelectorAll(
-        'input[type=password],input[autocomplete=one-time-code]',
+        'input[type=password],input[autocomplete~="one-time-code" i]',
       ),
     ).some((el) => el.getClientRects().length)
   )
@@ -145,11 +145,13 @@ function count() {
   send.disabled = !editor.value.trim() || bytes > 6144;
 }
 editor.oninput = count;
+const readButtons = document.querySelectorAll('#actions button');
 async function read(mode) {
+  for (const button of readButtons) button.disabled = true;
   feedback.textContent = '';
   try {
-    receiver = await locate();
-    if (!receiver) {
+    const target = await locate();
+    if (!target) {
       feedback.textContent = missing;
       return;
     }
@@ -171,6 +173,7 @@ async function read(mode) {
       );
       return;
     }
+    receiver = target;
     $('#actions').hidden = true;
     $('section').hidden = false;
     editor.value = result.text;
@@ -187,12 +190,16 @@ async function read(mode) {
       'このページは対象外です。ログイン後、HTTPS の本文ページでお試しください。',
       'Cannot read this page. Finish login and open an HTTPS content page.',
     );
+  } finally {
+    for (const button of readButtons) button.disabled = false;
   }
 }
 $('#selection').onclick = () => read('selection');
 $('#visible').onclick = () => read('visible');
 send.onclick = async () => {
   send.disabled = true;
+  editor.readOnly = true;
+  feedback.textContent = '';
   try {
     const target = await locate();
     if (
@@ -217,5 +224,7 @@ send.onclick = async () => {
     await chrome.tabs.update(target.id, { active: true });
   } catch {
     feedback.textContent = missing;
+    editor.readOnly = false;
+    count();
   }
 };
