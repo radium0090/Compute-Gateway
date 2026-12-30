@@ -33,6 +33,81 @@ the browser. Ordinary chat is not saved by default.
   receives database credentials. No mail, posting, production changes, or
   arbitrary connector installation are permitted by this profile.
 
+## Signed-in web tasks in Console (v0.5.3)
+
+This is a user-initiated read, not unattended browser control. Members with
+temporary text attachments can use **Browser** in chat, paste a passage or
+install the optional desktop Chrome extension. The extension targets only
+the hosted RAX Office Console. Self-hosted users can paste text.
+
+1. From the signed-in Console, choose Browser → Setup and permissions. Download
+   the ZIP from the same site, extract it and inspect the files. To load a
+   trusted build on your own computer, open `chrome://extensions`, enable
+   Developer mode and select **Load unpacked** on the extracted directory.
+   Reload the Console. This is manual distribution, not a Chrome Web Store listing;
+   updates require reinstalling a trusted build. Remove it when not in use.
+2. Open Browser, then sign in yourself on a different HTTPS tab in the same
+   window. Select text and invoke the extension. Visible text mode is optional
+   and approximate. Check for sensitive information and redact before sharing.
+   Form values, URLs, cookies, credentials and screenshots are not requested.
+3. Transfer once within five minutes. Review again in Console, edit the task,
+   add to chat, then explicitly send to the AI provider. The 6 KiB text limit,
+   active trial, remaining quota, account authorization and CSRF checks still
+   apply. One sent turn uses one request. This temporary attachment turn is
+   excluded from Office history, scheduled tasks and web search. No external
+   navigation, writing, posting or mailbox access is granted to Leader.
+
+For Chromium tests use `corepack pnpm --filter @rax-digital/office-runner exec playwright-core install chromium --no-shell`
+then `node apps/office-runner/fixtures/check-office-extension.mjs`. The test
+uses a disposable profile and synthetic pages intercepted before navigation.
+
+## Separate hosted browser handoff prototype (not enabled or deployed)
+
+For a hands-on **local fixture only**, install the locked dev dependencies
+with Node 24, then run `corepack pnpm browser:preview` from the repo root.
+Open the printed loopback URL (default `http://127.0.0.1:43817/`). Chrome
+is required unless `RCG_BROWSER_BINARY` points to a compatible Chromium.
+Select orders or inventory, simulate the owner's sign-in, then cancel or
+grant a single read. This exercise uses a scripted MCP client, not an LLM.
+Only the fixture owner's UI receives synthetic page images. Store requests
+are intercepted. No credentials or real site URLs are accepted. Stop with
+Ctrl+C. Do not publish or tunnel this single-user local fixture.
+
+After building the Runner, run
+`node apps/office-runner/fixtures/browser-preview/check.mjs` to exercise the
+desktop and mobile layouts, consent, stale authorization after reload, and
+cancellation on a separate local port. No production configuration is needed.
+
+The Runner has an offline, read-only prototype for two synthetic site recipes:
+order count and inventory status. A human controls sign-in. A trusted control
+plane must derive the authenticated owner and match the exact approved Office,
+task, lease, step, HTTPS URL, field and expiry. Never accept an actor object
+directly from a page or model. A retry requires a new handoff. Results are untrusted text, not tool
+instructions. No browser state is written to the task database.
+
+The prototype pins the tab at handoff, before any asynchronous permission
+checks. Even a reload of the same URL invalidates it. In the isolated MCP
+session, pass the matching task binding and only the worker handle, never
+the confirmation method. The zero-argument `read_browser_summary` is hidden
+before consent and after consumption. The browser session cannot also call
+public or library search. Check policy again after reading and discard late
+results on cancellation or revocation. This is a capability boundary, not
+a general browser or a guarantee against disclosure via other processes.
+
+Set `RCG_BROWSER_BINARY` to a local Chrome or Chromium executable and run
+`corepack pnpm exec vitest run --config vitest.integration.config.ts apps/office-runner/src/browser-handoff.integration.test.ts`.
+This uses a disposable browser with intercepted fixture requests, not a
+personal profile. Without the executable these tests are skipped.
+
+Do not use this with customer accounts. The prototype has no hosted browser
+service, real site recipes, Console takeover channel or production task wiring.
+URL validation is not a network sandbox. Before rollout require a disposable
+isolated process per task, network egress policy blocking private destinations
+and unapproved redirects, authenticated owner-only sign-in with observation
+paused, atomic lease consumption, and enforced process cleanup on timeout,
+revocation or worker loss. Never record sign-in screens or credentials.
+Do not grant arbitrary navigation, submission, downloads or writes.
+
 ## Verification matrix
 
 | Scenario | What must be true |

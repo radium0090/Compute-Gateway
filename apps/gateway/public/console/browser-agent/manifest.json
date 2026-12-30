@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "RAX AI Office · Browser Agent",
+  "version": "0.5.3",
+  "description": "Review selected text or visible text in one tab before handing it to your RAX AI Office Leader.",
+  "permissions": ["activeTab", "scripting"],
+  "action": { "default_title": "RAX AI Office", "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://gateway.rax-digital.com/console/office*"],
+      "js": ["receive.js"]
+    }
+  ]
+}

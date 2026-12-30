@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
+import { zipSync } from 'fflate';
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
@@ -459,6 +460,48 @@ export async function registerCustomerRoutes(
     );
     app.get('/console/office.js', async (_request, reply) =>
       reply.type('text/javascript; charset=utf-8').send(officeJs),
+    );
+    const browserJs = await readFile(
+      new URL('../public/console/office-browser.js', import.meta.url),
+      'utf8',
+    );
+    app.get('/console/office-browser.js', async (_request, reply) =>
+      reply.type('text/javascript; charset=utf-8').send(browserJs),
+    );
+    // Fixed release assets only. Do not assemble archives from request input.
+    const browserFiles = await Promise.all(
+      [
+        'manifest.json',
+        'popup.html',
+        'popup.js',
+        'popup.css',
+        'receive.js',
+      ].map(
+        async (name) =>
+          [
+            name,
+            await readFile(
+              new URL(
+                '../public/console/browser-agent/' + name,
+                import.meta.url,
+              ),
+            ),
+          ] as const,
+      ),
+    );
+    const browserZip = Buffer.from(
+      zipSync(Object.fromEntries(browserFiles), {
+        mtime: new Date(2026, 0, 1),
+      }),
+    );
+    app.get('/console/office-browser.zip', async (_request, reply) =>
+      reply
+        .header(
+          'content-disposition',
+          'attachment; filename="rax-office-browser.zip"',
+        )
+        .type('application/zip')
+        .send(browserZip),
     );
     const officeFilesJs = await readFile(
       new URL('../public/console/office-files.js', import.meta.url),

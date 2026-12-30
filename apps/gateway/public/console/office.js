@@ -4,6 +4,7 @@ import {
   officeTextAttachment,
   readOfficeAttachment,
 } from './office-files.js';
+import { setupBrowser } from './office-browser.js';
 
 import {
   setupSchedule,
@@ -106,6 +107,7 @@ export async function showOffice(app, request, options = {}) {
               <div class="office-composer-actions">
                 <button class="button secondary" id="office-attach" type="button" aria-describedby="office-attachment-info" hidden>＋ 添付</button>
                 <button class="button secondary" id="office-paste-mail" type="button" aria-haspopup="dialog" hidden>メール返信案</button>
+                <button class="button secondary" id="office-browser-open" type="button" aria-haspopup="dialog" hidden></button>
                 <button class="button secondary" id="office-locate" type="button" aria-describedby="office-locate-note" hidden>資料を調べる</button>
                 <button class="button" type="submit">送る ↑</button>
               </div>
@@ -339,6 +341,19 @@ export async function showOffice(app, request, options = {}) {
   const attachmentBox = chat.querySelector('#office-attachment');
   const attachmentInput = chat.querySelector('#office-attachment-file');
   const attachmentPick = chat.querySelector('#office-attach');
+  const browserTask = setupBrowser(root, (request, instruction) => {
+    const file = new File([request.text], request.name, { type: 'text/plain' });
+    attached = { file, request, isolated: true };
+    pendingConversation = undefined;
+    attachmentStatus.textContent = tr(
+      '送るまではファイルはアップロードされません。',
+    );
+    message.value = instruction;
+    renderComposer();
+    message.focus();
+  });
+  browserTask.button.onclick = () =>
+    browserTask.open(attachmentLimits.max_bytes, message.value);
   const pasteMail = chat.querySelector('#office-paste-mail');
   const mailDialog = root.querySelector('#office-mail-draft');
   const mailBody = mailDialog.querySelector('textarea');
@@ -517,6 +532,7 @@ export async function showOffice(app, request, options = {}) {
         page.querySelector('[tabindex="-1"]')?.focus({ preventScroll: true });
     }
     if (visible === 'room') loadPixelScene();
+    else browserTask.dismiss();
     if (visible !== 'settings') mailbox?.clear();
     if (visible === 'history' && focus) void refreshChatHistory();
     if (visible === 'tasks' && focus) void loadSavedTasks();
@@ -604,6 +620,8 @@ export async function showOffice(app, request, options = {}) {
     pasteMail.hidden =
       attachmentPick.hidden || !attachmentLimits?.extensions.includes('.txt');
     pasteMail.disabled = attachmentPick.disabled || Boolean(attached);
+    browserTask.button.hidden = pasteMail.hidden;
+    browserTask.button.disabled = pasteMail.disabled;
     attachmentRemove.disabled = mutating || readingAttachment;
     attachmentRemove.hidden = !attached;
     attachmentName.textContent = attached?.request.name ?? '';
