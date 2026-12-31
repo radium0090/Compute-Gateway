@@ -19,6 +19,14 @@ types, and domain decisions require concise documentation.
 - Keep retries, timeouts, and logging out of individual handlers.
 - Prefer small modules and composition over inheritance.
 
+## Reuse first for Office capabilities
+
+Before writing a new implementation, check our existing adapters, maintained
+Agent Skills, official MCP servers and vendor SDKs. Prefer the smallest
+compatible option. In the PR, name the upstream version and license, the data
+it receives, the cost or resource limit, and how to disable it. If no option
+fits, explain the gap. See [Office integration checks](office-agent-runtime.md#evaluating-third-party-capabilities).
+
 ## Async and resources
 
 Every provider call accepts an `AbortSignal`. Promise rejections are handled.
