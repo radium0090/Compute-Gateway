@@ -33,6 +33,28 @@ the browser. Ordinary chat is not saved by default.
   receives database credentials. No mail, posting, production changes, or
   arbitrary connector installation are permitted by this profile.
 
+## Evaluating third-party capabilities
+
+Choose the dependency that supplies the missing capability:
+
+- **Procedure** (e.g. review a quote): prefer a reviewed
+  [Agent Skill](https://agentskills.io/specification). Read its instructions,
+  references and bundled scripts before use. Import instructions alone when
+  no execution is needed. Treat requested tools as requirements, never grants.
+- **External data** (e.g. a shared document): prefer a maintained connector
+  through the existing task-scoped MCP boundary. Use a vendor SDK behind
+  an adapter when it offers narrower permissions or better control over data.
+- **Execution** (e.g. generating a report): reuse a licensed library or a
+  bounded Runner adapter. Do not load third-party scripts into the Gateway
+  or install packages from a chat message at runtime.
+
+Pin the reviewed revision and check commercial hosting and redistribution
+rights for the specific files. Test with synthetic inputs: normal completion,
+wrong tenant, revocation during a read, timeout, and retry without duplicate
+charges or writes. Disable the integration if access cannot be verified.
+An upstream update requires another review. These are integration checks,
+not a general-purpose skill installer or additional production permissions.
+
 ## Signed-in web tasks in Console (v0.5.3)
 
 This is a user-initiated read, not unattended browser control. Members with
