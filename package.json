@@ -24,6 +24,7 @@
   "scripts": {
     "agent:failover-report": "node apps/gateway/dist/evaluation/agent-failover-cli.js",
     "build": "tsc -b --pretty false",
+    "browser:check": "node apps/office-runner/fixtures/check-office-extension.mjs",
     "browser:preview": "tsc -b apps/office-runner && node apps/office-runner/fixtures/browser-preview/serve.mjs",
     "clean": "tsc -b --clean",
     "compose:smoke": "sh scripts/smoke-compose.sh",

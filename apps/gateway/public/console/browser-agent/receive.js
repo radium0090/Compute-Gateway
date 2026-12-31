@@ -9,7 +9,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return;
   const dialog = document.querySelector('dialog#office-browser[open]');
   const ticket = dialog?.dataset.ticket;
-  if (!ticket || Date.now() >= Number(dialog.dataset.until)) return;
+  const until = Number(dialog?.dataset.until);
+  if (!ticket || !Number.isSafeInteger(until) || Date.now() >= until) return;
   if (message.type === 'probe') {
     reply({ ticket });
     return;

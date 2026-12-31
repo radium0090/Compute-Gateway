@@ -146,6 +146,47 @@ try {
   await second.locator('#send').click();
   await second.locator('#status:not(:empty)').waitFor();
   assert.equal(await dialog.locator('textarea').first().inputValue(), '');
+  await second.close();
+
+  // An OTP form may use a named autofill section. Do not collect its page.
+  await store.evaluate(() => {
+    const otp = document.createElement('input');
+    otp.autocomplete = 'section-login one-time-code';
+    document.body.append(otp);
+  });
+  const blocked = await popup();
+  await blocked.locator('#visible').click();
+  await blocked.locator('#status:not(:empty)').waitFor();
+  assert.equal(await blocked.locator('#review').isVisible(), false);
+  await blocked.close();
+  await store.locator('input[autocomplete]').evaluate((el) => el.remove());
+
+  // Change the receiving context while a user reviews a selection.
+  const review = await popup();
+  await review.locator('#visible').click();
+  await review.locator('#review').waitFor();
+  const other = await context.newPage();
+  await other.goto(office);
+  await other.locator('#office-browser-open').click();
+  await store.bringToFront();
+  async function expectRejected() {
+    await review.locator('#send').click();
+    await review.locator('#status:not(:empty)').waitFor();
+    assert.equal(await dialog.locator('textarea').first().inputValue(), '');
+    assert.equal(await review.locator('#send').isEnabled(), true);
+    assert.equal(requests.length, 1);
+  }
+  await expectRejected();
+  assert.equal(
+    await other.locator('#office-browser textarea').first().inputValue(),
+    '',
+  );
+  await other.close();
+  await dialog.evaluate((el) => delete el.dataset.until);
+  await expectRejected();
+  await dialog.evaluate((el) => (el.dataset.until = String(Date.now() - 1)));
+  await expectRejected();
+  await review.close();
   await dialog.locator('[data-dismiss]').click();
   assert.equal(requests.length, 1);
   process.stdout.write(
