@@ -70,7 +70,24 @@ try {
     path: fileURLToPath(new URL('browser-agent/', assets)),
   });
   await tab.goto(office);
+  const composer = tab.locator('#office-chat [name=message]');
+  await composer.fill('请提取订单数量');
   await tab.locator('#office-browser-open').click();
+  const dialog = tab.locator('#office-browser');
+  const preset = dialog.locator('[data-preset]');
+  const task = dialog.locator('[data-task]');
+  assert.equal(await preset.inputValue(), 'custom');
+  await preset.selectOption('reply');
+  assert.match(await task.inputValue(), /返信案/);
+  await task.fill('edited reply');
+  await preset.selectOption('actions');
+  assert.match(await task.inputValue(), /期限/);
+  await preset.selectOption('translate');
+  assert.match(await task.inputValue(), /日本語/);
+  await preset.selectOption('reply');
+  assert.equal(await task.inputValue(), 'edited reply');
+  await preset.selectOption('custom');
+  assert.equal(await task.inputValue(), '请提取订单数量');
   const store = await context.newPage();
   await store.goto(source);
   await store.bringToFront();
@@ -117,12 +134,10 @@ try {
   assert.doesNotMatch(text, /hidden|personal/);
   assert.equal(requests.length, 0);
   await first.locator('#send').click();
-  const dialog = tab.locator('#office-browser');
   await tab.waitForFunction(() =>
     document.querySelector('#office-browser textarea').value.includes('受注'),
   );
   await dialog.locator('textarea').first().fill('受注 42 件');
-  await dialog.locator('[data-task]').fill('请提取订单数量');
   await dialog.locator('[data-add]').click();
   assert.equal(requests.length, 0);
   await tab.locator('#office-chat button[type=submit]').click();
@@ -134,6 +149,12 @@ try {
   assert.equal(requests[0].attachment.allow_model_processing, true);
   await first.close();
   await tab.locator('#office-browser-open').click();
+  assert.equal(await preset.inputValue(), 'summary');
+  await preset.selectOption('reply');
+  assert.match(await task.inputValue(), /返信案/);
+  await preset.selectOption('custom');
+  assert.equal(await task.inputValue(), '');
+  await preset.selectOption('summary');
   await store.bringToFront();
   await store.locator('p').first().selectText();
   const second = await popup();

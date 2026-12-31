@@ -4,6 +4,41 @@ import { officeTextAttachment } from './office-files.js';
 const t = (zh, ja, en) =>
   language === 'zh' ? zh : language === 'ja' ? ja : en;
 const hosted = location.origin === 'https://gateway.rax-digital.com';
+const tasks = {
+  summary: [
+    t('总结重点', '要点をまとめる', 'Summary'),
+    t(
+      '请根据网页内容总结重点，列出需要我跟进的事项。',
+      'このページの要点と、私が対応すべき項目をまとめてください。',
+      'Summarize the page and list what I need to follow up on.',
+    ),
+  ],
+  actions: [
+    t('整理待办', 'タスクを整理する', 'Action items'),
+    t(
+      '提取待办、负责人、期限和对应原文。没写明的项标为待确认。',
+      '対応事項・担当者・期限と、根拠となる原文を整理してください。記載がない場合は要確認としてください。',
+      'List actions, owners and deadlines with supporting quotes. Flag missing details for confirmation.',
+    ),
+  ],
+  reply: [
+    t('起草回复', '返信案を作る', 'Draft a reply'),
+    t(
+      '用原文语言起草简短回复，只问缺失的信息，不承诺未确认的事项。只写草稿，不发送。',
+      '原文と同じ言語で簡潔な返信案を作ってください。不足事項だけを尋ね、未確認の内容は約束しないでください。送信は不要です。',
+      'Draft a short reply in the original language. Ask only for missing details, make no unconfirmed commitments and do not send.',
+    ),
+  ],
+  translate: [
+    t('翻译成中文', '日本語に翻訳する', 'Translate into English'),
+    t(
+      '翻译成简体中文，保留专有名词、数字和段落结构。',
+      '固有名詞・数値・段落構成を保って日本語に翻訳してください。',
+      'Translate into English, preserving names, numbers and paragraph structure.',
+    ),
+  ],
+  custom: [t('自定义', '自由に入力', 'Custom'), ''],
+};
 
 // Data enters a local, editable review first, never a direct tool call.
 // Only the existing authenticated composer can submit a turn to the model.
@@ -22,12 +57,23 @@ export function setupBrowser(root, add) {
   <p data-wait role="status"></p>
   <label>${t('网页内容 · 请删除密码、验证码和隐私信息', 'ページ本文 · パスワードや個人情報は除いてください', 'Page text · remove secrets and personal data')}<textarea rows="6" autocomplete="off" spellcheck="false"></textarea></label>
   <p data-count></p>
-  <label>${t('交给 Leader 的任务', 'リーダーへの依頼', 'Task for Leader')}<textarea rows="2" maxlength="2000" data-task></textarea></label>
+  <label>${t('任务类型', '依頼の種類', 'Task type')}<select data-preset></select></label>
+  <label>${t('交给 Leader 的任务', 'リーダーへの依頼', 'Task for Leader')}<textarea rows="3" maxlength="2000" data-task></textarea></label>
   <p>${t('下一步仅添加到对话。点发送才会交给 AI，消耗 1 次，不存入聊天历史。', '次はチャットに追加のみ。送信時に AI に共有し、利用枠を1回消費します。履歴には保存されません。', 'Review in chat before sending to AI. Sending uses one request. Excluded from chat history.')}</p>
   <div class="office-composer-actions"><button class="button secondary" type="button" data-dismiss>${t('取消', 'キャンセル', 'Cancel')}</button><button class="button" type="button" data-add>${t('添加到对话', 'チャットに追加', 'Add to chat')}</button></div>`;
   root.querySelector('#office-chat').after(dialog);
   const body = dialog.querySelector('textarea');
   const task = dialog.querySelector('[data-task]');
+  const preset = dialog.querySelector('[data-preset]');
+  for (const [id, [label]] of Object.entries(tasks)) {
+    preset.add(new Option(label, id));
+  }
+  // Edits belong only to this open dialog. Never persist page-related drafts.
+  const drafts = new Map();
+  preset.onchange = () => {
+    task.value = drafts.get(preset.value) ?? tasks[preset.value][1];
+    update();
+  };
   const submit = dialog.querySelector('[data-add]');
   const status = dialog.querySelector('[data-wait]');
   let limit = 0;
@@ -40,6 +86,7 @@ export function setupBrowser(root, add) {
   }
   function dismiss() {
     disarm();
+    drafts.clear();
     body.value = task.value = '';
     dialog.close();
   }
@@ -53,7 +100,11 @@ export function setupBrowser(root, add) {
   dialog.querySelector('[data-dismiss]').onclick = dismiss;
   dialog.addEventListener('cancel', dismiss);
   window.addEventListener('pagehide', dismiss);
-  body.oninput = task.oninput = update;
+  body.oninput = update;
+  task.oninput = () => {
+    drafts.set(preset.value, task.value);
+    update();
+  };
   submit.onclick = () => {
     if (!dialog.open || button.hidden || button.disabled || submit.disabled)
       return;
@@ -75,13 +126,9 @@ export function setupBrowser(root, add) {
     dismiss,
     open(maxBytes, instruction) {
       limit = maxBytes;
-      task.value =
-        instruction ||
-        t(
-          '请根据网页内容总结重点，列出需要我跟进的事项。',
-          'このページの要点と、私が対応すべき項目をまとめてください。',
-          'Summarize the page and list what I need to follow up on.',
-        );
+      preset.value = instruction ? 'custom' : 'summary';
+      if (instruction) drafts.set('custom', instruction);
+      task.value = instruction || tasks.summary[1];
       if (hosted) {
         dialog.dataset.ticket = crypto.randomUUID();
         dialog.dataset.until = String(Date.now() + 300000);
