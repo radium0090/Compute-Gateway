@@ -839,7 +839,8 @@ html[data-product='office'] .logo {
   margin-bottom: 14px;
 }
 
-.office-panel select {
+.office-panel select,
+#office-browser select {
   width: 100%;
   margin-top: 6px;
   padding: 10px 12px;
@@ -1028,6 +1029,12 @@ html[data-product='office'] .logo {
 #office-browser [data-count] {
   margin: 0 0 12px;
   text-align: right;
+}
+#office-browser select {
+  margin: 0 0 10px;
+  min-height: 44px;
+  font-size: 16px;
+  background: var(--panel);
 }
 #office-browser .office-composer-actions {
   position: sticky;
