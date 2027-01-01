@@ -1,4 +1,4 @@
-# AI Office operations (v0.5.4)
+# AI Office operations (v0.5.5)
 
 Use the private operator UI at `/admin/`. Customer credentials do not grant operator access.
 Do not expose this route on the public customer origin. The same admin session, password-change
@@ -75,6 +75,7 @@ deduplication and cross-member isolation with a dedicated test bot.
 | Background work | [Saved, one-time and bounded recurring text tasks](office-background-tasks.md), scoped drafting/review, optional alerts for individual jobs | General task graphs and event triggers |
 | Research and knowledge | Feature-gated public lookups, file library, history and retrieval; check tenant and host configuration | Grounded responses with per-source access checks and revocation tests |
 | Connected tools | [Personal Gmail preview and optional Telegram change alerts](office-gmail.md), separately gated and off by default | Live OAuth and notification acceptance, per-action approval for writes |
+| Desktop browser | [Local, reviewed text and plain form handoff](office-agent-runtime.md); no unattended browsing | Site-specific recipes and richer controls require independent review |
 
 Do not market a general personal computer, arbitrary browser control, continuous email
 monitoring or unrestricted multi-agent execution as live features. A passing isolated

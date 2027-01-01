@@ -130,7 +130,13 @@ async function locate() {
             { type: 'probe' },
             { frameId: 0 },
           );
-          if (result?.ticket) return { id: tab.id, ticket: result.ticket };
+          if (result?.ticket)
+            return {
+              id: tab.id,
+              ticket: result.ticket,
+              until: result.until,
+              forms: result.forms,
+            };
         } catch {
           /* The extension has no receiver in other tabs. */
         }

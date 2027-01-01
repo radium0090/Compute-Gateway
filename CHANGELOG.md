@@ -5,6 +5,17 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.5.5 - 2027-01-01
+
+- Draft values for a simple signed-in web form via the desktop Chrome
+  extension. Review field labels, edit the proposal and approve filling.
+  Eligible native submissions require a second, explicit confirmation.
+  Reinstall the unpacked extension and refresh Console. Sites may autosave
+  when filled; use only with trusted, non-sensitive forms.
+- Explain oversized pastes in the Console language. Exercise all three
+  languages in Chromium. No additional Chrome permissions, database
+  migrations, hosted runner, API changes or production services.
+
 ## 0.5.4 - 2027-01-01
 
 - Choose an editable summary, action list, reply draft or translation for

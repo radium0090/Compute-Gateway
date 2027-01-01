@@ -12,6 +12,7 @@
     <div id="actions">
       <button id="selection"></button
       ><button class="secondary" id="visible"></button>
+      <button class="secondary" id="form-open"></button>
     </div>
     <section hidden>
       <label for="review" id="label"></label>
@@ -24,8 +25,28 @@
       <small></small>
       <button id="send"></button>
     </section>
+    <div id="form-panel" hidden>
+      <strong id="destination"></strong>
+      <p id="form-info"></p>
+      <div id="fields"></div>
+      <label id="instruction-label" for="instruction"></label>
+      <textarea
+        id="instruction"
+        maxlength="1200"
+        rows="4"
+        spellcheck="false"
+        autocomplete="off"
+      ></textarea>
+      <button id="plan"></button>
+      <button id="fill" hidden></button>
+      <label id="confirm-label" hidden
+        ><input type="checkbox" id="confirm" /><span></span
+      ></label>
+      <button id="submit-form" hidden disabled></button>
+    </div>
     <p id="status" role="status"></p>
     <button id="close" class="secondary"></button>
     <script src="popup.js"></script>
+    <script src="forms.js"></script>
   </body>
 </html>
