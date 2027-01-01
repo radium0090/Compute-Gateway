@@ -55,9 +55,9 @@ charges or writes. Disable the integration if access cannot be verified.
 An upstream update requires another review. These are integration checks,
 not a general-purpose skill installer or additional production permissions.
 
-## Signed-in web tasks in Console (v0.5.4)
+## Signed-in web tasks in Console (v0.5.5)
 
-This is a user-initiated read, not unattended browser control. Members with
+This is a user-initiated session, not unattended browser control. Members with
 temporary text attachments can use **Browser** in chat, paste a passage or
 install the optional desktop Chrome extension. The extension targets only
 the hosted RAX Office Console. Self-hosted users can paste text.
@@ -81,6 +81,34 @@ the hosted RAX Office Console. Self-hosted users can paste text.
    apply. One sent turn uses one request. This temporary attachment turn is
    excluded from Office history, scheduled tasks and web search. No external
    navigation, writing, posting or mailbox access is granted to Leader.
+
+### Filling a plain web form (desktop Chrome extension 0.5.5)
+
+Instead of sharing text, open Browser in Console, then open the extension
+on a trusted HTTPS site where you have already signed in. Choose **Fill a
+form**. Leave the popup open throughout. Closing it discards pending actions
+but cannot undo a charge, filled text or a submission.
+
+- Review labels, enter instructions and request a draft. Only the labels
+  and instructions are shared with the model via one authenticated temporary
+  attachment turn. No saved history, page body, URL or cookies are sent to
+  the model by the extension. Labels themselves can be sensitive. Never
+  use for payments, sign-in, secrets or confidential information.
+- Review and edit values. Confirm filling separately: **a website can observe
+  or autosave text immediately**. Only a single plain, initially empty form
+  with up to eight named text inputs or textareas is supported. Hidden fields,
+  frames, complex editors and custom widgets may prevent use.
+- For eligible same-origin POST forms with one supported submit button,
+  review the destination and values, check the confirmation box, then
+  explicitly confirm once. The extension requests native submission; the
+  site's scripts, redirects and final outcome remain under its control.
+  Check the original site before retrying. Other forms require manual completion.
+- The extension pins the exact document, form and controls, rechecks the
+  Console receipt and consumes each approval once within the original five
+  minutes. Model text is never treated as executable instructions.
+  This is not general navigation, background automation or a hosted browser.
+  Rollback: remove the unpacked extension and reload the previous trusted ZIP;
+  an older Console cannot issue a form receipt.
 
 For Chromium tests use `corepack pnpm --filter @rax-digital/office-runner exec playwright-core install chromium --no-shell`
 then `corepack pnpm browser:check`. The test

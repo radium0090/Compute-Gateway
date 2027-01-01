@@ -474,6 +474,7 @@ export async function registerCustomerRoutes(
         'manifest.json',
         'popup.html',
         'popup.js',
+        'forms.js',
         'popup.css',
         'receive.js',
       ].map(

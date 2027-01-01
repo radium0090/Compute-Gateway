@@ -743,6 +743,7 @@ describe('customer and product routes', () => {
       const { unzipSync } = await import('fflate');
       const files = unzipSync(browserZip.rawPayload);
       expect(Object.keys(files).sort()).toEqual([
+        'forms.js',
         'manifest.json',
         'popup.css',
         'popup.html',

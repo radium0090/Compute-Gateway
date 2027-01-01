@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RAX AI Office · Browser Agent",
-  "version": "0.5.4",
-  "description": "Review selected text or visible text in one tab before handing it to your RAX AI Office Leader.",
+  "version": "0.5.5",
+  "description": "Share reviewed text or draft plain form fields with Leader. Filling and submission require separate confirmation.",
   "permissions": ["activeTab", "scripting"],
   "action": { "default_title": "RAX AI Office", "default_popup": "popup.html" },
   "content_scripts": [

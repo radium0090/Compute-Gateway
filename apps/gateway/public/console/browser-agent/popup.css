@@ -29,6 +29,24 @@ p {
   color: #ffdca5;
   overflow-wrap: anywhere;
 }
+[hidden] {
+  display: none !important;
+}
+#destination,
+#fields,
+#confirm-label {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#destination {
+  color: #b8e0ff;
+}
+#fields p {
+  margin: 4px 0;
+}
+#submit-form {
+  background: #ffdca5;
+}
 button,
 textarea {
   box-sizing: border-box;

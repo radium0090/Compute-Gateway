@@ -42,7 +42,7 @@ const tasks = {
 
 // Data enters a local, editable review first, never a direct tool call.
 // Only the existing authenticated composer can submit a turn to the model.
-export function setupBrowser(root, add) {
+export function setupBrowser(root, add, proposeFields) {
   const button = root.querySelector('#office-browser-open');
   button.textContent = t('网页任务', 'ブラウザ', 'Browser');
   const dialog = document.createElement('dialog');
@@ -52,8 +52,10 @@ export function setupBrowser(root, add) {
   <p>${t('在另一个标签页自行登录。选择需要的文字，点 Chrome 的 RAX 扩展，核对后交给 Console。也可以直接粘贴。', '別タブでログインし、必要な箇所を選択。Chrome の RAX 拡張で内容を確認し、Console に渡します。貼り付けも可能です。', 'Sign in in a separate tab. Select text, open the RAX Chrome extension, review and share it here. You can also paste text.')}</p>
   <details><summary>${t('首次安装与权限', '初回設定と権限', 'Setup and permissions')}</summary>
   <p>${t('桌面 Chrome：解压下载包，在 chrome://extensions 打开开发者模式，选择「加载已解压的扩展程序」，安装后刷新 Console。只安装你信任的版本。', 'PC 版 Chrome で ZIP を解凍し、chrome://extensions のデベロッパーモードから「パッケージ化されていない拡張機能を読み込む」を選択。信頼できる版のみ使用し、Console を再読み込みします。', 'Desktop Chrome: extract the ZIP, open chrome://extensions, enable Developer mode and choose Load unpacked. Only install a version you trust. Reload Console after installing.')}</p>
-  <p>${t('扩展能在你点击的标签页读取文字，并在 RAX Console 页面接收。无需邮箱密码。不支持写入。', '操作したタブのテキストを読み、RAX Console で受け取ります。パスワード入力やサイトへの書き込みはありません。', 'Reads text in the tab you activate and delivers it to RAX Console. No passwords or external writes.')}</p>
+  <p>${t('仅在信任的网站启用。网站可能在填写时自动保存。不要用于登录、付款或敏感信息。', '信頼できるサイトのみで使用してください。入力時に自動保存される場合があります。ログイン・決済・機密情報には使用しないでください。', 'Use trusted sites only. A site may autosave when filled. Never use for credentials, payments or sensitive data.')}</p>
   <a download href="/console/office-browser.zip">${t('下载 Chrome 扩展', 'Chrome 拡張をダウンロード', 'Download Chrome extension')}</a></details>
+  <details data-form-help><summary>${t('让小人填写表单', 'フォーム入力を依頼', 'Ask Leader to fill a form')}</summary>
+  <p>${t('在已登录的网站打开扩展，选「填写表单」。核对字段名、输入指令。生成方案消耗 1 次，不保存聊天。填写和提交分开确认。', 'ログイン済みのサイトで拡張のフォーム入力を選び、項目名を確認して依頼します。提案は1回分、履歴には残りません。入力と送信は別々に確認します。', 'In the extension on your signed-in site, choose Fill a form. Review labels and enter instructions. A proposal uses one request without chat history. Filling and submission require separate confirmations.')}</p></details>
   <p data-wait role="status"></p>
   <label>${t('网页内容 · 请删除密码、验证码和隐私信息', 'ページ本文 · パスワードや個人情報は除いてください', 'Page text · remove secrets and personal data')}<textarea rows="6" autocomplete="off" spellcheck="false" aria-describedby="office-browser-size office-browser-error"></textarea></label>
   <p id="office-browser-size" data-count></p>
@@ -112,6 +114,52 @@ export function setupBrowser(root, add) {
   }
   dialog.querySelector('[data-dismiss]').onclick = dismiss;
   dialog.addEventListener('cancel', dismiss);
+  // The extension receives draft strings only. Never pass a session or CSRF token.
+  dialog.addEventListener('rax-form-plan', async ({ detail }) => {
+    if (!dialog.open || body.value || button.disabled || button.hidden) return;
+    let payload;
+    try {
+      payload = JSON.parse(detail);
+    } catch {
+      return;
+    }
+    const { ticket, instruction, labels } = payload ?? {};
+    const until = Number(dialog.dataset.until);
+    if (
+      !ticket ||
+      ticket !== dialog.dataset.ticket ||
+      !Number.isSafeInteger(until) ||
+      Date.now() >= until ||
+      typeof instruction !== 'string' ||
+      !instruction.trim() ||
+      instruction.length > 1200 ||
+      !Array.isArray(labels) ||
+      !labels.length ||
+      labels.length > 8 ||
+      labels.some(
+        (label) =>
+          typeof label !== 'string' || !label.trim() || label.length > 80,
+      )
+    )
+      return;
+    dismiss();
+    let text;
+    try {
+      text = await proposeFields(instruction, labels);
+    } catch {
+      // Never echo model errors or page data back to the popup.
+      text = undefined;
+    } finally {
+      dialog.dispatchEvent(
+        new CustomEvent('rax-form-result', {
+          detail: JSON.stringify({
+            ticket,
+            text: Date.now() < until ? text : undefined,
+          }),
+        }),
+      );
+    }
+  });
   window.addEventListener('pagehide', dismiss);
   body.oninput = update;
   task.oninput = () => {
@@ -138,6 +186,7 @@ export function setupBrowser(root, add) {
     button,
     dismiss,
     open(maxBytes, instruction) {
+      window.dispatchEvent(new Event('rax-form-reset'));
       limit = maxBytes;
       preset.value = instruction ? 'custom' : 'summary';
       if (instruction) drafts.set('custom', instruction);
@@ -158,7 +207,8 @@ export function setupBrowser(root, add) {
             'Transfer expired. Reopen to connect.',
           );
         }, 300000);
-      } else dialog.querySelector('details').hidden = true;
+      } else
+        dialog.querySelectorAll('details').forEach((el) => (el.hidden = true));
       update();
       dialog.showModal();
     },
