@@ -5,6 +5,17 @@ Semantic Versioning and keeps release dates in UTC.
 
 ## Unreleased
 
+## 0.5.4 - 2027-01-01
+
+- Choose an editable summary, action list, reply draft or translation for
+  shared web text in Office, or use a custom instruction. Edits survive
+  switching tasks within the same dialog and clear when the dialog closes.
+- Update the optional Chrome extension to reject malformed or expired
+  transfers, prevent overlapping reads and recognize grouped one-time-code
+  fields. Reload the updated unpacked extension and refresh Console.
+- Update build and compatibility-test dependencies. No new extension
+  permissions, production services, database migrations or API changes.
+
 ## 0.5.3 - 2026-12-30
 
 - Give Office members with text attachments a read-only browser task in the

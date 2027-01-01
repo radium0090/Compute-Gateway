@@ -1,4 +1,4 @@
-# AI Office operations (v0.5.3)
+# AI Office operations (v0.5.4)
 
 Use the private operator UI at `/admin/`. Customer credentials do not grant operator access.
 Do not expose this route on the public customer origin. The same admin session, password-change
@@ -28,7 +28,7 @@ Apply the additive operations migration before the new routes. Roll back by rest
 previous signed application image; keep the tables and audit events. Rollback does not
 retract sent mail or undo explicit trial edits. Existing Office feature flags are unchanged.
 
-## Private context pins (next release)
+## Private context pins
 
 Only an enrolled user who has opted in to encrypted chat history can pin up to
 three of their own short messages (up to 800 serialized UTF-8 bytes each).
