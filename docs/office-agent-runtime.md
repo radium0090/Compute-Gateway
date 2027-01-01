@@ -84,7 +84,8 @@ the hosted RAX Office Console. Self-hosted users can paste text.
 
 For Chromium tests use `corepack pnpm --filter @rax-digital/office-runner exec playwright-core install chromium --no-shell`
 then `corepack pnpm browser:check`. The test
-uses a disposable profile and synthetic pages intercepted before navigation.
+checks Japanese (default), Chinese and English, each with its own disposable
+profile and synthetic pages intercepted before navigation.
 
 ## Separate hosted browser handoff prototype (not enabled or deployed)
 
