@@ -1042,8 +1042,12 @@ html[data-product='office'] .logo {
   background: var(--panel);
   padding: 8px 0;
 }
+#office-browser [role='alert']:not(:empty),
 #office-mail-draft [role='alert'] {
   color: var(--danger);
+}
+#office-browser [role='alert']:not(:empty) {
+  margin-bottom: 12px;
 }
 .office-composer p {
   margin: 0 4px;

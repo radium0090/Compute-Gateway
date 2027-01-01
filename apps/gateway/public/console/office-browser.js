@@ -55,8 +55,9 @@ export function setupBrowser(root, add) {
   <p>${t('扩展能在你点击的标签页读取文字，并在 RAX Console 页面接收。无需邮箱密码。不支持写入。', '操作したタブのテキストを読み、RAX Console で受け取ります。パスワード入力やサイトへの書き込みはありません。', 'Reads text in the tab you activate and delivers it to RAX Console. No passwords or external writes.')}</p>
   <a download href="/console/office-browser.zip">${t('下载 Chrome 扩展', 'Chrome 拡張をダウンロード', 'Download Chrome extension')}</a></details>
   <p data-wait role="status"></p>
-  <label>${t('网页内容 · 请删除密码、验证码和隐私信息', 'ページ本文 · パスワードや個人情報は除いてください', 'Page text · remove secrets and personal data')}<textarea rows="6" autocomplete="off" spellcheck="false"></textarea></label>
-  <p data-count></p>
+  <label>${t('网页内容 · 请删除密码、验证码和隐私信息', 'ページ本文 · パスワードや個人情報は除いてください', 'Page text · remove secrets and personal data')}<textarea rows="6" autocomplete="off" spellcheck="false" aria-describedby="office-browser-size office-browser-error"></textarea></label>
+  <p id="office-browser-size" data-count></p>
+  <div id="office-browser-error" role="alert"></div>
   <label>${t('任务类型', '依頼の種類', 'Task type')}<select data-preset></select></label>
   <label>${t('交给 Leader 的任务', 'リーダーへの依頼', 'Task for Leader')}<textarea rows="3" maxlength="2000" data-task></textarea></label>
   <p>${t('下一步仅添加到对话。点发送才会交给 AI，消耗 1 次，不存入聊天历史。', '次はチャットに追加のみ。送信時に AI に共有し、利用枠を1回消費します。履歴には保存されません。', 'Review in chat before sending to AI. Sending uses one request. Excluded from chat history.')}</p>
@@ -76,6 +77,9 @@ export function setupBrowser(root, add) {
   };
   const submit = dialog.querySelector('[data-add]');
   const status = dialog.querySelector('[data-wait]');
+  const count = dialog.querySelector('[data-count]');
+  const error = dialog.querySelector('#office-browser-error');
+  const encoder = new TextEncoder();
   let limit = 0;
   let timeout;
   function disarm() {
@@ -92,10 +96,19 @@ export function setupBrowser(root, add) {
   }
   function update() {
     if (body.value) disarm();
-    const size = new TextEncoder().encode(body.value).length;
-    dialog.querySelector('[data-count]').textContent =
-      size + ' / ' + limit + ' bytes';
-    submit.disabled = !body.value.trim() || size > limit || !task.value.trim();
+    const size = encoder.encode(body.value).length;
+    const tooLarge = size > limit;
+    count.textContent = size + ' / ' + limit + t(' 字节', ' バイト', ' bytes');
+    body.setAttribute('aria-invalid', String(tooLarge));
+    const warning = tooLarge
+      ? t(
+          '内容超出上限。请只保留需要处理的段落。',
+          '上限を超えています。必要な段落だけを残してください。',
+          'Text exceeds the limit. Keep only the paragraphs you need.',
+        )
+      : '';
+    if (error.textContent !== warning) error.textContent = warning;
+    submit.disabled = !body.value.trim() || tooLarge || !task.value.trim();
   }
   dialog.querySelector('[data-dismiss]').onclick = dismiss;
   dialog.addEventListener('cancel', dismiss);

@@ -249,6 +249,12 @@ try {
     article.value='文'.repeat(2049);
     article.dispatchEvent(new Event('input'));
     assert(reader.querySelector('[data-add]').disabled,'oversize page should not be attached');
+    const warning=reader.querySelector('[role="alert"]');
+    assert(warning.textContent && article.getAttribute('aria-invalid')==='true','missing oversize feedback');
+    article.value='文'.repeat(2048);
+    article.dispatchEvent(new Event('input'));
+    assert(!warning.textContent && article.getAttribute('aria-invalid')==='false','stale oversize feedback');
+    assert(!reader.querySelector('[data-add]').disabled,'page at the exact byte limit should be allowed');
     reader.querySelector('[data-dismiss]').click();
     assert(!article.value && exchanges.length===0,'discarded web text must remain local');
     const wait=()=>new Promise(resolve=>setTimeout(resolve,150));
